@@ -173,6 +173,6 @@
   "expected_metrics": {
     "non_air_blocks": 18131,
     "audit_verdict": "PASS",
-    "min_craft_score": 70
+    "min_structural_score": 70
   }
 }

@@ -1,6 +1,6 @@
 use super::{fbm2, fbm3, hash2, j_i32, j_str, ridged2, smoothstep, value_noise2, value_noise3};
 use crate::world::{RegionLock, World};
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use rhai::{Dynamic, Engine, EvalAltResult, Scope};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -47,7 +47,7 @@ pub struct EvalSculptReport {
 }
 
 pub fn op_eval_sculpt(
-    world_arc: &Arc<RwLock<World>>,
+    world_arc: &Arc<crate::lock_order::WorldRwLock<World>>,
     args: &Value,
     caller_agent: Option<&str>,
 ) -> Result<(EvalSculptReport, HashSet<(i32, i32)>), String> {
@@ -1165,9 +1165,9 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    fn test_world_arc() -> Arc<RwLock<World>> {
+    fn test_world_arc() -> Arc<crate::lock_order::WorldRwLock<World>> {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        Arc::new(RwLock::new(World::new(&assets)))
+        Arc::new(crate::lock_order::WorldRwLock::new(World::new(&assets)))
     }
 
     #[test]

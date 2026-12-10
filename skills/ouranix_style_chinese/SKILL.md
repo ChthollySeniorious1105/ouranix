@@ -10,8 +10,11 @@ description: >-
 
 # Ouranix Style · Chinese Architecture — 中式古建与东方园林专精
 
-面向 **Ouranix Pro MCP（49 工具）** 的独立中式古建与东方园林专精技能。核心原则：**一对多共性学习、按建筑尺度弹性缩放飞檐厚度（材份意识），一切以实图视觉比例与结构逻辑为最高标准**。
+面向 **Ouranix Pro MCP（51 工具）** 的独立中式古建与东方园林专精技能。核心原则：**一对多共性学习、主动上网查真实古建照片/立面资料、按建筑尺度弹性缩放飞檐厚度（材份意识），一切以用户要求、实图视觉比例与结构逻辑为最高标准**。
 
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、朝代/地域法式、比例参考、配色习惯或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的“铁律”或参考表否决、篡改用户的明确指令（仅系统安全与合法合规边界除外）。
+
+- **主动上网查真实参考 + `v1.6.0` 参数查证**：动工前只要环境具备联网搜索/浏览能力，先多上网查阅目标地域/朝代真实古建照片、立面比例与细节（用户提供参考图则调 `ouranix_capture_camera(preset="analyze_ref", images="paths")` 并排校核）；不确定工具参数先调 `ouranix_discover_tools(tool="ouranix_build_structure", kind="east_asian_roof"|"chinese_column_grid"|...)`（≤2KB 精确 schema 与枚举）；每次建筑写入必传 `part_id` 便于局部返修。
 - 开工前建议调 `ouranix_template(action="study_cluster", prompt=..., tree_path="east_asian_arch", count=5, preview=true)` 观摩同族多样本提炼共性基因与变化轴（**绝不照搬单一模板**）；默认开启无词池词块微扰与未锁定物理坐标 `orthogonal_coords`（地势/朝向/体量/时节），**要求严格字面执行时传 `perturb_prompt=false`**。
 
 ---
@@ -36,7 +39,7 @@ description: >-
 
 | 尺度分级 | 典型场景 | 理想檐厚 | 檐厚:柱高 | 推荐屋面与檐下做法 |
 | :--- | :--- | :---: | :---: | :--- |
-| **小型 / 园林小品** | 凉亭、水榭、廊桥、小茶阁、民居、游廊（柱高 `4~6`、短跨 `≤14`） | **`0.5~1.5` 格** | `1/6~1/4` | **禁双层重椽与大斗拱！** 单层薄瓦（楼梯+半砖收尖+活板门檐口），檐下配细额枋/挂落/雀替。用 `east_asian_roof` 时设 `double_rafter=false, rafter_structure=false, trim_border_width=0~1, rib_relief=0~0.35` 或用 OVOX/Rhai/`subvoxel_scale` 手雕薄檐。 |
+| **小型 / 园林小品** | 凉亭、水榭、廊桥、小茶阁、民居、游廊（柱高 `4~6`、短跨 `≤14`） | **`0.5~1.5` 格** | `1/6~1/4` | **禁双层重椽与大斗拱！** 单层薄瓦（楼梯+半砖收尖+活板门檐口），檐下配细额枋/挂落/雀替。用 `east_asian_roof` 时设 `era_profile="jiangnan_southern"`（自动配纯净 `palette_preset="jiangnan_ink"` 黛瓦暗木与轻巧薄脊）+ `double_rafter=false, rafter_structure=false, trim_border_width=0~1, rib_relief=0~0.35`；手雕 1~2 格多材质薄飞檐尖请直写显式方块状态（勿用 `subvoxel_scale`）。 |
 | **中型建筑** | 书院讲堂、祠堂、三开间厅堂、二层茶楼/牌楼（柱高 `7~10`、短跨 `15~26`） | **`1.5~2.5` 格** | `1/5~1/4` | **单层檐椽 + 薄望板 + 轻巧额枋/小斗拱**（`double_rafter=false` 优先），剪边 `0~1` 格（官式可至 `2`），翼角收薄成单层半砖/活板门。 |
 | **大型宏伟殿宇** | 5~9 开间正殿、大雄宝殿、摩尼殿、城楼鼓楼（柱高 `≥11`、短跨 `≥28`） | **`2.5~4.0` 格** | `1/4~1/3` | 展开完整**五层大木作重椽**（檩/撩檐枋 → 檐椽 → 飞椽/角梁 → 望板 → 3D 凹凸真瓦，`rafter_structure=true, double_rafter=true`）配多层斗拱与深出檐。 |
 
@@ -65,7 +68,7 @@ description: >-
 3. **顺滑凹曲与自然冲翘**：屋面有柔和凹曲，翼角兼顾**水平外延（冲出）+ 顺滑起翘 + 檐尖收薄**，告别 45° 硬直三角顶与厚钝翘片。
 4. **规范柱网、迭代先清场**：殿宇遵循奇数开间（中轴不堵门），改方案清旧柱与残桩（`clear_stale_columns=true`），不在已有柱旁 `≤3` 格挤双柱；柱落柱础台基，墙略退进柱网。
 
-**工具灵活选型**：规整大殿用 `chinese_column_grid` + `east_asian_roof`；小亭/民居/斜亭/廊桥可任选减薄版 `east_asian_roof`、`parametric_roof`、`sculpt_curve`、`build_rotated(45°)` 或 Rhai/OVOX + `subvoxel_scale`；`replace_blocks(gradient_mode="vertical"|"baked_ao", exclude_gravity=true)` 用于粉墙/台基/山石风化；漏风局部补封用 `resolve_world(auto_seal_roof=true, auto_seal_seams=true)`。
+**工具灵活选型**：规整大殿与江南亭阁优先用 `chinese_column_grid` + `east_asian_roof`（江南/苏州传 `era_profile="jiangnan_southern", palette_preset="jiangnan_ink"`；官式宋金传 `song_jin`；明清传 `ming_qing_official`）；斜亭/廊桥/非标曲顶可任选 `parametric_roof`、`sculpt_curve`、`build_rotated(45°)` 或 Rhai/OVOX 手雕（1~2 格多材质薄飞檐尖直写显式方块状态，勿用 `subvoxel_scale`）；`replace_blocks(gradient_mode="vertical"|"baked_ao", exclude_gravity=true)` 用于粉墙/台基/山石风化；漏风局部补封用 `resolve_world(auto_seal_roof=true, auto_seal_seams=true)`。
 
 **反模式速记**：❌ 小建筑戴大殿厚帽 ｜ ❌ 平瓦高反差斑马纹 ｜ ❌ 45° 硬直顶/钝厚翘角 ｜ ❌ 残柱/中轴柱堵门/木柱直插草地 ｜ ❌ 混淆牌坊与日式鸟居 / 实心圆坨假山。
 

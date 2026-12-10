@@ -1,6 +1,6 @@
-# Ouranix — Machine-Readable Guide for AI Agents (`llms.txt`)
+# Ouranix Machine-Readable Guide for AI Agents (`llms.txt`)
 
-> Native Rust + `wgpu` Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) 3D voxel engine, 51-tool MCP server, and Pure-TCP (`:7861`) engine.
+> Native Rust Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) voxel core (Three.js WebGL2 live viewport · optional `wgpu` compute for offline raycast/minimap/terrain/erosion), 51-tool MCP server, and Pure-TCP (`:7861`) engine.
 > Default HTTP/MCP server: `http://127.0.0.1:7860` | Default Pure-TCP NDJSON server: `127.0.0.1:7861`
 
 ---
@@ -9,7 +9,7 @@
 
 | Profile | Endpoint / Transport | Payload | Best For |
 | --- | --- | --- | --- |
-| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (14 core tools + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
+| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (15 tools: 14 core + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
 | **`weak` + Pure-TCP** | `tcp://127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) or `http://127.0.0.1:7860/mcp?profile=weak` | 0 MCP schema overhead (TCP) / ~14 KB (14 tools HTTP) | Fast/lightweight models (DeepSeek, Qwen-Flash, GLM, Flash-Lite). Enforces `assert_craft_pass()` export gate, `part_id` elevation ledger (`@part.top_y`, `@part.roof_y`), `pipe` batching, and `txn_mark`/`txn_revert`. |
 | **`full`** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 51 tools) | Large-context reasoning agents that want all 51 schemas upfront. |
 
@@ -45,15 +45,18 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 2. **Massing & Default-ON Interactive Design Branches**:
    - Assign `part_id` to every major volume (`plinth`, `hall`, `roof`, `tower`) and pass `@<part_id>.top_y` / `@<part_id>.roof_y` for stacked parts so nothing floats or clips.
    - Use `hall_box` (with `porch_side`, `jetty`, `balcony_side`), `parametric_roof`, `east_asian_roof`, `parametric_vault`, `cga_facade`, `macro_massing`, `site_grounding`, `interior_structure` instead of bare `fill_box` cubes.
-   - **Default-ON Collaborative Choice (unless user asks for autonomous one-shot completion)**: At meaningful trade-off milestones (roof silhouette, massing setback, facade palette), call `ouranix_design_choice(action="draft", spec=..., axes=[...])` (lightweight receipt, server-rendered thumbnails, zero raw image bloat) -> `action="ask"` -> `action="await"`. If `fallback: true` (`ws_clients == 0`), present the numbered options + computed trade-offs in chat alongside `studio_url` and commit the user's pick via `action="answer"`. Number of decision rounds is decided by the user in conversation.
+   - **Default-ON Collaborative Choice (unless user asks for autonomous one-shot completion)**: At meaningful trade-off milestones (roof silhouette, massing setback, facade palette), call `ouranix_design_choice(action="draft", spec=..., axes=[...])` (lightweight receipt, server-rendered thumbnails, zero raw image bloat) -> `action="ask"` (accepts optional `task_id`, `agent_id`, `model`, `round` telemetry tags) -> `action="await"`. If `fallback: true` (`ws_clients == 0`), present the numbered options + computed trade-offs in chat alongside `studio_url` and commit the user's pick via `action="answer"`. Real human preference & audit-divergence telemetry is persisted to `decision_choices.jsonl` and queryable via `GET /api/decisions/choices`. Number of decision rounds is decided by the user in conversation.
 3. **Weathering, Landscape & Connection Resolution**:
    - Weather exposed walls via `ouranix_replace_blocks(gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)`.
    - Add trees (`kind="tree"`, always `persistent=true`), `sculpt_stream` (TCP), `soften_edges` (TCP), and lighting.
    - Run `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` to auto-connect stairs, walls, fences, and seal pinhole leaks.
-4. **Audit, Closed-Loop Fix & Visual Check**:
-   - Run `ouranix_inspect_region(mode="audit_craft")` (for multi-building or rotated complexes, pass `intent: { cluster: true }` or `{ rotation: true }`).
+4. **Atomic Audit, Preview & Repair**:
+   - Prefer ONE atomic snapshot loop so audit and screenshot can NEVER drift across worlds or revisions:
+     - MCP: `ouranix_inspect_region(mode="audit_craft", include_preview=true, preview_mode="vanilla"|"parts_color")` or `ouranix_capture_camera(preset="front_right", quality="vanilla", include_audit=true)` (both stamp `world_id`, `world_rev`, `parts_count`, `snapshot_consistent: true`).
+     - Pure-TCP: `{"op":"audit_see","args":{"mode":"vanilla"|"parts_color","preset":"hero_3q"}}`.
+   - Every architectural write MUST pass `part_id` (`NO_NAMED_PARTS` is a hard `FAIL` on builds with `parts_count == 0`).
+   - `96×96` is the recommended sweet spot for richly articulated architecture; for `512×512` districts, verify `ENCLOSURE_LEAKS == 0` and `UNREACHABLE_SEALED_INTERIOR == 0` across every building via `ouranix_fix`.
    - If `blocking_defects` is non-empty, run `ouranix_fix(defect_code=...)` (idempotent on `PASS`; check `ok` and re-audit).
-   - Capture at least one `quality="vanilla"` preview (`ouranix_capture_camera`, e.g. `preset="front_right"` or `preset="eye_level"` / `preset="hero_low"`) before finalizing.
 5. **Save & Export**:
    - Call `ouranix_save_world`, then export requested deliverables (`ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_world` for `.mca` / `bom_md` / `blueprint_html`).
 
@@ -74,13 +77,14 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - **`UNREACHABLE_SEALED_INTERIOR` (blocked interior)**:
   - Call `ouranix_fix(defect_code="UNREACHABLE_SEALED_INTERIOR")`. It searches real exterior-to-interior wall boundaries, cuts a 2×3 doorway + exterior step, and re-audits up to 4 faces.
   - If it returns `ok: false, reason: "manual_door_required"`, inspect `candidate_positions` and carve a 2×3 opening directly at a ground-floor wall (not inside a roof attic).
-  - Note: `ouranix_fix` is idempotent — calling it on an already-`PASS` world returns `ok: true, actions_applied: []` without mutating geometry.
+  - Note: `ouranix_fix` is idempotent. Calling it on an already-`PASS` world returns `ok: true, actions_applied: []` without mutating geometry.
 - **`hall_box` doorway blocked under `jetty=true`**:
   - Fixed in `v1.5.2`: `arch_door` automatically carves through the jetty collar. No workaround needed.
 - **Truncated Pure-TCP `audit_craft` receipts (`> 8192` chars)**:
-  - Compact truncation sets `data.truncated = true` and `data.original_chars`, while always preserving `verdict`, `data.export_allowed`, `data.audit_scope`, `data.craft_score`, `data.craft_grade`, and `data.blocking_defects[0..8]`.
-- **Non-blocking aesthetic advisories (`blocking: false`)**:
-  - `COMPRESSED_VALUE_RANGE`, `ACCENT_AREA_OVER_BUDGET`, and `LOCAL_MATERIAL_NOISE` appear in `audit_craft` advisories with `metrics.value_histogram`, `metrics.accent_area_pct`, and `metrics.local_16x16_materials`. They never block export; treat them as optional visual polish signals.
+  - Compact truncation sets `data.truncated = true` and `data.original_chars`, while always preserving `verdict`, `data.export_allowed`, `data.audit_scope`, `data.defect_budget`, and `data.blocking_defects[0..8]`. Default MCP / Pure-TCP `audit_craft` omits numeric scores and letter grades (returning only `PASS`/`FIXABLE`/`FAIL` + defect codes + `defect_budget`).
+- **`NO_NAMED_PARTS`, `FLAT_BLANK_WALL_PANEL`, and `LOCAL_MATERIAL_NOISE` gates**:
+  - Architectural builds with `parts_count == 0` (`arch_parts_count == 0`) fail `audit_craft` with blocking `NO_NAMED_PARTS` (external `.litematic`/`.schem`/`.mca` imports are exempted). Always pass `part_id` on every architectural write call (`ouranix_build_structure`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_eval_sculpt`).
+  - Severe dead-flat unadorned exterior slabs (`>= 2` panels or worst panel `>= 64` blocks) block with `FLAT_BLANK_WALL_PANEL`, and severe low-continuity salt-and-pepper confetti (`>= 21` mixed block IDs in a 16×16 patch with `< 60%` spatial continuity) blocks with `LOCAL_MATERIAL_NOISE`. Mild `COMPRESSED_VALUE_RANGE`, `ACCENT_AREA_OVER_BUDGET`, and coherent high-detail `LOCAL_MATERIAL_NOISE` remain non-blocking advisories.
 - **`TERRAIN_OCCLUDING_BUILD`**:
   - Your building sits below surrounding terrain. Raise `y` to `@site.top_y`, widen `center_plaza_r`, or use `site_grounding`.
 - **Prompt perturbation (`perturb_prompt`)**:
@@ -96,7 +100,7 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - Complete Chinese Manual: `docs/MANUAL.md`
 - Engineering Design & Trade-Offs: `docs/DESIGN.md`
 - Module Architecture & Locking: `docs/ARCHITECTURE.md`
-- Verifiable Benchmark, Independent Artifact Verifier & Frozen Task Rubric: `BENCHMARK.md`, `bench/verify.py`, `examples/tasks/canal_station.json`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
+- Verifiable Benchmark, Independent Artifact Verifier & 20-Task Agent/Preference Eval: `BENCHMARK.md`, `bench/verify.py`, `bench/eval_agents.py`, `examples/tasks/suite_v1/`, `examples/tasks/canal_station.json`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
 - Security Model: `docs/SECURITY.md`
 - Pure-TCP Zero-Dependency Python SDK: `scripts/ouranix_tcp.py`
 - Official Skills (12 total: 11 main/style + `ouranix_weak`): `skills/`

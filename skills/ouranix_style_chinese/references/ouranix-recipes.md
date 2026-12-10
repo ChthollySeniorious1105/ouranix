@@ -1,4 +1,4 @@
-# 中式古建与东方园林 · Ouranix v1.1.0 弹性实战配方库
+# 中式古建与东方园林 · Ouranix 弹性实战配方库
 
 > 本手册提供**按建筑体量分级**的参数配方与灵活工艺路线。所有参数皆为推荐起点，请始终根据实际建筑跨度、柱高与 `vanilla` 审图比例自由微调，切忌生搬硬套！
 
@@ -14,10 +14,11 @@
   "tool": "ouranix_build_structure",
   "args": {
     "world_id": "mini_garden",
+    "part_id": "pavilion_roof",
     "kind": "east_asian_roof",
     "era_profile": "jiangnan_southern",
     "roof_style": "cuanjian",
-    "palette_preset": "tang_charcoal",
+    "palette_preset": "jiangnan_ink",
     "cx": 0, "y": 70, "cz": 0, "rx": 7, "rz": 7,
     "tile_mode": "geometric_rib",
     "rib_relief": 0.25,
@@ -44,6 +45,7 @@
   "tool": "ouranix_build_structure",
   "args": {
     "world_id": "academy_hall",
+    "part_id": "academy_roof",
     "kind": "east_asian_roof",
     "era_profile": "song_jin",
     "roof_style": "xieshan",
@@ -72,6 +74,7 @@
   "tool": "ouranix_build_structure",
   "args": {
     "world_id": "grand_hall",
+    "part_id": "grand_hall_roof",
     "kind": "east_asian_roof",
     "era_profile": "song_jin",
     "roof_style": "xieshan",
@@ -94,7 +97,7 @@
 ### 跨朝代 / 自定义风格快速参考（参数均可按体量自由覆写）
 - **唐辽**：`era_profile="tang_liao"`, `palette_preset="tang_charcoal"`, `trim_border_width=0`（大殿 `coffered_ceiling=false` 呈彻上露明造）；
 - **明清官式**：`era_profile="ming_qing_official"`, `palette_preset="ming_imperial_gold"`；
-- **江南苏式**：`era_profile="jiangnan_southern"`, `palette_preset="tang_charcoal"`, `trim_border_width=0`, `double_rafter=false`；
+- **江南苏式**：`era_profile="jiangnan_southern"`, `palette_preset="jiangnan_ink"`（纯净黛瓦暗木，零绿边零红柱）, `trim_border_width=0`, `double_rafter=false`；
 - **晋陕重楼**：`era_profile="vernacular_shanxi"`, `palette_preset="shanxi_jade"`（多檐重楼每层腰檐注意按层高减薄）；
 - **徽派民居**：`era_profile="huizhou_minju"`, `roof_style="yingshan"`, `palette_preset="huizhou_slate"`, `double_rafter=false`, `wind_bells=false`；
 - **完全自由定制**：任意覆写 `purlin_ratios`、`wing_flare`、`wing_lift`、`shengqi`、`corner_zone`、`eave_depth` 与自定义瓦/木材质方块。
@@ -108,6 +111,7 @@
   "tool": "ouranix_build_structure",
   "args": {
     "world_id": "grand_hall",
+    "part_id": "grand_column_grid",
     "kind": "chinese_column_grid",
     "era_profile": "song_jin",
     "cx": 0, "cz": 0, "y_floor": 6, "col_height": 12,

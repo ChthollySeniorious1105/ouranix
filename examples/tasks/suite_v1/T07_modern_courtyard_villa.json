@@ -1,0 +1,131 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T07_modern_courtyard_villa",
+  "title": "Modern Cantilevered Courtyard Villa (现代悬挑水院别墅)",
+  "category": "modern_minimalist",
+  "difficulty": "medium",
+  "recommended_decision_axes": [
+    "massing_setback",
+    "palette_shift"
+  ],
+  "prompt": "Build a minimalist concrete-and-timber two-story villa with expansive floor-to-ceiling glazing, warm interior living spaces connected by stairs, a reflective lap pool along the terrace, and curated courtyard landscaping.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 18x14.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 18,
+        "min_minor_span": 14
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 11 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 11
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 6.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.06
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 16 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 16,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 16 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 16
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.0 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.0
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 6 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 6
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 6 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 6,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_curtain_wall",
+      "category": "detail",
+      "description": "Expansive floor-to-ceiling glazing >= 28 glass/pane blocks.",
+      "predicate": "glazing_fenestration_blocks",
+      "params": {
+        "min_count": 28
+      }
+    },
+    {
+      "id": "R10_lap_pool",
+      "category": "site_prompt",
+      "description": "Reflective pool >= 36 contiguous water blocks.",
+      "predicate": "contiguous_water_body",
+      "params": {
+        "min_water_blocks": 36
+      }
+    },
+    {
+      "id": "R11_landscaping",
+      "category": "landscape",
+      "description": "At least 16 botanical accent blocks around terrace.",
+      "predicate": "botanical_landscape_blocks",
+      "params": {
+        "min_count": 16
+      }
+    },
+    {
+      "id": "R12_multi_floor",
+      "category": "playability",
+      "description": "Stairway links >= 2 walkable interior levels.",
+      "predicate": "multi_floor_vertical_reach",
+      "params": {
+        "min_floors": 2,
+        "min_vertical_separation": 3,
+        "min_cells_per_floor": 6
+      }
+    }
+  ]
+}

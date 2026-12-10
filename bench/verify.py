@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html
 import io
 import json
 import math
@@ -42,6 +43,12 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+# Untrusted-input safety caps (guards against zip-bombs, NBT nesting bombs, and spoofed volumes)
+MAX_COMPRESSED_BYTES = 32 * 1024 * 1024      # 32 MiB compressed upload cap
+MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024   # 128 MiB streaming decompression cap
+MAX_NBT_DEPTH = 64                           # Maximum nested TAG_Compound / TAG_List depth
+MAX_VOXEL_VOLUME = 64_000_000                # Max bounding-box cells decoded from a single schematic
 
 # ---------------------------------------------------------------------------
 # 1. Pure-Stdlib Binary Minecraft NBT Reader (Big-Endian, Tags 0..12)
@@ -67,12 +74,13 @@ class NbtFormatError(ValueError):
 
 
 class _NbtReader:
-    __slots__ = ("buf", "pos", "end")
+    __slots__ = ("buf", "pos", "end", "max_depth")
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, max_depth: int = MAX_NBT_DEPTH) -> None:
         self.buf = memoryview(data)
         self.pos = 0
         self.end = len(data)
+        self.max_depth = max_depth
 
     def _take(self, n: int) -> memoryview:
         if n < 0 or self.pos + n > self.end:
@@ -110,7 +118,9 @@ class _NbtReader:
         raw = bytes(self._take(ln))
         return raw.decode("utf-8", errors="replace")
 
-    def read_payload(self, tag_type: int) -> Any:
+    def read_payload(self, tag_type: int, depth: int = 0) -> Any:
+        if depth > self.max_depth:
+            raise NbtFormatError(f"NBT nesting depth exceeded limit ({self.max_depth})")
         if tag_type == TAG_BYTE:
             return self.read_i8()
         if tag_type == TAG_SHORT:
@@ -137,7 +147,9 @@ class _NbtReader:
                 raise NbtFormatError(f"Negative TAG_List length {ln}")
             if ln == 0:
                 return []
-            return [self.read_payload(elem_type) for _ in range(ln)]
+            if elem_type in (TAG_COMPOUND, TAG_LIST) and depth + 1 > self.max_depth:
+                raise NbtFormatError(f"NBT nesting depth exceeded limit ({self.max_depth})")
+            return [self.read_payload(elem_type, depth + 1) for _ in range(ln)]
         if tag_type == TAG_COMPOUND:
             out: dict[str, Any] = {}
             while True:
@@ -145,7 +157,7 @@ class _NbtReader:
                 if t == TAG_END:
                     return out
                 name = self.read_string()
-                out[name] = self.read_payload(t)
+                out[name] = self.read_payload(t, depth + 1)
         if tag_type == TAG_INT_ARRAY:
             ln = self.read_i32()
             if ln < 0:
@@ -161,18 +173,63 @@ class _NbtReader:
         raise NbtFormatError(f"Unknown NBT tag type {tag_type} at offset {self.pos}")
 
 
-def read_nbt_bytes(raw: bytes) -> tuple[str, dict[str, Any]]:
-    """Decompress (gzip/zlib/raw) and parse a root TAG_Compound."""
+def _safe_decompress(raw: bytes, wbits: int, max_decompressed_bytes: int) -> bytes:
+    """Streaming inflate with strict output byte cap to neutralize gzip/zlib zip-bombs."""
+    dec = zlib.decompressobj(wbits)
+    out = bytearray()
+    mv = memoryview(raw)
+    step = 64 * 1024
+    pos = 0
+    while pos < len(mv):
+        chunk = mv[pos : pos + step]
+        pos += step
+        remaining = max_decompressed_bytes - len(out)
+        if remaining < 0:
+            raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+        piece = dec.decompress(chunk, remaining + 1)
+        out.extend(piece)
+        if len(out) > max_decompressed_bytes:
+            raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+        while dec.unconsumed_tail:
+            remaining = max_decompressed_bytes - len(out)
+            if remaining <= 0:
+                raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+            piece = dec.decompress(dec.unconsumed_tail, remaining + 1)
+            out.extend(piece)
+            if len(out) > max_decompressed_bytes:
+                raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+    tail = dec.flush(max(1, max_decompressed_bytes - len(out) + 1))
+    out.extend(tail)
+    if len(out) > max_decompressed_bytes:
+        raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+    return bytes(out)
+
+
+def read_nbt_bytes(
+    raw: bytes,
+    *,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_BYTES,
+    max_depth: int = MAX_NBT_DEPTH,
+) -> tuple[str, dict[str, Any]]:
+    """Decompress (gzip/zlib/raw) with strict zip-bomb & depth guards and parse root TAG_Compound."""
     if len(raw) >= 2 and raw[0] == 0x1F and raw[1] == 0x8B:
-        raw = gzip.decompress(raw)
+        try:
+            raw = _safe_decompress(raw, 16 + zlib.MAX_WBITS, max_decompressed_bytes)
+        except zlib.error as exc:
+            raise NbtFormatError(f"Invalid gzip stream: {exc}") from exc
     elif len(raw) >= 2 and raw[0] == 0x78 and raw[1] in (0x01, 0x5E, 0x9C, 0xDA):
-        raw = zlib.decompress(raw)
-    rdr = _NbtReader(raw)
+        try:
+            raw = _safe_decompress(raw, zlib.MAX_WBITS, max_decompressed_bytes)
+        except zlib.error as exc:
+            raise NbtFormatError(f"Invalid zlib stream: {exc}") from exc
+    elif len(raw) > max_decompressed_bytes:
+        raise NbtFormatError(f"Raw NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+    rdr = _NbtReader(raw, max_depth=max_depth)
     root_tag = rdr.read_u8()
     if root_tag != TAG_COMPOUND:
         raise NbtFormatError(f"Expected root TAG_Compound (10), got {root_tag}")
     root_name = rdr.read_string()
-    root_val = rdr.read_payload(TAG_COMPOUND)
+    root_val = rdr.read_payload(TAG_COMPOUND, depth=1)
     return root_name, root_val
 
 
@@ -350,6 +407,7 @@ PASSABLE_EXACT = frozenset({
     "lantern",
     "soul_lantern",
     "chain",
+    "iron_chain",
 })
 
 
@@ -389,12 +447,102 @@ def is_botanical_block(base: str) -> bool:
         base.endswith("_leaves")
         or base == "azalea"
         or base == "flowering_azalea"
-        or base in ("vine", "moss_carpet", "short_grass", "tall_grass", "fern", "large_fern", "pink_petals")
+        or base in (
+            "vine",
+            "moss_carpet",
+            "moss_block",
+            "short_grass",
+            "tall_grass",
+            "fern",
+            "large_fern",
+            "pink_petals",
+            "bamboo",
+            "bamboo_sapling",
+            "lily_pad",
+            "sugar_cane",
+            "sweet_berry_bush",
+            "dandelion",
+            "poppy",
+            "blue_orchid",
+            "allium",
+            "azure_bluet",
+            "oxeye_daisy",
+            "cornflower",
+            "lily_of_the_valley",
+            "sunflower",
+            "lilac",
+            "rose_bush",
+            "peony",
+        )
         or base.endswith("_sapling")
+        or base.endswith("_tulip")
     )
 
 
+def is_glazing_or_fenestration(base: str) -> bool:
+    return (
+        base == "glass"
+        or base == "glass_pane"
+        or base == "tinted_glass"
+        or base.endswith("_stained_glass")
+        or base.endswith("_stained_glass_pane")
+        or base == "iron_bars"
+        or base.endswith("_bars")
+        or base.endswith("_grate")
+        or base.endswith("_trapdoor")
+    )
+
+
+def material_family(base: str) -> str:
+    """Normalize block variants (stairs/slabs/weathered/stripped/cracked) to an objective material family."""
+    b = base
+    for pre in (
+        "waxed_",
+        "exposed_",
+        "weathered_",
+        "oxidized_",
+        "stripped_",
+        "cracked_",
+        "mossy_",
+        "polished_",
+        "chiseled_",
+        "smooth_",
+        "cut_",
+        "infested_",
+        "cobbled_",
+    ):
+        if b.startswith(pre):
+            b = b[len(pre):]
+    for suf in (
+        "_stairs",
+        "_slab",
+        "_wall",
+        "_fence_gate",
+        "_fence",
+        "_door",
+        "_trapdoor",
+        "_planks",
+        "_log",
+        "_wood",
+        "_bricks",
+        "_brick",
+        "_tiles",
+        "_tile",
+        "_pillar",
+        "_block",
+        "_stained_glass_pane",
+        "_stained_glass",
+        "_pane",
+        "_glass",
+    ):
+        if b.endswith(suf) and len(b) > len(suf):
+            b = b[: -len(suf)]
+            break
+    return b or base
+
+
 def is_non_cube_arch_block(base: str) -> bool:
+    """Tectonic non-full-cube architectural framing & shaping blocks (excludes floor carpets/beds/banners/decor)."""
     if is_botanical_block(base) or base in AIR_BLOCKS or base in LIQUID_BLOCKS:
         return False
     suffixes = (
@@ -406,14 +554,8 @@ def is_non_cube_arch_block(base: str) -> bool:
         "_door",
         "_trapdoor",
         "_pane",
-        "_button",
-        "_pressure_plate",
         "_sign",
         "_hanging_sign",
-        "_banner",
-        "_carpet",
-        "_candle",
-        "_bed",
         "_bars",
         "_grate",
     )
@@ -421,49 +563,28 @@ def is_non_cube_arch_block(base: str) -> bool:
         "iron_bars",
         "glass_pane",
         "chain",
+        "iron_chain",
         "lantern",
         "soul_lantern",
-        "torch",
-        "wall_torch",
-        "soul_torch",
-        "soul_wall_torch",
         "end_rod",
-        "flower_pot",
         "bell",
-        "lectern",
-        "campfire",
-        "soul_campfire",
-        "anvil",
-        "chipped_anvil",
-        "damaged_anvil",
-        "grindstone",
-        "stonecutter",
         "lightning_rod",
-        "brewing_stand",
-        "enchanting_table",
         "ladder",
         "scaffolding",
-        "decorated_pot",
-        "chest",
-        "trapped_chest",
-        "ender_chest",
-        "cauldron",
-        "water_cauldron",
-        "hopper",
-        "lever",
-        "candle",
     }
-    return base in exact or base.endswith(suffixes) or base.startswith("potted_")
+    return base in exact or base.endswith(suffixes) or base.endswith("_lantern")
 
 
 def is_emissive_light(base: str) -> bool:
-    return base in EMISSIVE_LIGHT_BLOCKS or base.endswith("_candle") or base == "candle"
+    return base in EMISSIVE_LIGHT_BLOCKS or base.endswith("_candle") or base == "candle" or base.endswith("_lantern")
 
 
-def is_furnishing_block(base: str) -> bool:
+def is_furnishing_block(base: str, exclude_carpets: bool = False) -> bool:
+    if exclude_carpets and base.endswith("_carpet"):
+        return False
     return (
         base in FURNISHING_EXACT
-        or base.endswith("_carpet")
+        or (not exclude_carpets and base.endswith("_carpet"))
         or base.endswith("_bed")
         or base.endswith("_banner")
         or base.endswith("_sign")
@@ -487,6 +608,7 @@ def is_passable_for_player(base: str, full_spec: str) -> bool:
         "_banner",
         "_candle",
         "_sapling",
+        "_lantern",
     )):
         return True
     if base.endswith("_trapdoor") and "open=true" in full_spec:
@@ -539,9 +661,23 @@ class VoxelArtifact:
     format_errors: list[str] = field(default_factory=list)
 
 
-def load_litematic(path: Path) -> VoxelArtifact:
-    raw = path.read_bytes()
-    _, root = read_nbt_bytes(raw)
+def _read_bounded_file(path: Path, max_bytes: int = MAX_COMPRESSED_BYTES) -> bytes:
+    st = path.stat()
+    if st.st_size > max_bytes:
+        raise NbtFormatError(
+            f"Artifact '{path.name}' size ({st.st_size} bytes) exceeds safety limit ({max_bytes} bytes)"
+        )
+    return path.read_bytes()
+
+
+def load_litematic(
+    path: Path,
+    *,
+    max_compressed_bytes: int = MAX_COMPRESSED_BYTES,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_BYTES,
+) -> VoxelArtifact:
+    raw = _read_bounded_file(path, max_compressed_bytes)
+    _, root = read_nbt_bytes(raw, max_decompressed_bytes=max_decompressed_bytes)
 
     errors: list[str] = []
     version = int(root.get("Version", 0))
@@ -691,9 +827,14 @@ def _decode_varints(data: bytes, expected: int) -> tuple[list[int], list[str]]:
     return out, errs
 
 
-def load_schem(path: Path) -> VoxelArtifact:
-    raw = path.read_bytes()
-    _, root = read_nbt_bytes(raw)
+def load_schem(
+    path: Path,
+    *,
+    max_compressed_bytes: int = MAX_COMPRESSED_BYTES,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_BYTES,
+) -> VoxelArtifact:
+    raw = _read_bounded_file(path, max_compressed_bytes)
+    _, root = read_nbt_bytes(raw, max_decompressed_bytes=max_decompressed_bytes)
     errors: list[str] = []
 
     if "Schematic" in root and isinstance(root["Schematic"], dict):
@@ -734,6 +875,8 @@ def load_schem(path: Path) -> VoxelArtifact:
         errors.append("Missing Palette compound in .schem")
 
     vol = sw * sh * sd
+    if vol > MAX_VOXEL_VOLUME:
+        raise NbtFormatError(f"Schematic bounding volume ({vol}) exceeds safety limit ({MAX_VOXEL_VOLUME})")
     varints, verrs = _decode_varints(data_bytes if isinstance(data_bytes, (bytes, bytearray)) else b"", vol)
     errors.extend(verrs)
 
@@ -954,22 +1097,57 @@ def load_artifact(path: Path) -> VoxelArtifact:
 # ---------------------------------------------------------------------------
 
 def detect_ground_y(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> int:
-    """Deterministically detect top surface Y of ground/terrain slab purely from voxel density."""
+    """Deterministically detect top surface Y of ground/terrain slab purely from voxel topology.
+
+    Two anti-gaming invariants prevent flat roof slabs or hollow walls from masquerading as ground:
+    1. A real ground/terrain slab fills a broad share of the schematic's XZ footprint (>= 35% of
+       the total XZ area), disqualifying hollow perimeter walls (typically 15-25% fill).
+    2. An elevated layer (y > min_y + 1) must rest on solid support directly beneath >= 55% of its
+       blocks, disqualifying flat roofs / upper floors bridging over hollow cavities.
+    """
     if not blocks:
         return 0
+    xs = [x for (x, _, _) in blocks]
     ys = [y for (_, y, _) in blocks]
+    zs = [z for (_, _, z) in blocks]
     min_y, max_y = min(ys), max(ys)
     mid_y = min_y + max(1, (max_y - min_y) // 2)
-    counts: Counter[int] = Counter()
-    for (_, y, _), (base, _) in blocks.items():
-        if y <= mid_y and base not in LIQUID_BLOCKS:
-            counts[y] += 1
-    if not counts:
+    bbox_area = max(1, (max(xs) - min(xs) + 1) * (max(zs) - min(zs) + 1))
+
+    solid_by_y: dict[int, list[tuple[int, int]]] = {}
+    for (x, y, z), (base, spec) in blocks.items():
+        if y <= mid_y and base not in LIQUID_BLOCKS and not is_passable_for_player(base, spec):
+            solid_by_y.setdefault(y, []).append((x, z))
+    if not solid_by_y:
         return min_y
-    peak = max(counts.values())
-    # Highest Y in the lower half whose solid footprint is >= 70% of the widest lower layer
-    ground_candidates = [y for y, c in counts.items() if c >= peak * 0.70]
-    return max(ground_candidates) if ground_candidates else min_y
+
+    eligible_counts: dict[int, int] = {}
+    for y, cols in solid_by_y.items():
+        # Disqualify hollow perimeter walls that occupy < 35% of the schematic XZ footprint
+        if len(cols) < bbox_area * 0.35:
+            continue
+        if y <= min_y + 1:
+            eligible_counts[y] = len(cols)
+            continue
+        supported = 0
+        for cx, cz in cols:
+            below = blocks.get((cx, y - 1, cz))
+            if below is not None and below[0] not in AIR_BLOCKS and not is_passable_for_player(below[0], below[1]):
+                supported += 1
+        if supported >= len(cols) * 0.55:
+            eligible_counts[y] = len(cols)
+
+    if not eligible_counts:
+        return min_y
+
+    peak = max(eligible_counts.values())
+    dense_low = [y for y in sorted(eligible_counts) if eligible_counts[y] >= peak * 0.55]
+    if not dense_low:
+        return min_y
+    gy = dense_low[0]
+    while (gy + 1) in eligible_counts and eligible_counts[gy + 1] >= peak * 0.65:
+        gy += 1
+    return gy
 
 
 def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> dict[str, Any]:
@@ -1087,44 +1265,133 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
             unsupported_gravity.append({"pos": [x, y, z], "block": base})
 
     # --- Architectural bounds & column profiles (for L0-3 roof holes & L0-4 interior reachability) ---
-    # Architectural voxels = non-air, non-liquid, non-botanical above ground_y
+    # v1.2 terrain/plinth-aware per-column analysis:
+    # A building on a hillside, cliff headland, terrace, or raised plinth has solid terrain/foundation
+    # below its floor AND a genuine >=2-high passable interior cavity beneath its architectural roof.
+    # Separating cavity columns from solid perimeter wall columns prevents hillsides/plinths from
+    # being misclassified as wall_cols while preserving strict sealed-room detection (anti-Goodhart).
     arch_above = {
         pos: val for pos, val in blocks.items()
         if pos[1] > ground_y and val[0] not in LIQUID_BLOCKS and not is_botanical_block(val[0])
     }
 
-    col_solid_ys: dict[tuple[int, int], set[int]] = {}
-    for (x, y, z), (base, spec) in arch_above.items():
+    col_all_solid_ys: dict[tuple[int, int], set[int]] = {}
+    col_arch_solid_ys: dict[tuple[int, int], set[int]] = {}
+    col_liquid_ys: dict[tuple[int, int], set[int]] = {}
+    for (x, y, z), (base, spec) in blocks.items():
+        if base in AIR_BLOCKS or is_botanical_block(base):
+            continue
+        if base in LIQUID_BLOCKS:
+            col_liquid_ys.setdefault((x, z), set()).add(y)
+            continue
         if not is_passable_for_player(base, spec):
-            col_solid_ys.setdefault((x, z), set()).add(y)
+            col_all_solid_ys.setdefault((x, z), set()).add(y)
+            if base not in TERRAIN_BLOCKS and not is_furnishing_block(base, exclude_carpets=True):
+                col_arch_solid_ys.setdefault((x, z), set()).add(y)
 
-    # A wall column has >= 3 vertically contiguous solid blocks inside the ground-story wall band
-    # [ground_y + 1 .. ground_y + 8] (excludes 1-block floors and 2-block plinth+floor stacks!).
-    wall_cols: set[tuple[int, int]] = set()
-    # A roofed column has a solid overhead block at ry >= ground_y + 3 with >= 2 vertical non-solid
-    # clearance blocks beneath it inside [ground_y + 1 .. ry - 1] (excludes solid pillars/lamps!).
+    SOFT_TERRAIN_ONLY = frozenset({
+        "grass_block", "dirt", "coarse_dirt", "rooted_dirt", "podzol", "mycelium",
+        "mud", "clay", "sand", "red_sand", "gravel", "bedrock", "snow_block",
+        "ice", "packed_ice", "blue_ice", "moss_block",
+    })
+
+    # Per-column lowest interior cavity: (floor_y, first_ceil_y, top_roof_y, cavity_has_liquid)
+    # A genuine interior cavity has a solid floor fy, >=2 vertically contiguous passable voxels above it
+    # (first_ceil_y - fy >= 3), and an architectural (non-soft-terrain) roof/ceiling at or above first_ceil_y.
+    col_cavity: dict[tuple[int, int], tuple[int, int, int, bool]] = {}
     col_roof_top: dict[tuple[int, int], int] = {}
+    col_stack_top: dict[tuple[int, int], int] = {}
 
-    for col, ys_set in col_solid_ys.items():
-        # Check contiguous vertical solid run in [ground_y + 1 .. ground_y + 8]
-        run = 0
-        max_run = 0
-        for yy in range(ground_y + 1, ground_y + 9):
-            if yy in ys_set:
-                run += 1
-                if run > max_run:
-                    max_run = run
+    for col, ys_set in col_all_solid_ys.items():
+        ys_sorted = sorted(ys_set)
+        top_y = ys_sorted[-1]
+        arch_ys = col_arch_solid_ys.get(col)
+        liq_ys = col_liquid_ys.get(col)
+        # Find the lowest >=2-high passable cavity capped by an overhead architectural block
+        found_cav: tuple[int, int, int, bool] | None = None
+        for idx in range(len(ys_sorted) - 1):
+            fy = ys_sorted[idx]
+            cy = ys_sorted[idx + 1]
+            if cy - fy < 3:
+                continue
+            # Require at least one architectural (or above-ground non-soft-terrain) block at/above cy
+            has_arch_roof = bool(arch_ys and any(ry >= cy for ry in arch_ys))
+            if not has_arch_roof:
+                # Allow raw-stone/deepslate/tuff arches & vaults above ground_y as structural roofs
+                has_arch_roof = any(
+                    ry >= cy and ry > ground_y and blocks[(col[0], ry, col[1])][0] not in SOFT_TERRAIN_ONLY
+                    for ry in ys_sorted[idx + 1 :]
+                )
+            if not has_arch_roof:
+                continue
+            has_liq = bool(liq_ys and any(fy < ly < cy for ly in liq_ys))
+            found_cav = (fy, cy, top_y, has_liq)
+            break
+
+        if found_cav is not None:
+            col_cavity[col] = found_cav
+            col_roof_top[col] = found_cav[2]
+            col_stack_top[col] = found_cav[0]
+        else:
+            col_stack_top[col] = top_y
+
+    # Identify genuine structural perimeter wall columns (excluding bare natural hillsides/terrains
+    # and excluding open interior room columns sitting atop hills or raised plinths).
+    DIRS_4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    wall_cols: set[tuple[int, int]] = set()
+    for col, ys_set in col_all_solid_ys.items():
+        if col in col_cavity:
+            # Rule W2: 1st-floor solid manufactured wall supporting an open 2nd-floor window,
+            # balcony, recessed dormer, or overhanging roof eave.
+            # Distinguished from a raised plinth/hillside room floor by requiring BOTH:
+            #   (a) >= 3 vertically contiguous manufactured architectural blocks ending at fy, AND
+            #   (b) fy rises >= 3 blocks vertically above at least one 4-neighbor's base floor
+            #       (exterior ground OR adjacent interior room floor).
+            fy = col_cavity[col][0]
+            arch_ys = col_arch_solid_ys.get(col)
+            if arch_ys and (fy in arch_ys) and ((fy - 1) in arch_ys) and ((fy - 2) in arch_ys):
+                cx, cz = col
+                for dx, dz in DIRS_4:
+                    nb = (cx + dx, cz + dz)
+                    nb_base = col_stack_top.get(nb, ground_y)
+                    if (fy - nb_base) >= 3 and all(yy in ys_set for yy in range(nb_base + 1, fy + 1)):
+                        wall_cols.add(col)
+                        break
+            continue
+
+        top_y = col_stack_top[col]
+        if top_y < ground_y + 3:
+            continue
+        # Count highest contiguous solid run ending at top_y (or within the above-ground column)
+        arch_ys = col_arch_solid_ys.get(col) or set()
+        # Run of contiguous solid blocks containing >= 2 manufactured architectural blocks
+        ys_sorted = sorted(y for y in ys_set if y > min_y)
+        run_len = 0
+        run_arch = 0
+        best_ok = False
+        prev_y: int | None = None
+        for yy in ys_sorted:
+            if prev_y is not None and yy == prev_y + 1:
+                run_len += 1
             else:
-                run = 0
-        if max_run >= 3:
+                run_len = 1
+                run_arch = 0
+            if yy in arch_ys:
+                run_arch += 1
+            if run_len >= 3 and run_arch >= 2 and yy >= ground_y + 3:
+                best_ok = True
+                break
+            prev_y = yy
+        if best_ok:
             wall_cols.add(col)
-
-        # Find highest overhead roof block with at least 2 passable voxels beneath it
-        top_ry = max(ys_set)
-        if top_ry >= ground_y + 3:
-            air_under = sum(1 for yy in range(ground_y + 1, top_ry) if yy not in ys_set)
-            if air_under >= 2:
-                col_roof_top[col] = top_ry
+            continue
+        # Also allow pure raw-stone/deepslate/tuff vertical masonry walls (>=3 vertical step above neighbor)
+        top_base = blocks[(col[0], top_y, col[1])][0]
+        if top_base in ("stone", "deepslate", "tuff"):
+            cx, cz = col
+            min_nb = min((col_stack_top.get((cx + dx, cz + dz), ground_y) for dx, dz in DIRS_4), default=ground_y)
+            if top_y - min_nb >= 3 and all(yy in ys_set for yy in range(top_y - 2, top_y + 1)):
+                wall_cols.add(col)
 
     if arch_above:
         ax0 = min(p[0] for p in arch_above)
@@ -1134,30 +1401,73 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     else:
         ax0, ax1, az0, az1 = min_x, max_x, min_z, max_z
 
-    # Close doorway/archway lintels (up to 4 blocks wide) in the 2D wall perimeter:
-    # columns with overhead header masonry (y >= ground_y + 3) spanning between two wall_cols.
+    # Helper: does column carry an overhead architectural lintel/beam/arch/roof block above its floor?
+    def _has_overhead_lintel(c: tuple[int, int]) -> bool:
+        if c in col_cavity:
+            return not col_cavity[c][3]
+        ays = col_arch_solid_ys.get(c)
+        if ays and any(yy >= ground_y + 3 for yy in ays):
+            return True
+        return False
+
+    # Two-tier doorway/archway/arcade lintel closing in the 2D wall perimeter:
+    #   Tier 1 (span <= 4 blocks): Standard doorways, double doors, arched portals, and windows
+    #     flanked by wall_cols (works even next to porches, buttresses, and return walls).
+    #   Tier 2 (span 5..8 blocks): Wide arched portals / colonnade bays strictly along an outer
+    #     facade face with continuous overhead arch/roof (never bridges open sky or interior rooms!).
     enclosing_cols = set(wall_cols)
-    for col, ys_set in col_solid_ys.items():
-        if col in enclosing_cols:
-            continue
-        if not any(yy >= ground_y + 3 for yy in ys_set):
+    for col in col_all_solid_ys:
+        if col in enclosing_cols or not _has_overhead_lintel(col):
             continue
         cx, cz = col
-        # Check X-axis doorway span <= 4 blocks between two wall columns
-        lx = next((d for d in range(1, 5) if (cx - d, cz) in wall_cols), None)
-        rx = next((d for d in range(1, 5) if (cx + d, cz) in wall_cols), None)
-        flanked_x = lx is not None and rx is not None and (lx + rx - 1) <= 4
-        # Check Z-axis doorway span <= 4 blocks between two wall columns
-        lz = next((d for d in range(1, 5) if (cx, cz - d) in wall_cols), None)
-        rz = next((d for d in range(1, 5) if (cx, cz + d) in wall_cols), None)
-        flanked_z = lz is not None and rz is not None and (lz + rz - 1) <= 4
+        # Check X-axis lintel-bearing opening between two wall columns
+        lx = next((d for d in range(1, 9) if (cx - d, cz) in wall_cols), None)
+        rx = next((d for d in range(1, 9) if (cx + d, cz) in wall_cols), None)
+        flanked_x = False
+        if lx is not None and rx is not None:
+            span_x = lx + rx - 1
+            if span_x <= 4:
+                flanked_x = True
+            elif span_x <= 8:
+                xl, xr = cx - lx, cx + rx
+                outer_face_x = (
+                    ((xl, cz - 1) not in wall_cols and (xr, cz - 1) not in wall_cols)
+                    or ((xl, cz + 1) not in wall_cols and (xr, cz + 1) not in wall_cols)
+                )
+                near_ext_x = (
+                    not ((cx, cz - 1) in col_cavity and (cx, cz + 1) in col_cavity)
+                    or ((cx, cz - 2) not in col_cavity and (cx, cz - 2) not in wall_cols)
+                    or ((cx, cz + 2) not in col_cavity and (cx, cz + 2) not in wall_cols)
+                )
+                if outer_face_x and near_ext_x and all(_has_overhead_lintel((cx + k, cz)) for k in range(-lx + 1, rx)):
+                    flanked_x = True
+        # Check Z-axis lintel-bearing opening between two wall columns
+        lz = next((d for d in range(1, 9) if (cx, cz - d) in wall_cols), None)
+        rz = next((d for d in range(1, 9) if (cx, cz + d) in wall_cols), None)
+        flanked_z = False
+        if lz is not None and rz is not None:
+            span_z = lz + rz - 1
+            if span_z <= 4:
+                flanked_z = True
+            elif span_z <= 8:
+                zl, zr = cz - lz, cz + rz
+                outer_face_z = (
+                    ((cx - 1, zl) not in wall_cols and (cx - 1, zr) not in wall_cols)
+                    or ((cx + 1, zl) not in wall_cols and (cx + 1, zr) not in wall_cols)
+                )
+                near_ext_z = (
+                    not ((cx - 1, cz) in col_cavity and (cx + 1, cz) in col_cavity)
+                    or ((cx - 2, cz) not in col_cavity and (cx - 2, cz) not in wall_cols)
+                    or ((cx + 2, cz) not in col_cavity and (cx + 2, cz) not in wall_cols)
+                )
+                if outer_face_z and near_ext_z and all(_has_overhead_lintel((cx, cz + k)) for k in range(-lz + 1, rz)):
+                    flanked_z = True
         if flanked_x or flanked_z:
             enclosing_cols.add(col)
 
     # Topological 2D exterior flood-fill from outside the architectural bounding envelope across
     # all non-enclosing columns. Any column unreachable from the outside is strictly enclosed
     # inside a building wall perimeter (immune to distant trees, porches, or neighboring wings!).
-    DIRS_4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
     pad_x0, pad_x1 = ax0 - 1, ax1 + 1
     pad_z0, pad_z1 = az0 - 1, az1 + 1
     ext_2d: set[tuple[int, int]] = set()
@@ -1191,9 +1501,12 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
 
     # --- L0-3: Roof Open Holes inside roofed enclosed rooms ---
     # Partition enclosed_non_wall into 4-connected room footprints; any room with >= 9 cells and
-    # >= 70% overhead roof cover is a roofed interior chamber (excludes intentional open courtyards).
+    # >= 70% overhead roof cover is a roofed interior chamber (excludes intentional open courtyards
+    # and excludes liquid-floored waterways/culverts flowing underneath bridges).
     roof_open_holes: list[list[int]] = []
     roofed_interior_cols: set[tuple[int, int]] = set()
+    roofed_rooms: list[set[tuple[int, int]]] = []
+    open_courtyards: list[set[tuple[int, int]]] = []
     seen_cols: set[tuple[int, int]] = set()
 
     for seed in enclosed_non_wall:
@@ -1216,12 +1529,82 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         unroofed = [c for c in room if c not in col_roof_top]
         cover_ratio = len(roofed) / len(room)
         if cover_ratio >= 0.70:
-            roofed_interior_cols.update(roofed)
+            # Exclude under-bridge river channels / flooded culverts where >= 50% of roofed columns
+            # have liquid (water/lava) occupying the space beneath the overhead bridge/arch deck.
+            liq_cols = sum(1 for c in roofed if col_cavity.get(c, (0, 0, 0, False))[3])
+            if liq_cols * 2 >= len(roofed):
+                continue
+            roofed_set = set(roofed)
+            roofed_interior_cols.update(roofed_set)
+            roofed_rooms.append(roofed_set)
+            # Determine room's lower roof band (10th percentile of first-ceiling heights) so tall
+            # interior furniture (e.g. stacked barrels/pots/bookshelves leaving 1-block gap under a
+            # solid roof) is NOT falsely flagged as a roof open hole!
+            room_ceil_ys = sorted(col_cavity[c][1] for c in roofed if c in col_cavity)
+            room_min_roof_y = room_ceil_ys[len(room_ceil_ys) // 10] if room_ceil_ys else (ground_y + 3)
             for ux, uz in unroofed:
                 # Ignore columns containing exterior-only water or tree canopies
-                if blocks.get((ux, ground_y, uz), ("", ""))[0] in LIQUID_BLOCKS:
+                if blocks.get((ux, ground_y, uz), ("", ""))[0] in LIQUID_BLOCKS or col_liquid_ys.get((ux, uz)):
                     continue
-                roof_open_holes.append([ux, ground_y + 1, uz])
+                # If column actually has a solid architectural roof block at or above room_min_roof_y - 1,
+                # it is roofed (e.g. tall furniture beneath a solid ceiling) — NOT a roof pinhole!
+                u_arch_ys = col_arch_solid_ys.get((ux, uz))
+                if u_arch_ys and max(u_arch_ys) >= room_min_roof_y - 1:
+                    continue
+                u_floor = col_stack_top.get((ux, uz), ground_y)
+                roof_open_holes.append([ux, u_floor + 1, uz])
+        elif cover_ratio <= 0.35:
+            open_courtyards.append(set(unroofed))
+
+    # Open-sided colonnaded pavilion / covered market hall fallback:
+    # ONLY activates when no enclosed walled room (>= 12 cols) was found — never interferes with
+    # sealed-room or roof-hole enforcement on walled buildings. Detects genuine pillared halls
+    # (e.g. open-sided market arcades, timber pavilions, loggias) by eroding 1-block eaves inward
+    # and requiring >= 24 roofed non-liquid columns, >= 5x5 span, and >= 4 structural wall/pier
+    # columns supporting the canopy perimeter (rejects awnings and single-pole umbrellas).
+    if len(roofed_interior_cols) < 12:
+        dry_cav = {
+            c for c, cav in col_cavity.items()
+            if not cav[3] and c not in wall_cols
+        }
+        # Erode 1 block inward from open sky so 1-block roof eaves are stripped away
+        eroded_cav = {
+            (cx, cz) for (cx, cz) in dry_cav
+            if all((cx + dx, cz + dz) in col_cavity or (cx + dx, cz + dz) in wall_cols for dx, dz in DIRS_4)
+        }
+        seen_pav: set[tuple[int, int]] = set()
+        for seed in eroded_cav:
+            if seed in seen_pav:
+                continue
+            comp: set[tuple[int, int]] = set()
+            pq: deque[tuple[int, int]] = deque([seed])
+            seen_pav.add(seed)
+            while pq:
+                cx, cz = pq.popleft()
+                comp.add((cx, cz))
+                for dx, dz in DIRS_4:
+                    nb = (cx + dx, cz + dz)
+                    if nb in eroded_cav and nb not in seen_pav:
+                        seen_pav.add(nb)
+                        pq.append(nb)
+            if len(comp) < 24:
+                continue
+            cxs = [p[0] for p in comp]
+            czs = [p[1] for p in comp]
+            if (max(cxs) - min(cxs) + 1) < 5 or (max(czs) - min(czs) + 1) < 5:
+                continue
+            # Count distinct structural piers/columns touching the canopy (within 2 blocks of eroded interior)
+            touching_piers = {
+                (px, pz)
+                for (cx, cz) in comp
+                for dx in range(-2, 3)
+                for dz in range(-2, 3)
+                for px, pz in ((cx + dx, cz + dz),)
+                if (px, pz) in wall_cols
+            }
+            if len(touching_piers) >= 4:
+                roofed_interior_cols.update(comp)
+                roofed_rooms.append(comp)
 
     # --- L0-4: Independent 2-high (0.6x1.8) Exterior-to-Interior BFS Reachability ---
     def is_standable_cell(x: int, y: int, z: int) -> bool:
@@ -1239,12 +1622,16 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     headroom_by_cell: dict[tuple[int, int, int], float] = {}
 
     if interior_applicable:
-        scan_y0 = ground_y + 1
-        scan_y1 = min(max_y, ground_y + 6)
         for ix, iz in roofed_interior_cols:
-            ceil_y = col_roof_top.get((ix, iz), scan_y1 + 1)
-            top_y = min(ceil_y - 1, scan_y1)
-            for y in range(scan_y0, top_y + 1):
+            cav = col_cavity.get((ix, iz))
+            if cav is None:
+                continue
+            fy, ceil_y, _, has_liq = cav
+            if has_liq:
+                continue
+            scan_y0 = fy + 1
+            scan_y1 = min(ceil_y - 1, fy + 6)
+            for y in range(scan_y0, scan_y1 + 1):
                 if is_standable_cell(ix, y, iz):
                     walkable_interior.add((ix, y, iz))
                     hr = 2.0
@@ -1262,24 +1649,27 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     if interior_applicable and walkable_interior:
         bx0, bx1 = ax0 - 2, ax1 + 2
         bz0, bz1 = az0 - 2, az1 + 2
-        by0 = max(min_y + 1, ground_y)
-        by1 = min(max_y + 1, ground_y + 9)
+        by0 = min_y + 1
+        by1 = max_y + 1
 
         visited: set[tuple[int, int, int]] = set()
         bfs_q: deque[tuple[int, int, int]] = deque()
 
-        # Seed open-sky exterior standable cells outside roofed_interior_cols
+        # Seed open-sky exterior standable surfaces across ALL terrain elevations (supports hillsides,
+        # cliffs, terraces, and raised plinths while strictly excluding roofed interiors & rooftops
+        # above sealed cavities!).
         for sx in range(bx0, bx1 + 1):
             for sz in range(bz0, bz1 + 1):
-                if (sx, sz) in roofed_interior_cols:
+                if (sx, sz) in roofed_interior_cols or (sx, sz) in col_roof_top or (sx, sz) in wall_cols:
                     continue
-                if (sx, sz) in col_roof_top:
+                ys_col = col_all_solid_ys.get((sx, sz))
+                if not ys_col:
                     continue
-                for sy in range(by0, min(by1, ground_y + 5) + 1):
-                    if is_standable_cell(sx, sy, sz):
-                        cell = (sx, sy, sz)
-                        visited.add(cell)
-                        bfs_q.append(cell)
+                sy = max(ys_col) + 1
+                if by0 <= sy <= by1 and is_standable_cell(sx, sy, sz):
+                    cell = (sx, sy, sz)
+                    visited.add(cell)
+                    bfs_q.append(cell)
 
         while bfs_q:
             cx, cy, cz = bfs_q.popleft()
@@ -1316,7 +1706,18 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         if reachable_count > 0
         else 0.0
     )
-    interior_gate_pass = (not interior_applicable) or (reachable_count > 0)
+    # Every large enclosed ground-story roofed room (>= 12 cols) must have exterior-BFS reachability
+    # (prevents bypassing L0 by sealing a 21x17 ground hall while placing a small open shack on its roof).
+    reachable_cols_2d = {(cx, cz) for (cx, _, cz) in reachable_interior}
+    sealed_rooms: list[dict[str, Any]] = []
+    for rm in roofed_rooms:
+        if len(rm) < 12:
+            continue
+        if not any(col in reachable_cols_2d for col in rm):
+            sample_col = min(rm)
+            sealed_rooms.append({"columns": len(rm), "sample_xz": [sample_col[0], sample_col[1]]})
+
+    interior_gate_pass = (not interior_applicable) or (reachable_count > 0 and len(sealed_rooms) == 0)
 
     floating_pass = len(floating_clusters) == 0
     gravity_pass = len(unsupported_gravity) == 0
@@ -1350,6 +1751,9 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
                 "passed": interior_gate_pass,
                 "applicable": interior_applicable,
                 "roofed_interior_cols": len(roofed_interior_cols),
+                "roofed_rooms": len(roofed_rooms),
+                "sealed_rooms": len(sealed_rooms),
+                "sealed_room_samples": sealed_rooms[:5],
                 "walkable_cells": len(walkable_interior),
                 "reachable_cells": reachable_count,
                 "mean_headroom": mean_headroom,
@@ -1357,6 +1761,8 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         },
         "spatial": {
             "roofed_interior_cols": len(roofed_interior_cols),
+            "roofed_interior_cols_list": sorted(roofed_interior_cols),
+            "open_courtyard_cols_max": max((len(c) for c in open_courtyards), default=0),
             "walkable_cells": len(walkable_interior),
             "reachable_cells": reachable_count,
             "mean_headroom": mean_headroom,
@@ -1426,9 +1832,32 @@ def evaluate_task_rubric(
         ax0 = ax1 = ay1 = az0 = az1 = 0
         arch_dx = arch_dz = arch_h = 0
 
-    non_cube_count = sum(1 for (base, _) in arch_blocks.values() if is_non_cube_arch_block(base))
+    # Elevated tectonic architectural framing (y >= ground_y + 2, excluding floor carpets/decor)
+    non_cube_count = sum(
+        1 for (_, y, _), (base, _) in arch_blocks.items()
+        if y >= ground_y + 2 and is_non_cube_arch_block(base)
+    )
     non_cube_ratio = round(non_cube_count / arch_count, 4) if arch_count > 0 else 0.0
     unique_states = int(l0.get("unique_states", 0))
+
+    # Horizontal neighbor material-family coherence (anti-rainbow-noise invariant)
+    same_nb = 0
+    tot_nb = 0
+    for (x, y, z), (base, _) in arch_blocks.items():
+        if base in LIQUID_BLOCKS:
+            continue
+        mf = material_family(base)
+        for dx, dz in ((1, 0), (0, 1)):
+            nb = arch_blocks.get((x + dx, y, z + dz))
+            if nb is not None and nb[0] not in LIQUID_BLOCKS:
+                tot_nb += 1
+                if material_family(nb[0]) == mf:
+                    same_nb += 1
+    neighbor_coherence = round(same_nb / tot_nb, 4) if tot_nb > 0 else 1.0
+
+    roofed_cols_set: set[tuple[int, int]] = {
+        (int(c[0]), int(c[1])) for c in l0.get("spatial", {}).get("roofed_interior_cols_list", [])
+    }
 
     # Water top Y per XZ column for bridge check
     water_top_y: dict[tuple[int, int], int] = {}
@@ -1460,33 +1889,53 @@ def evaluate_task_rubric(
 
         elif pred == "pitched_roof_profile":
             min_y_cut = ground_y + int(params["min_y_above_ground"])
-            sloped_ys: list[int] = [
-                y for (_, y, _), (base, _) in arch_blocks.items()
-                if y >= min_y_cut and base.endswith(("_stairs", "_slab"))
-            ]
-            distinct_ys = len(set(sloped_ys))
+            min_level_span = int(params.get("min_level_span", 6))
+            min_per_level = int(params.get("min_blocks_per_level", 6))
+            sloped_by_y: dict[int, list[tuple[int, int]]] = {}
+            total_sloped = 0
+            for (x, y, z), (base, _) in arch_blocks.items():
+                if y >= min_y_cut and base.endswith(("_stairs", "_slab")):
+                    sloped_by_y.setdefault(y, []).append((x, z))
+                    total_sloped += 1
+            wide_ys = 0
+            for y_lvl, pts in sloped_by_y.items():
+                if len(pts) < min_per_level:
+                    continue
+                sdx = max(p[0] for p in pts) - min(p[0] for p in pts) + 1
+                sdz = max(p[1] for p in pts) - min(p[1] for p in pts) + 1
+                if max(sdx, sdz) >= min_level_span:
+                    wide_ys += 1
             passed = (
-                len(sloped_ys) >= int(params["min_sloped_blocks"])
-                and distinct_ys >= int(params["min_distinct_y_levels"])
+                total_sloped >= int(params["min_sloped_blocks"])
+                and wide_ys >= int(params["min_distinct_y_levels"])
             )
-            measured = {"sloped_blocks": len(sloped_ys), "distinct_y_levels": distinct_ys}
+            measured = {
+                "sloped_blocks": total_sloped,
+                "distinct_y_levels": len(sloped_by_y),
+                "wide_roof_y_levels": wide_ys,
+            }
 
         elif pred == "non_cube_arch_ratio":
             passed = non_cube_ratio >= float(params["min_ratio"])
             measured = {
-                "non_cube_blocks": non_cube_count,
+                "tectonic_non_cube_blocks": non_cube_count,
                 "arch_blocks": arch_count,
                 "ratio": non_cube_ratio,
             }
 
         elif pred == "unique_block_states":
-            passed = unique_states >= int(params["min_states"])
-            measured = {"unique_states": unique_states}
+            min_coh = float(params.get("min_neighbor_coherence", 0.0))
+            passed = unique_states >= int(params["min_states"]) and neighbor_coherence >= min_coh
+            measured = {
+                "unique_states": unique_states,
+                "neighbor_coherence": neighbor_coherence,
+            }
 
         elif pred == "reachable_interior_cells":
             rc = int(l0["spatial"]["reachable_cells"])
-            passed = rc >= int(params["min_reachable_cells"])
-            measured = {"reachable_cells": rc}
+            sealed_cnt = int(l0["gates"]["interior_reachable"].get("sealed_rooms", 0))
+            passed = rc >= int(params["min_reachable_cells"]) and sealed_cnt == 0
+            measured = {"reachable_cells": rc, "sealed_rooms": sealed_cnt}
 
         elif pred == "mean_interior_headroom":
             hr = float(l0["spatial"]["mean_headroom"])
@@ -1499,9 +1948,37 @@ def evaluate_task_rubric(
             measured = {"light_blocks": cnt}
 
         elif pred == "furnishing_blocks":
-            cnt = sum(1 for (base, _) in blocks.values() if is_furnishing_block(base))
-            passed = cnt >= int(params["min_count"])
-            measured = {"furnishing_blocks": cnt}
+            exclude_carpets = bool(params.get("exclude_carpets", True))
+            require_interior = bool(params.get("require_interior", False))
+            sealed_cnt = int(l0["gates"]["interior_reachable"].get("sealed_rooms", 0))
+            if require_interior:
+                # Must sit sheltered beneath a solid non-botanical roof/ceiling block (ry >= y + 2)
+                # and the build must not have sealed unreachable ground-floor rooms!
+                arch_top_by_col: dict[tuple[int, int], int] = {}
+                for (ax, ay, az), (ab, aspec) in arch_blocks.items():
+                    if not is_passable_for_player(ab, aspec):
+                        prev = arch_top_by_col.get((ax, az))
+                        if prev is None or ay > prev:
+                            arch_top_by_col[(ax, az)] = ay
+                cnt = sum(
+                    1 for (x, y, z), (base, _) in blocks.items()
+                    if y > ground_y
+                    and is_furnishing_block(base, exclude_carpets=exclude_carpets)
+                    and arch_top_by_col.get((x, z), -9999) >= y + 2
+                )
+                passed = cnt >= int(params["min_count"]) and sealed_cnt == 0
+            else:
+                cnt = sum(
+                    1 for (x, y, z), (base, _) in blocks.items()
+                    if y > ground_y and is_furnishing_block(base, exclude_carpets=exclude_carpets)
+                )
+                passed = cnt >= int(params["min_count"])
+            measured = {
+                "furnishing_blocks": cnt,
+                "exclude_carpets": exclude_carpets,
+                "require_interior": require_interior,
+                "sealed_rooms": sealed_cnt,
+            }
 
         elif pred == "contiguous_water_body":
             passed = largest_water_voxels >= int(params["min_water_blocks"])
@@ -1511,8 +1988,6 @@ def evaluate_task_rubric(
             min_hr = int(params.get("min_headroom", 2))
             deck_cols = 0
             for (wx, wz), wy_top in water_top_y.items():
-                # Check if a solid non-botanical structural block sits 1..6 blocks above water surface
-                # with >= min_hr clear air blocks above it
                 found_deck = False
                 for y in range(wy_top + 1, wy_top + 7):
                     b = blocks.get((wx, y, wz))
@@ -1538,25 +2013,181 @@ def evaluate_task_rubric(
             min_h = int(params["min_height_above_ground"])
             band_h = int(params.get("crown_band_height", 8))
             max_span = int(params.get("max_crown_span", 14))
+            min_span = int(params.get("min_crown_span", 3))
+            min_detail = int(params.get("min_crown_detail_blocks", 4))
             crown_min_y = ay1 - band_h + 1
-            crown_pts = [(x, z) for (x, y, z) in arch_blocks if y >= crown_min_y]
-            if crown_pts:
-                cdx = max(p[0] for p in crown_pts) - min(p[0] for p in crown_pts) + 1
-                cdz = max(p[1] for p in crown_pts) - min(p[1] for p in crown_pts) + 1
+            crown_items = [
+                (x, y, z, base) for (x, y, z), (base, _) in arch_blocks.items() if y >= crown_min_y
+            ]
+            if crown_items:
+                cdx = max(p[0] for p in crown_items) - min(p[0] for p in crown_items) + 1
+                cdz = max(p[2] for p in crown_items) - min(p[2] for p in crown_items) + 1
+                cdetail = sum(
+                    1 for _, _, _, b in crown_items
+                    if is_non_cube_arch_block(b) or is_emissive_light(b) or is_glazing_or_fenestration(b)
+                )
             else:
-                cdx = cdz = 0
+                cdx = cdz = cdetail = 0
             passed = (
                 arch_h >= min_h
-                and len(crown_pts) >= 4
+                and len(crown_items) >= 4
+                and max(cdx, cdz) >= min_span
                 and cdx <= max_span
                 and cdz <= max_span
+                and cdetail >= min_detail
             )
             measured = {
                 "height_above_ground": arch_h,
                 "crown_dx": cdx,
                 "crown_dz": cdz,
-                "crown_voxels": len(crown_pts),
+                "crown_voxels": len(crown_items),
+                "crown_detail_blocks": cdetail,
             }
+
+        elif pred == "botanical_landscape_blocks":
+            cnt = sum(1 for (_, y, _), (base, _) in blocks.items() if y >= ground_y and is_botanical_block(base))
+            passed = cnt >= int(params["min_count"])
+            measured = {"botanical_blocks": cnt}
+
+        elif pred == "glazing_fenestration_blocks":
+            cnt = sum(
+                1 for (_, y, _), (base, _) in arch_blocks.items()
+                if y >= ground_y + 2 and is_glazing_or_fenestration(base)
+            )
+            passed = cnt >= int(params["min_count"])
+            measured = {"glazing_fenestration_blocks": cnt}
+
+        elif pred == "multi_floor_vertical_reach":
+            min_floors = int(params.get("min_floors", 2))
+            min_sep = int(params.get("min_vertical_separation", 3))
+            min_cells = int(params.get("min_cells_per_floor", 4))
+            # Run full-height 2-high 3D BFS (including ladders/stairs/slabs) from exterior ground
+            def _standable(x: int, y: int, z: int) -> bool:
+                below = blocks.get((x, y - 1, z))
+                if below is None or not is_solid_support_for_standing(below[0], below[1]):
+                    return False
+                b0 = blocks.get((x, y, z))
+                b1 = blocks.get((x, y + 1, z))
+                ok0 = b0 is None or is_passable_for_player(b0[0], b0[1])
+                ok1 = b1 is None or is_passable_for_player(b1[0], b1[1])
+                return ok0 and ok1
+
+            vis3: set[tuple[int, int, int]] = set()
+            q3: deque[tuple[int, int, int]] = deque()
+            bx0, bx1 = ax0 - 2, ax1 + 2
+            bz0, bz1 = az0 - 2, az1 + 2
+            by0, by1 = int(l0["bounds"][1]) + 1, int(l0["bounds"][4]) + 1
+            # Compute top solid surface per exterior column so hillside/terrace/plinth entrances are reachable
+            ext_top_y: dict[tuple[int, int], int] = {}
+            for (x, y, z), (b, sp) in blocks.items():
+                if (x, z) in roofed_cols_set:
+                    continue
+                if b in AIR_BLOCKS or b in LIQUID_BLOCKS or is_botanical_block(b) or is_passable_for_player(b, sp):
+                    continue
+                if y > ext_top_y.get((x, z), -10**9):
+                    ext_top_y[(x, z)] = y
+            for (sx, sz), ty in ext_top_y.items():
+                if not (bx0 <= sx <= bx1 and bz0 <= sz <= bz1):
+                    continue
+                sy = ty + 1
+                if by0 <= sy <= by1 and _standable(sx, sy, sz):
+                    c = (sx, sy, sz)
+                    vis3.add(c)
+                    q3.append(c)
+            while q3:
+                cx, cy, cz = q3.popleft()
+                # Vertical ladder climb
+                cur_b = blocks.get((cx, cy, cz))
+                if cur_b is not None and cur_b[0] in ("ladder", "vine", "scaffolding"):
+                    for dy in (1, -1):
+                        ny = cy + dy
+                        if by0 <= ny <= by1 and (cx, ny, cz) not in vis3:
+                            b_top = blocks.get((cx, ny + 1, cz))
+                            if b_top is None or is_passable_for_player(b_top[0], b_top[1]):
+                                vis3.add((cx, ny, cz))
+                                q3.append((cx, ny, cz))
+                for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, nz = cx + dx, cz + dz
+                    if not (bx0 <= nx <= bx1 and bz0 <= nz <= bz1):
+                        continue
+                    for dy in (0, 1, -1):
+                        ny = cy + dy
+                        if not (by0 <= ny <= by1) or (nx, ny, nz) in vis3:
+                            continue
+                        if not _standable(nx, ny, nz):
+                            continue
+                        vis3.add((nx, ny, nz))
+                        q3.append((nx, ny, nz))
+            by_floor: Counter[int] = Counter()
+            for cx, cy, cz in vis3:
+                if (cx, cz) in roofed_cols_set:
+                    by_floor[cy] += 1
+            # Greedily select distinct floor bands separated by >= min_sep
+            qualifying_ys = sorted(y for y, c in by_floor.items() if c >= min_cells)
+            selected_floors: list[int] = []
+            for y in qualifying_ys:
+                if not selected_floors or y - selected_floors[-1] >= min_sep:
+                    selected_floors.append(y)
+            passed = len(selected_floors) >= min_floors
+            measured = {
+                "reachable_floors": len(selected_floors),
+                "floor_ys": selected_floors,
+            }
+
+        elif pred == "courtyard_open_enclosure":
+            min_cols = int(params.get("min_courtyard_cols", 12))
+            max_court = int(l0["spatial"].get("open_courtyard_cols_max", 0))
+            passed = max_court >= min_cols
+            measured = {"largest_open_courtyard_cols": max_court}
+
+        elif pred == "dome_or_vault_profile":
+            min_y_cut = ground_y + int(params.get("min_y_above_ground", 8))
+            min_lvls = int(params.get("min_distinct_y_levels", 4))
+            min_voxels = int(params.get("min_crown_blocks", 40))
+            upper_by_y: dict[int, list[tuple[int, int]]] = {}
+            for (x, y, z) in arch_blocks:
+                if y >= min_y_cut:
+                    upper_by_y.setdefault(y, []).append((x, z))
+            ys_sorted = sorted(upper_by_y)
+            tot_upper = sum(len(v) for v in upper_by_y.values())
+            if len(ys_sorted) >= 2:
+                bot_pts = upper_by_y[ys_sorted[0]]
+                top_pts = upper_by_y[ys_sorted[-1]]
+                bot_span = max(
+                    max(p[0] for p in bot_pts) - min(p[0] for p in bot_pts) + 1,
+                    max(p[1] for p in bot_pts) - min(p[1] for p in bot_pts) + 1,
+                )
+                top_span = max(
+                    max(p[0] for p in top_pts) - min(p[0] for p in top_pts) + 1,
+                    max(p[1] for p in top_pts) - min(p[1] for p in top_pts) + 1,
+                )
+                tapers = top_span < bot_span
+            else:
+                bot_span = top_span = 0
+                tapers = False
+            passed = len(ys_sorted) >= min_lvls and tot_upper >= min_voxels and tapers
+            measured = {
+                "distinct_y_levels": len(ys_sorted),
+                "upper_voxels": tot_upper,
+                "base_span": bot_span,
+                "top_span": top_span,
+                "tapers": tapers,
+            }
+
+        elif pred == "bilateral_facade_symmetry":
+            min_sym = float(params.get("min_symmetry_ratio", 0.60))
+            min_arch = int(params.get("min_arch_blocks", 40))
+            if arch_count < min_arch:
+                sym = 0.0
+            else:
+                arch_coords = set(arch_blocks.keys())
+                sum_x = ax0 + ax1
+                sum_z = az0 + az1
+                hit_x = sum(1 for (x, y, z) in arch_coords if (sum_x - x, y, z) in arch_coords)
+                hit_z = sum(1 for (x, y, z) in arch_coords if (x, y, sum_z - z) in arch_coords)
+                sym = round(max(hit_x, hit_z) / arch_count, 4)
+            passed = sym >= min_sym
+            measured = {"best_bilateral_symmetry": sym, "arch_blocks": arch_count}
 
         else:
             raise ValueError(f"Unknown task rubric predicate: {pred}")
@@ -1710,14 +2341,19 @@ def verify_artifacts(
                 f"Block count mismatch: {primary.fmt}={len(primary.blocks)} vs mca={mca['decoded_non_air_blocks']}"
             )
 
+    l0_for_json = dict(l0)
+    sp_clean = dict(l0.get("spatial", {}))
+    sp_clean.pop("roofed_interior_cols_list", None)
+    l0_for_json["spatial"] = sp_clean
+
     report: dict[str, Any] = {
-        "verifier": "ouranix-independent-verifier/1.0 (python-stdlib-only)",
+        "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
         "primary_artifact": primary.path,
         "formats_all_valid": all(f["valid"] for f in formats.values()) and cross_format_parity,
         "cross_format_parity": cross_format_parity,
         "parity_errors": parity_errors,
         "formats": formats,
-        "l0_physical_gates": l0,
+        "l0_physical_gates": l0_for_json,
     }
 
     if task_path is not None:
@@ -1758,6 +2394,184 @@ def _print_human_summary(rep: dict[str, Any]) -> None:
         print(f"  Engine Audit Cross-Check: {msg}")
 
 
+def _sanitize_text(val: Any, max_len: int = 120) -> str:
+    s = "".join(ch if (ord(ch) >= 32 and ch != "\x7f") else " " for ch in str(val or ""))
+    s = " ".join(s.split())
+    return s[:max_len]
+
+
+def render_badge_svg(rep: dict[str, Any], label: str = "Ouranix Verify") -> str:
+    """Render an XSS-safe flat SVG badge for an independent verification report."""
+    l0 = rep.get("l0_physical_gates") or {}
+    gates = l0.get("gates") or {}
+    passed_gates = sum(1 for g in gates.values() if isinstance(g, dict) and g.get("passed"))
+    total_gates = max(len(gates), 4)
+    fmt_ok = bool(rep.get("formats_all_valid"))
+    l0_ok = bool(l0.get("passed"))
+    l1 = rep.get("l1_task_rubric")
+    l1_ok = True if not isinstance(l1, dict) else bool(l1.get("all_passed"))
+    all_ok = fmt_ok and l0_ok and l1_ok
+
+    left_txt = _sanitize_text(label or "Ouranix Verify", 48)
+    if all_ok:
+        if isinstance(l1, dict) and l1.get("score_label"):
+            right_txt = _sanitize_text(f"PASS · L0 {passed_gates}/{total_gates} · L1 {l1['score_label']}", 64)
+        else:
+            right_txt = _sanitize_text(f"PASS · L0 {passed_gates}/{total_gates}", 64)
+        color = "#2ea043"
+    else:
+        reasons: list[str] = []
+        if not fmt_ok:
+            reasons.append("FORMAT")
+        if not l0_ok:
+            reasons.append(f"L0 {passed_gates}/{total_gates}")
+        if not l1_ok and isinstance(l1, dict):
+            reasons.append(f"L1 {l1.get('score_label', 'FAIL')}")
+        right_txt = _sanitize_text("FAIL · " + (" / ".join(reasons) or "DEFECTS"), 64)
+        color = "#cf222e"
+
+    left_w = max(84, len(left_txt) * 7 + 18)
+    right_w = max(92, len(right_txt) * 7 + 18)
+    total_w = left_w + right_w
+    left_cx = left_w / 2.0
+    right_cx = left_w + right_w / 2.0
+
+    esc_left = html.escape(left_txt, quote=True)
+    esc_right = html.escape(right_txt, quote=True)
+    aria = html.escape(f"{left_txt}: {right_txt}", quote=True)
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="20" role="img" aria-label="{aria}">\n'
+        f"  <title>{aria}</title>\n"
+        f'  <linearGradient id="s" x2="0" y2="100%">'
+        f'<stop offset="0" stop-color="#bbb" stop-opacity=".1"/>'
+        f'<stop offset="1" stop-opacity=".1"/></linearGradient>\n'
+        f'  <clipPath id="r"><rect width="{total_w}" height="20" rx="3" fill="#fff"/></clipPath>\n'
+        f'  <g clip-path="url(#r)">\n'
+        f'    <rect width="{left_w}" height="20" fill="#24292f"/>\n'
+        f'    <rect x="{left_w}" width="{right_w}" height="20" fill="{color}"/>\n'
+        f'    <rect width="{total_w}" height="20" fill="url(#s)"/>\n'
+        f"  </g>\n"
+        f'  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">\n'
+        f'    <text x="{left_cx:.1f}" y="14" fill="#010101" fill-opacity=".3">{esc_left}</text>\n'
+        f'    <text x="{left_cx:.1f}" y="13">{esc_left}</text>\n'
+        f'    <text x="{right_cx:.1f}" y="14" fill="#010101" fill-opacity=".3">{esc_right}</text>\n'
+        f'    <text x="{right_cx:.1f}" y="13">{esc_right}</text>\n'
+        f"  </g>\n"
+        f"</svg>\n"
+    )
+
+
+def render_html_report(
+    rep: dict[str, Any],
+    *,
+    title: str | None = None,
+    badge_url: str | None = None,
+    report_url: str | None = None,
+) -> str:
+    """Render a self-contained, zero-CDN, XSS-safe HTML verification report."""
+    artifact_name = _sanitize_text(title or Path(str(rep.get("primary_artifact", "artifact"))).name, 120)
+    esc_name = html.escape(artifact_name, quote=True)
+    l0 = rep.get("l0_physical_gates") or {}
+    gates = l0.get("gates") or {}
+    fmt_ok = bool(rep.get("formats_all_valid"))
+    l0_ok = bool(l0.get("passed"))
+    all_ok = fmt_ok and l0_ok and bool((rep.get("l1_task_rubric") or {}).get("all_passed", True))
+    verdict_txt = "PASS" if all_ok else "FAIL"
+    verdict_cls = "pass" if all_ok else "fail"
+
+    gate_rows: list[str] = []
+    gate_specs = [
+        ("floating_clusters", "浮空方块簇 (Floating Clusters)", "count"),
+        ("unsupported_gravity_blocks", "悬空重力块 (Unsupported Gravity)", "count"),
+        ("roof_open_holes", "屋顶露天空洞 (Roof Open Holes)", "count"),
+        ("interior_reachable", "室内 0.6x1.8 可达性 (Interior Reachable)", "reachable_cells"),
+    ]
+    for gkey, glabel, metric_k in gate_specs:
+        g = gates.get(gkey) or {}
+        ok = bool(g.get("passed"))
+        detail = f"{metric_k}={g.get(metric_k, 0)}"
+        if gkey == "interior_reachable":
+            detail += f", sealed_rooms={g.get('sealed_rooms', 0)}, mean_headroom={g.get('mean_headroom', 0)}"
+        gate_rows.append(
+            f"<tr><td>{html.escape(glabel)}</td>"
+            f'<td class="{("pass" if ok else "fail")}">{("PASS" if ok else "FAIL")}</td>'
+            f"<td><code>{html.escape(detail)}</code></td></tr>"
+        )
+
+    fmt_rows: list[str] = []
+    for fk, fd in (rep.get("formats") or {}).items():
+        if not isinstance(fd, dict):
+            continue
+        ok = bool(fd.get("valid"))
+        errs = "; ".join(str(e) for e in (fd.get("errors") or [])) or "OK"
+        fmt_rows.append(
+            f"<tr><td><code>{html.escape(str(fk))}</code></td>"
+            f'<td class="{("pass" if ok else "fail")}">{("VALID" if ok else "INVALID")}</td>'
+            f"<td>{int(fd.get('decoded_non_air_blocks', 0)):,}</td>"
+            f"<td><code>{html.escape(_sanitize_text(errs, 200))}</code></td></tr>"
+        )
+
+    l1_html = ""
+    l1 = rep.get("l1_task_rubric")
+    if isinstance(l1, dict):
+        l1_rows = []
+        for item in l1.get("requirements") or []:
+            ok = bool(item.get("passed"))
+            l1_rows.append(
+                f"<tr><td><code>{html.escape(_sanitize_text(item.get('id', ''), 64))}</code></td>"
+                f'<td class="{("pass" if ok else "fail")}">{("PASS" if ok else "FAIL")}</td>'
+                f"<td><code>{html.escape(_sanitize_text(item.get('measured', ''), 160))}</code></td></tr>"
+            )
+        l1_html = (
+            f"<h2>L1 Task Rubric ({html.escape(_sanitize_text(l1.get('task_id', ''), 64))} · "
+            f"{html.escape(_sanitize_text(l1.get('score_label', ''), 32))})</h2>"
+            "<table><thead><tr><th>Requirement</th><th>Status</th><th>Measured</th></tr></thead>"
+            f"<tbody>{''.join(l1_rows)}</tbody></table>"
+        )
+
+    badge_block = ""
+    if badge_url:
+        esc_b = html.escape(badge_url, quote=True)
+        esc_r = html.escape(report_url or badge_url, quote=True)
+        md_snippet = f"[![Ouranix Verify]({badge_url})]({report_url or badge_url})"
+        badge_block = (
+            '<div class="card"><h3>Shareable Verification Badge</h3>'
+            f'<p><img src="{esc_b}" alt="Ouranix Verify badge"></p>'
+            f"<pre>{html.escape(md_snippet)}</pre>"
+            f'<p class="muted">Report link: <a href="{esc_r}">{esc_r}</a></p></div>'
+        )
+
+    return (
+        "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+        f"<title>Ouranix Verify Report - {esc_name}</title>"
+        "<style>"
+        "body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0f141a;color:#e6edf3;margin:0;padding:24px;line-height:1.5;}"
+        ".wrap{max-width:860px;margin:0 auto;} .card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:18px;margin-bottom:16px;}"
+        ".pill{display:inline-block;padding:2px 10px;border-radius:12px;font-weight:700;font-size:13px;}"
+        ".pill.pass{background:#1f6f3d;color:#fff;} .pill.fail{background:#8b1e24;color:#fff;}"
+        "td.pass{color:#56d364;font-weight:700;} td.fail{color:#f85149;font-weight:700;}"
+        "table{width:100%;border-collapse:collapse;margin-top:8px;} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #262c36;font-size:13.5px;}"
+        "pre{background:#0d1117;padding:10px;border-radius:6px;overflow-x:auto;font-size:12.5px;border:1px solid #30363d;}"
+        ".muted{color:#8b949e;font-size:12.5px;} a{color:#58a6ff;}"
+        "</style></head><body><div class=\"wrap\">"
+        f'<div class="card"><h1>Ouranix Verify · {esc_name} <span class="pill {verdict_cls}">{verdict_txt}</span></h1>'
+        f'<p class="muted">Verifier: {html.escape(str(rep.get("verifier", "")))} · '
+        f"Non-air blocks: {int(l0.get('non_air_blocks', 0)):,} · Unique states: {int(l0.get('unique_states', 0))} · "
+        f"Detected ground_y: {html.escape(str(l0.get('ground_y', 0)))}</p>"
+        '<p class="muted">合同下限 ≠ 审美质量：独立校验器仅核验物理合法性、格式完整性与可达性，不输出主观审美打分或字母评级。</p></div>'
+        f"{badge_block}"
+        '<div class="card"><h2>L0 Hard Physical Gates</h2>'
+        "<table><thead><tr><th>Gate</th><th>Status</th><th>Detail</th></tr></thead>"
+        f"<tbody>{''.join(gate_rows)}</tbody></table></div>"
+        '<div class="card"><h2>Format Integrity &amp; Parity</h2>'
+        "<table><thead><tr><th>Format</th><th>Status</th><th>Non-Air Blocks</th><th>Notes</th></tr></thead>"
+        f"<tbody>{''.join(fmt_rows)}</tbody></table></div>"
+        f'{("<div class=\"card\">" + l1_html + "</div>") if l1_html else ""}'
+        "</div></body></html>\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Independent zero-dependency verifier for exported Minecraft artifacts (.litematic / .schem / .mca)"
@@ -1767,6 +2581,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mca", default=None, help="Optional companion Java save .zip or world dir for Anvil verification")
     ap.add_argument("--task", default=None, help="Optional frozen task rubric JSON (e.g. examples/tasks/canal_station.json)")
     ap.add_argument("--compare-engine", default=None, help="Optional JSON file from `ouranix audit --json` for L0 cross-check")
+    ap.add_argument("--badge-svg", default=None, help="Optional output path for an XSS-safe SVG verification badge")
+    ap.add_argument("--badge-label", default="Ouranix Verify", help="Left label text for --badge-svg")
+    ap.add_argument("--html-report", default=None, help="Optional output path for a self-contained HTML report")
+    ap.add_argument("--report-title", default=None, help="Optional display title for --html-report")
+    ap.add_argument("--badge-url", default=None, help="Optional public badge URL embedded in --html-report")
+    ap.add_argument("--report-url", default=None, help="Optional public report URL embedded in --html-report")
     ap.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
     ap.add_argument(
         "--strict",
@@ -1782,6 +2602,22 @@ def main(argv: list[str] | None = None) -> int:
         task_path=Path(args.task) if args.task else None,
         engine_audit_path=Path(args.compare_engine) if args.compare_engine else None,
     )
+
+    if args.badge_svg:
+        Path(args.badge_svg).write_text(
+            render_badge_svg(rep, label=args.badge_label),
+            encoding="utf-8",
+        )
+    if args.html_report:
+        Path(args.html_report).write_text(
+            render_html_report(
+                rep,
+                title=args.report_title,
+                badge_url=args.badge_url,
+                report_url=args.report_url,
+            ),
+            encoding="utf-8",
+        )
 
     if args.json:
         print(json.dumps(rep, indent=2, ensure_ascii=False))

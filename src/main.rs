@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Ouranix Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Additional Permissions under GNU AGPL v3 Section 7 (User-Created Outputs Exception):
+// See the "Additional Permissions" addendum at the end of the root LICENSE file.
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use ouranix::projects::WorkflowManager;
@@ -44,7 +46,7 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
-        /// Default MCP tool profile: `progressive` (default ~15 KB / 13 tools + on-demand `ouranix_discover_tools`), `full` (complete upfront tool manifest), or `weak` (14-tool guided 6-stage mode). Always overridable per-URL via ?profile=progressive|full|weak.
+        /// Default MCP tool profile: `progressive` (default ~16 KB / 15 tools + on-demand `ouranix_discover_tools`), `full` (complete 51-tool upfront manifest), or `weak` (14-tool guided 6-stage mode). Always overridable per-URL via ?profile=progressive|full|weak.
         #[arg(long, default_value = "progressive", overrides_with = "profile")]
         profile: String,
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
@@ -56,7 +58,7 @@ enum Commands {
         /// Trust the rightmost proxy-appended `X-Forwarded-For` IP (only from loopback/private proxy peers) for HTTP rate-limiting and audit attribution. Default false: always key strictly on socket peer IP.
         #[arg(long, default_value_t = false)]
         trusted_proxy: bool,
-        /// Optional bearer/query/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
+        /// Optional bearer/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
         #[arg(long)]
         auth_token: Option<String>,
         /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
@@ -132,6 +134,9 @@ enum Commands {
         /// Preview actions without modifying any files
         #[arg(long, default_value_t = false)]
         dry_run: bool,
+        /// Run a fast (<=60s, zero-GPU, zero-client-JAR) starter house smoke build after connecting
+        #[arg(long, default_value_t = false)]
+        smoke: bool,
     },
     /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | pi | omp | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
     Setup {
@@ -155,6 +160,9 @@ enum Commands {
         /// Exit with status code 2 when audit verdict is FAIL / has defects
         #[arg(long, default_value_t = false)]
         fail_on_error: bool,
+        /// Opt-in offline benchmark regression score (`structural_score`); never exposed via MCP
+        #[arg(long, default_value_t = false)]
+        benchmark_score: bool,
         /// Optional path to a local official Minecraft client `.jar`
         #[arg(long)]
         mc_jar: Option<PathBuf>,
@@ -663,6 +671,14 @@ async fn main() {
                     env_config::mask_token(tok),
                     src
                 );
+                if !src.starts_with("cli:")
+                    && !src.starts_with("env:")
+                    && src != "auto-ephemeral"
+                    && let Some(warn) =
+                        env_config::audit_plaintext_token_file(std::path::Path::new(src))
+                {
+                    eprintln!("[Ouranix SECURITY WARN] {warn}");
+                }
             }
             let def_prof = weak_mode::McpProfile::parse(Some(&profile))
                 .unwrap_or(weak_mode::McpProfile::Progressive);
@@ -726,7 +742,11 @@ async fn main() {
                     .store(true, std::sync::atomic::Ordering::Release);
                 r
             } else {
-                mods::ModRegistry::init(assets_dir.clone(), mods_dir)
+                mods::ModRegistry::init_with_auto_mc_jar(
+                    assets_dir.clone(),
+                    mods_dir,
+                    allow_auto_jar,
+                )
             };
             let boot_atlas_source = if defer_jar_extract {
                 "正在后台扫描并提取本机 Minecraft 客户端 .jar...".to_string()
@@ -753,8 +773,8 @@ async fn main() {
             let lib_mgr =
                 library::AssetLibrary::init(library_dir, assets_dir.clone(), Some(&mod_reg));
             let boot_lib_count = lib_mgr.index.len();
-            let mods = Arc::new(RwLock::new(mod_reg));
-            let library = Arc::new(RwLock::new(lib_mgr));
+            let mods = Arc::new(ouranix::lock_order::ModsRwLock::new(mod_reg));
+            let library = Arc::new(ouranix::lock_order::LibraryRwLock::new(lib_mgr));
             let workflows = WorkflowManager::init_with_safe_mode(
                 assets_dir.clone(),
                 projects_dir,
@@ -813,6 +833,10 @@ async fn main() {
                 tcp_part_ledger: Arc::new(tcp_weak::TcpPartLedger::new()),
                 capture_dedup: Arc::new(ouranix::mcp::CaptureDedupCache::new()),
                 weak_ledger: Arc::new(weak_mode::WeakLedger::new()),
+                mutation_ledger: Arc::new(ouranix::mcp::MutationLedger::new()),
+                auth_exchange: Arc::new(parking_lot::Mutex::new(
+                    ouranix::server::AuthExchangeStore::new(),
+                )),
             });
 
             // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)
@@ -1151,6 +1175,7 @@ async fn main() {
             auth_token,
             save_token,
             dry_run,
+            smoke,
         } => {
             let port = if cli_arg_explicit("port") {
                 port
@@ -1193,6 +1218,7 @@ async fn main() {
                 preset_install_skills: skills,
                 data_root: root.clone(),
                 dry_run,
+                smoke,
             };
             if let Err(e) = connect::run_connect_cli(&opts) {
                 eprintln!("[Ouranix connect] {}", e);
@@ -1216,10 +1242,12 @@ async fn main() {
             json,
             mode,
             fail_on_error,
+            benchmark_score,
             mc_jar,
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
-            match run_cli_audit(&root, &file, &mode) {
+            let include_bench_score = benchmark_score || weak_mode::benchmark_scoring_enabled();
+            match run_cli_audit(&root, &file, &mode, include_bench_score) {
                 Ok((report, passed)) => {
                     if json {
                         println!(
@@ -1228,15 +1256,22 @@ async fn main() {
                                 .unwrap_or_else(|_| "{}".to_string())
                         );
                     } else {
+                        let budget_txt = report["craft"]["defect_budget"]["summary_ascii"]
+                            .as_str()
+                            .unwrap_or("STRUCT: N/A");
+                        let bench_suffix = report["craft"]["structural_score"]
+                            .as_f64()
+                            .map(|s| format!(" | Benchmark structural_score: {:.2}", s))
+                            .unwrap_or_default();
                         println!(
-                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | Craft Score: {} (Quality: {:.2}) | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
+                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | {}{} | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
                             file.display(),
                             mode,
                             report["verdict"].as_str().unwrap_or("UNKNOWN"),
                             passed,
                             report["world_info"]["non_air_blocks"].as_u64().unwrap_or(0),
-                            report["craft"]["craft_score"].as_i64().unwrap_or(-1),
-                            report["craft"]["quality_score"].as_f64().unwrap_or(0.0),
+                            budget_txt,
+                            bench_suffix,
                             report["enclosure"]["enclosure_score"]
                                 .as_i64()
                                 .unwrap_or(-1),
@@ -1618,6 +1653,7 @@ fn run_cli_audit(
     root: &std::path::Path,
     file: &std::path::Path,
     mode: &str,
+    include_benchmark_score: bool,
 ) -> Result<(serde_json::Value, bool), String> {
     let (mut world, _mods) = load_world_headless(root, file)?;
     let info = world.info();
@@ -1636,7 +1672,11 @@ fn run_cli_audit(
     let mut verdict = "PASS".to_string();
 
     if matches!(mode_norm.as_str(), "all" | "craft") {
-        let craft = weak_mode::run_craft_audit(&world, &serde_json::json!({}))?;
+        let craft = weak_mode::run_craft_audit_with_options(
+            &world,
+            &serde_json::json!({}),
+            include_benchmark_score,
+        )?;
         let v = craft["verdict"].as_str().unwrap_or("FAIL").to_string();
         if v != "PASS" {
             passed = false;
@@ -2360,12 +2400,21 @@ mod main_tests {
         let snap = tmp.join("demo.ouranix");
         std::fs::write(&snap, ouranix::projects::encode_world_ovz(&w).unwrap()).unwrap();
 
-        let (audit_rep, _) = super::run_cli_audit(&root, &snap, "all").expect("cli audit");
+        let (audit_rep, _) = super::run_cli_audit(&root, &snap, "all", false).expect("cli audit");
         assert_eq!(audit_rep["ok"], true);
         assert_eq!(
             audit_rep["world_info"]["non_air_blocks"].as_u64().unwrap(),
             26
         );
+        assert!(audit_rep["craft"].get("craft_score").is_none());
+        assert!(audit_rep["craft"].get("craft_grade").is_none());
+        assert!(audit_rep["craft"].get("structural_score").is_none());
+        assert!(audit_rep["craft"]["defect_budget"]["summary"].is_string());
+
+        let (audit_bench_rep, _) =
+            super::run_cli_audit(&root, &snap, "all", true).expect("cli bench audit");
+        assert!(audit_bench_rep["craft"]["structural_score"].is_number());
+        assert!(audit_bench_rep["craft"].get("craft_grade").is_none());
 
         let png_out = tmp.join("render.png");
         let render_rep = super::run_cli_render(

@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T17_byzantine_bathhouse",
+  "world_id": "bench_t17_byzantine_bathhouse",
+  "artifact": "T17_byzantine_bathhouse.litematic",
+  "engine_audit_json": "engine_audits/T17_byzantine_bathhouse.engine_audit.json",
+  "render_png": "renders/T17_byzantine_bathhouse.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 54,
+  "wall_sec": 925.74,
+  "fix_rounds": 5,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a symmetrical cross-in-square Constantinople-style brick-and-marble Byzantine bathhouse grounded on a landscaped Mediterranean courtyard with flanking reflecting basins and cypresses, crowned by a 12-ribbed patinated copper-and-marble central dome, 12-window glazed clerestory drum, glazed oculus skylight cupola, North cascading half-dome apse, four corner cupolas, and colonnaded South entrance portico. The soaring vaulted travertine-and-marble interior houses a central glowing heated octagonal indoor bathing pool with hypocaust steam grates, a North apse cascade fountain, carved marble bathing benches, ceramic urns and ablution basins, and a suspended circular polycandelon chandelier with warm lantern lighting, verified to PASS on audit_craft (0 blocking defects, enclosure score 100, symmetry 1.0).",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

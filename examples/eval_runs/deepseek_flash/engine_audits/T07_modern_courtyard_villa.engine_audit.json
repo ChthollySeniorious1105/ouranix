@@ -1,0 +1,252 @@
+{
+  "auto_seal_result": null,
+  "marker_count": 0,
+  "markers": [],
+  "mode": "audit_craft",
+  "ok": true,
+  "report": {
+    "action_hints": [],
+    "active_world_id": "bench_ds27_modern_courtyard_villa",
+    "advisories": [],
+    "arch_parts_count": 33,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [],
+    "bounds": [
+      -24,
+      65,
+      -14,
+      24,
+      82,
+      19
+    ],
+    "defect_budget": {
+      "advisory_count": 0,
+      "blocking_count": 0,
+      "items": [],
+      "summary": "结构：0 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 0 BLOCK / 0 ADV"
+    },
+    "defects": [],
+    "export_allowed": true,
+    "geometry_audit": {
+      "bay_regularity": 0.417,
+      "column_symmetry": 0.053,
+      "detected_columns": 59,
+      "dominant_facade_symmetry": 0.956,
+      "eave_mean_projection": 1.24,
+      "eave_overhang_area_ratio": 0.298,
+      "eave_p90_projection": 2.0,
+      "evaluated_buildings_count": 1,
+      "grid_alignment": 0.935,
+      "load_path_alignment": 0.949,
+      "no_eave_style": true,
+      "non_botanical_context": false,
+      "roof_concavity_ratio": 0.12,
+      "roof_eave_y": 76.5,
+      "roof_kink_energy": 0.15,
+      "roof_mean_pitch_deg": 33.0,
+      "roof_profile": "flat",
+      "roof_reversal_rate": 0.012,
+      "roof_rise_blocks": 10.5,
+      "roof_symmetry": 0.52
+    },
+    "intent_report": {
+      "commitments": [
+        {
+          "actual": "natural_mineral (100% natural)",
+          "expected": "synthetic_modern",
+          "fulfilled": true,
+          "id": "material_register"
+        }
+      ],
+      "declared_count": 1,
+      "fulfilled_count": 1,
+      "intent_score": 100.0,
+      "reference_alignment": null,
+      "unfulfilled_penalty": 0.0
+    },
+    "material_audit": {
+      "accent_area_pct": 1.1,
+      "anomalous_block_loss": 0.0,
+      "anomalous_blocks": [],
+      "chroma_outlier_loss": 0.0,
+      "chroma_outliers": [],
+      "dominant_register": "natural_mineral",
+      "lightness_range": 69.3,
+      "local_16x16_materials": {
+        "max": 16,
+        "mean": 11.0
+      },
+      "natural_share_pct": 100.0,
+      "register_intrusion_loss": 0.0,
+      "register_intrusions": [],
+      "share_balance": 1.0,
+      "total_material_loss": 0.0,
+      "value_histogram": {
+        "active_tiers": 2,
+        "dark_pct": 89.0,
+        "light_pct": 2.8,
+        "mid_pct": 8.3
+      },
+      "vertical_hierarchy": 0.56,
+      "weighted_median_chroma": 0.2
+    },
+    "metrics": {
+      "arch_parts_count": 33,
+      "attachment_violation_count": 6,
+      "chaotic_subblock_pct": 6.7,
+      "cluster_regularity": {
+        "allow_orthogonal_grid": false,
+        "building_count": 1,
+        "buildings_sample": [
+          {
+            "aabb_fill_pct": 61.0,
+            "area": 846,
+            "axis_dev_deg": 8.5,
+            "center_xz": [
+              -2,
+              0
+            ],
+            "oblique_edge_pct": 37.4,
+            "rotated": true,
+            "size_wdh": [
+              46,
+              30,
+              18
+            ]
+          }
+        ],
+        "clone_mass_pct": 0.0,
+        "cloned_cluster_masses": false,
+        "grid_aligned_pairs_pct": 0.0,
+        "height_cv": 0.0,
+        "is_large_cluster": false,
+        "oblique_edge_pct": 39.9,
+        "orientation_entropy": 0.727,
+        "rigid_cluster_grid": false,
+        "rotated_buildings_count": 1,
+        "rotated_buildings_pct": 100.0,
+        "spatial_entropy_score": 92
+      },
+      "dominant_arch_block": "deepslate_tiles",
+      "dominant_arch_pct": 40.0,
+      "dominant_ground_block": "grass_block",
+      "dominant_ground_pct": 93.0,
+      "eave_overhang_gaps": 0,
+      "enclosure_score": 100,
+      "facade_relief_score": 87,
+      "flat_wall_panels": {
+        "bounds_span_xz": [
+          49,
+          34
+        ],
+        "panel_count": 0,
+        "panels": [],
+        "sample_coords": [],
+        "total_flat_cells": 0
+      },
+      "floating_clusters": 0,
+      "floating_voxels": 0,
+      "foliage_blocks": 1421,
+      "footprint_boxiness_pct": 50.0,
+      "gravity_violations": 0,
+      "ground_y": 64,
+      "light_sources": 27,
+      "liveliness_score": 92,
+      "liveliness_spam_penalty": 0,
+      "material_continuity_pct": 97.1,
+      "non_air_blocks": 140165,
+      "overhang_and_void_pct": 42.0,
+      "palette_harmony": {
+        "clashing_hues_deg": 0.0,
+        "flat_tonal_range": false,
+        "harmony_clash": false,
+        "high_chroma_pct": 0.10000000149011612,
+        "lightness_range": 37.0,
+        "loud_blocks": [
+          {
+            "block": "yellow_carpet",
+            "chroma": 78.0,
+            "hue_deg": 87.0,
+            "pct": 0.10000000149011612
+          }
+        ]
+      },
+      "parts_count": 34,
+      "roof_open_holes": 0,
+      "roof_pinholes": 0,
+      "silhouette_tiers": 3,
+      "subblock_sculpt_pct": 22.2,
+      "surface_diversity_score": 100,
+      "terrain_rim_p90": 64,
+      "unique_arch_blocks": 29,
+      "wall_ceiling_seams": 0
+    },
+    "mode": "audit_craft",
+    "parts_count": 34,
+    "scoring_model": "structural_gate_only",
+    "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
+    "silhouette_ascii": {
+      "front_skyline": [
+        "..................^##^....",
+        ".................######...",
+        "..t...^^###########^#.....",
+        "..t...###############.....",
+        "tt#....############.#.tttt",
+        "###t^^^############t#t####",
+        "##########################",
+        "t#########################",
+        "t####.#######.#########t##",
+        "t####..#####^^############",
+        ".........~~~~~~~~........."
+      ],
+      "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
+      "side_skyline": [
+        ".^##^.........",
+        ".####.........",
+        "..#######^....",
+        "..########....",
+        "..#######^tttt",
+        ".t#######^####",
+        ".t############",
+        ".t###########.",
+        ".t###########.",
+        ".t########t##^",
+        ".........t.~~."
+      ],
+      "top_footprint": [
+        ",,t,,,,,,,,,,,,,,,,,,,,,,,",
+        "tttt,,,,,,,,,,,,,88998,,,,",
+        "ttttt,77766666666899998t,,",
+        "ttttt,67777766677899998tt,",
+        "t343336777777777788998ttt,",
+        ",3444466777777777776ttttt,",
+        "t3444466777777777776ttttt,",
+        "ttt44467777777777776,,,11,",
+        "ttt44467777777777777,,1221",
+        "tt33337777666666677733tttt",
+        ",,,,,,,,,,,,,,,,,,3,,3,ttt",
+        ",,,,,,,,,~~~~~~~~,3333tttt",
+        ",tttt,,,,~~~~~~~~,,t,ttttt",
+        "ttttt,,,,,1,,,,,,,,,,,tttt"
+      ]
+    },
+    "snapshot_consistent": true,
+    "spatial_audit": {
+      "applicable": true,
+      "entry_connected": true,
+      "interior_cols": 537,
+      "interior_hollow_pct": 68.0,
+      "mean_headroom": 4.43,
+      "reachable_cells": 677,
+      "sealed_room_bounds": [],
+      "sealed_rooms_count": 0,
+      "walkable_cells": 702
+    },
+    "verdict": "PASS",
+    "world_id": "bench_ds27_modern_courtyard_villa",
+    "world_rev": 115,
+    "world_uid": 202
+  },
+  "world_id": "bench_ds27_modern_courtyard_villa"
+}

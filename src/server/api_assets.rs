@@ -48,8 +48,9 @@ pub(super) async fn serve_vendor(
     .await
 }
 
-/// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`)
-/// so auth tokens never have to appear in URL query strings, history, or Referer headers.
+/// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`
+/// or a single-use exchange code `{"code":"..."}` minted by `POST /api/auth/exchange`) so
+/// long-lived auth tokens never appear in URL query strings, browser history, or Referer headers.
 pub(super) async fn api_auth_session(
     State(st): State<Arc<AppState>>,
     Json(body): Json<Value>,
@@ -61,19 +62,40 @@ pub(super) async fn api_auth_session(
         )
             .into_response();
     };
-    let supplied = body
-        .get("token")
+    let code_opt = body
+        .get("code")
         .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim();
-    if !super::security::constant_time_eq(supplied, expected) {
-        return (
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let authorized = if let Some(code) = code_opt {
+        st.auth_exchange.lock().consume(code)
+    } else {
+        let supplied = body
+            .get("token")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        super::security::constant_time_eq(supplied, expected)
+    };
+    if !authorized {
+        let (code_label, msg) = if code_opt.is_some() {
+            (
+                "INVALID_OR_EXPIRED_EXCHANGE_CODE",
+                "One-time auth exchange code is invalid, expired, or already used.",
+            )
+        } else {
+            ("INVALID_AUTH_TOKEN", "Invalid auth token.")
+        };
+        let mut resp = (
             StatusCode::UNAUTHORIZED,
-            Json(json!({ "ok": false, "error": "Invalid auth token." })),
+            Json(json!({ "ok": false, "code": code_label, "error": msg })),
         )
             .into_response();
+        resp.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return resp;
     }
-    let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", supplied);
+    let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", expected);
     let mut resp = (
         StatusCode::OK,
         Json(json!({ "ok": true, "auth_required": true })),
@@ -82,6 +104,45 @@ pub(super) async fn api_auth_session(
     if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
         resp.headers_mut().append(header::SET_COOKIE, hv);
     }
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp
+}
+
+/// Mint a short-TTL, single-use browser login exchange code (`POST /api/auth/exchange`).
+/// Protected by header/cookie auth middleware so only an already-authenticated caller
+/// (`Authorization: Bearer <TOKEN>` / `X-Ouranix-Token`) can generate a temporary one-time
+/// browser handoff link (`/?code=<one_time_nonce>`).
+pub(super) async fn api_auth_exchange(
+    State(st): State<Arc<AppState>>,
+    body_opt: Option<Json<Value>>,
+) -> Response {
+    if st.auth_token.as_deref().filter(|t| !t.is_empty()).is_none() {
+        let mut resp = (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "auth_required": false })),
+        )
+            .into_response();
+        resp.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return resp;
+    }
+    let requested_ttl = body_opt
+        .and_then(|Json(v)| v.get("ttl_secs").and_then(|x| x.as_u64()))
+        .unwrap_or(super::security::DEFAULT_EXCHANGE_CODE_TTL_SECS);
+    let (code, expires_in_secs) = st.auth_exchange.lock().mint(requested_ttl);
+    let mut resp = (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "auth_required": true,
+            "code": code,
+            "expires_in_secs": expires_in_secs,
+            "login_path": format!("/?code={}", code),
+            "manual_login_path": format!("/manual?code={}", code),
+        })),
+    )
+        .into_response();
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp
@@ -235,6 +296,9 @@ pub(super) async fn api_info(
     let is_fallback_effective = atlas_mode == "procedural_fallback";
     let mut v = serde_json::to_value(info).unwrap_or_else(|_| json!({}));
     v["world_id"] = json!(wf.id);
+    v["contract_version"] = json!(crate::mcp::CONTRACT_VERSION);
+    v["session_epoch_id"] = json!(st.mutation_ledger.session_epoch_id());
+    v["op_id_cache_ephemeral"] = json!(true);
     v["display_entities"] = serde_json::to_value(display_entities).unwrap_or_else(|_| json!([]));
     v["mods"] = json!({
         "mod_count": mod_count,
@@ -388,13 +452,14 @@ pub(super) async fn api_recipe(
     Query(q): Query<RecipeQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let (w_name, mc_ver, non_air) = {
+    let (w_name, mc_ver, non_air, active_refspec) = {
         let w = wf.world.read();
         let info = w.info();
         (
             w.name.clone(),
             w.mc_version.as_str().to_string(),
             info.non_air_blocks,
+            w.refspec.clone(),
         )
     };
     let steps = wf.snapshot_recipe_steps();
@@ -415,12 +480,21 @@ pub(super) async fn api_recipe(
         ouranix_version: Some(env!("CARGO_PKG_VERSION").to_string()),
         mc_version: mc_ver,
         seed: q.seed.unwrap_or(2026),
+        refspec_sha256: active_refspec
+            .as_ref()
+            .map(|r| r.refspec_sha256.clone())
+            .filter(|s| !s.is_empty()),
+        reference_images: active_refspec
+            .as_ref()
+            .map(|r| r.sources.clone())
+            .unwrap_or_default(),
+        refspec: active_refspec,
         vars: std::collections::BTreeMap::new(),
         steps,
         expected_metrics: Some(crate::recipe::RecipeExpectedMetrics {
             non_air_blocks: Some(non_air),
             audit_verdict: None,
-            min_craft_score: None,
+            min_structural_score: None,
         }),
     };
     let body = serde_json::to_string_pretty(&recipe).unwrap_or_else(|_| "{}".to_string());
@@ -1240,12 +1314,11 @@ pub(super) async fn api_variants_commit(
     let req_b = req.clone();
     let res = tokio::task::spawn_blocking(move || {
         let mut w = wf_b.world.write();
-        match crate::variants::commit_variant_with_audit(&mut w, &req_b) {
-            Ok((summary, dirty, pruned, audit_after)) => Ok((
+        match crate::variants::commit_variant(&mut w, &req_b) {
+            Ok((summary, dirty, pruned)) => Ok((
                 summary,
                 dirty,
                 pruned,
-                audit_after,
                 w.info(),
                 w.display_entities.clone(),
                 crate::variants::list_variants(&w),
@@ -1256,7 +1329,7 @@ pub(super) async fn api_variants_commit(
     .await
     .unwrap_or_else(|e| Err(format!("Commit worker error: {}", e)));
     match res {
-        Ok((summary, dirty, pruned, audit_after, info, displays, list)) => {
+        Ok((summary, dirty, pruned, info, displays, list)) => {
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(
                     &st,
@@ -1278,6 +1351,14 @@ pub(super) async fn api_variants_commit(
                 json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
                     .to_string(),
             ));
+            let wf_audit = wf.clone();
+            let audit_after = tokio::task::spawn_blocking(move || {
+                let w = wf_audit.world.read();
+                crate::weak_mode::run_craft_audit(&w, &json!({}))
+                    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+            })
+            .await
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({
                     "type": "variant_committed",
@@ -1340,6 +1421,49 @@ pub(super) async fn api_decisions_pending(
         "ok": true,
         "count": list.len(),
         "decisions": list,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+pub(super) struct ChoicesQuery {
+    pub task_id: Option<String>,
+    pub agent_id: Option<String>,
+    pub limit: Option<usize>,
+    pub format: Option<String>,
+}
+
+pub(super) async fn api_decisions_choices(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<ChoicesQuery>,
+) -> Response {
+    let limit = q.limit.unwrap_or(200);
+    let (summary, entries) = st.workflows.decisions.read_choice_telemetry(
+        q.task_id.as_deref().filter(|s| !s.trim().is_empty()),
+        q.agent_id.as_deref().filter(|s| !s.trim().is_empty()),
+        limit,
+    );
+    if q.format.as_deref() == Some("jsonl") {
+        let mut body = String::new();
+        for e in &entries {
+            if let Ok(line) = serde_json::to_string(e) {
+                body.push_str(&line);
+                body.push('\n');
+            }
+        }
+        return (
+            [(
+                axum::http::header::CONTENT_TYPE,
+                "application/x-ndjson; charset=utf-8",
+            )],
+            body,
+        )
+            .into_response();
+    }
+    Json(json!({
+        "ok": true,
+        "summary": summary,
+        "entries": entries,
     }))
     .into_response()
 }

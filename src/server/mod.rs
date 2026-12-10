@@ -23,7 +23,7 @@ pub use api_assets::notify_library_updated;
 use api_assets::*;
 use api_mcp_ws::*;
 use api_world::*;
-pub use security::{DEFAULT_HTTP_MAX_CONCURRENT, HttpRateLimiter};
+pub use security::{AuthExchangeStore, DEFAULT_HTTP_MAX_CONCURRENT, HttpRateLimiter};
 use security::{catch_panic_middleware, security_and_cors_middleware};
 
 /// Zero-Backpressure WebSocket event channel!
@@ -105,8 +105,8 @@ impl OuranixUserConfig {
 
 pub struct AppState {
     pub workflows: WorkflowManager,
-    pub mods: Arc<parking_lot::RwLock<crate::mods::ModRegistry>>,
-    pub library: Arc<parking_lot::RwLock<crate::library::AssetLibrary>>,
+    pub mods: Arc<crate::lock_order::ModsRwLock<crate::mods::ModRegistry>>,
+    pub library: Arc<crate::lock_order::LibraryRwLock<crate::library::AssetLibrary>>,
     pub prompt_perturb: Arc<parking_lot::RwLock<crate::micro_details::PromptPerturbConfig>>,
     pub user_config: Arc<parking_lot::RwLock<OuranixUserConfig>>,
     pub config_path: PathBuf,
@@ -140,6 +140,10 @@ pub struct AppState {
     pub capture_dedup: Arc<crate::mcp::CaptureDedupCache>,
     /// Per-instance weak-mode 6-stage progress ledger.
     pub weak_ledger: Arc<crate::weak_mode::WeakLedger>,
+    /// Per-instance MCP `MutationEnvelope` idempotency & in-flight guard ledger.
+    pub mutation_ledger: Arc<crate::mcp::MutationLedger>,
+    /// Bounded short-TTL single-use nonce store for `POST /api/auth/exchange` -> `/?code=<nonce>`.
+    pub auth_exchange: Arc<parking_lot::Mutex<AuthExchangeStore>>,
 }
 
 pub fn broadcast_workflow_dirty(
@@ -148,6 +152,9 @@ pub fn broadcast_workflow_dirty(
     dirty: HashSet<(i32, i32)>,
     activity: &str,
 ) {
+    if wf.dry_run_active.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     *wf.status.write() = "building".to_string();
     *wf.last_activity.write() = activity.to_string();
     *wf.updated_at.write() = now_unix();
@@ -216,6 +223,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(mcp_messages_handler).options(mcp_options_handler),
         )
         .route("/api/auth/session", post(api_auth_session))
+        .route("/api/auth/exchange", post(api_auth_exchange))
         .route("/api/info", get(api_info))
         .route("/api/doctor", get(api_doctor))
         .route("/api/diag", get(api_diag))
@@ -283,6 +291,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/variants/commit", post(api_variants_commit))
         .route("/api/decisions/create", post(api_decisions_create))
         .route("/api/decisions/pending", get(api_decisions_pending))
+        .route("/api/decisions/choices", get(api_decisions_choices))
         .route("/api/decisions/{id}", get(api_decisions_get))
         .route("/api/decisions/{id}/answer", post(api_decisions_answer))
         .route("/api/decisions/{id}/cancel", post(api_decisions_cancel))
@@ -359,6 +368,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/recovery/restore", post(api_apply_crash_recovery))
         .route("/api/recovery/dismiss", post(api_dismiss_crash_recovery))
         .route("/api/wizard/generate", post(api_wizard_generate))
+        .route("/api/wizard/tutorial", post(api_wizard_tutorial))
+        .route("/api/wizard/tutorial_step", post(api_wizard_tutorial_step))
         .route(
             "/api/terrain/heightmap",
             post(api_terrain_heightmap).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
@@ -446,11 +457,10 @@ pub(crate) fn make_test_app_state_with_remote(
     let _ = fs::create_dir_all(tmp.join("mods"));
     let _ = fs::create_dir_all(tmp.join("library"));
     let _ = fs::create_dir_all(tmp.join("projects"));
-    let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
-        assets.clone(),
-        tmp.join("mods"),
-    )));
-    let lib = Arc::new(parking_lot::RwLock::new(
+    let mods = Arc::new(crate::lock_order::ModsRwLock::new(
+        crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods")),
+    ));
+    let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
         crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
     ));
     let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
@@ -481,6 +491,8 @@ pub(crate) fn make_test_app_state_with_remote(
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(AuthExchangeStore::new())),
     });
     (st, tmp)
 }

@@ -90,10 +90,10 @@ pub(super) async fn handle(
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true),
             };
-            // Lock-order safe (no ABBA deadlock with library->world paths) & disk I/O off world lock!
+            // Lock-order safe (Mods -> World; no ABBA deadlock with library->world or mods->world paths) & disk I/O off world lock!
             let (staging, staged_params) = {
-                let w = wf.world.read();
                 let mreg = state.mods.read();
+                let w = wf.world.read();
                 crate::library::AssetLibrary::extract_staged_from_world(
                     &state.assets_dir,
                     &w,

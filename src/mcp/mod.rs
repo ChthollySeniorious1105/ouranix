@@ -11,9 +11,11 @@
 pub mod contracts;
 mod dispatch_build;
 mod dispatch_io;
-pub mod errors;
-mod manifest;
+pub use ouranix_mcp::errors;
+pub use ouranix_mcp::manifest;
+pub mod mutation;
 mod protocol;
+pub use ouranix_mcp::registry;
 mod tool_camera;
 mod tool_template;
 
@@ -22,12 +24,14 @@ mod tests;
 
 pub use errors::{StructuredToolError, classify_tool_error};
 pub use manifest::{CANONICAL_TOOL_COUNT, tools_manifest, tools_manifest_count};
+pub use mutation::MutationLedger;
 pub use protocol::{
     CaptureDedupCache, McpDomainFilter, canonical_tool_name, execute_tool,
     execute_tool_with_profile, handle_mcp_jsonrpc_with_options, handle_mcp_jsonrpc_with_profile,
     handle_mcp_payload, handle_mcp_payload_with_options, handle_mcp_payload_with_profile,
     negotiate_protocol_version, progressive_tools_count,
 };
+pub use registry::CONTRACT_VERSION;
 
 use crate::server::AppState;
 use serde_json::{Value, json};

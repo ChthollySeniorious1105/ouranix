@@ -498,6 +498,7 @@ pub async fn handle_mcp_jsonrpc_with_options(
                 "serverInfo": {
                     "name": "ouranix",
                     "version": env!("CARGO_PKG_VERSION"),
+                    "contract_version": super::CONTRACT_VERSION,
                     "profile": profile.as_str(),
                     "domains_filter": {
                         "include": domain_filter.include_domains,
@@ -714,11 +715,19 @@ fn check_capture_dedup(
         .get("force_render")
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
+        || args
+            .get("include_audit")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
     {
         return None;
     }
     let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
-    if !is_dedup_eligible_preset(preset) {
+    let has_ref_image = args
+        .get("reference_image")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+    if has_ref_image || !is_dedup_eligible_preset(preset) {
         return None;
     }
     let wf = state.workflows.get_or_create(arg_world, None);
@@ -1084,13 +1093,7 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
 }
 
 /// Normalize incoming MCP tool names: silently accepts legacy `ouranos_*` aliases as `ouranix_*`.
-pub fn canonical_tool_name(tool: &str) -> std::borrow::Cow<'_, str> {
-    if let Some(rest) = tool.strip_prefix("ouranos_") {
-        std::borrow::Cow::Owned(format!("ouranix_{}", rest))
-    } else {
-        std::borrow::Cow::Borrowed(tool)
-    }
-}
+pub use ouranix_mcp::canonical_tool_name;
 
 pub async fn execute_tool_with_profile(
     state: Arc<AppState>,
@@ -1110,9 +1113,12 @@ pub async fn execute_tool_with_profile(
 
     // Progressive on-demand schema discovery meta-tool (available in `progressive` and `full`)
     if tool == "ouranix_discover_tools" {
-        let mut res = Ok(execute_discover_tools(args));
-        if wants_compact && let Ok(ref mut v) = res {
-            apply_compact_projection(tool, v);
+        let mut res = execute_discover_tools(args);
+        if let Ok(ref mut v) = res {
+            if wants_compact {
+                apply_compact_projection(tool, v);
+            }
+            super::registry::attach_structured_content(tool, v);
         }
         record_mcp_audit(
             &state,
@@ -1131,8 +1137,11 @@ pub async fn execute_tool_with_profile(
 
     if profile != crate::weak_mode::McpProfile::Weak {
         let mut res = execute_tool_core(state.clone(), tool, args, query_world).await;
-        if wants_compact && let Ok(ref mut v) = res {
-            apply_compact_projection(tool, v);
+        if let Ok(ref mut v) = res {
+            if wants_compact {
+                apply_compact_projection(tool, v);
+            }
+            super::registry::attach_structured_content(tool, v);
         }
         record_mcp_audit(
             &state,
@@ -1158,8 +1167,8 @@ pub async fn execute_tool_with_profile(
         .and_then(|v| v.as_str())
         .or(query_world);
 
-    // 2. Hard craft gate BEFORE `ouranix_export_world` (blocks flat grey boxes & floating caps!)
-    if tool == "ouranix_export_world" {
+    // 2. Hard craft gate BEFORE ANY gated export tool (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
+    if crate::weak_mode::is_gated_export_tool(tool) {
         let wf = state.workflows.get_or_create(arg_world, None);
         let gate_res = {
             let w = wf.world.read();
@@ -1205,7 +1214,24 @@ pub async fn execute_tool_with_profile(
     };
 
     // 4. Record 6-stage craft progress & piggyback compact `_weak_coach` with live `bounds` + next call!
-    let wf = state.workflows.get_or_create(arg_world, None);
+    let res_world_id = if matches!(tool, "ouranix_load_world" | "ouranix_new_world") {
+        res.get("content")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|item| item.get("text"))
+            .and_then(|v| v.as_str())
+            .and_then(|txt| serde_json::from_str::<Value>(txt).ok())
+            .and_then(|v| {
+                v.get("world_id")
+                    .and_then(|w| w.as_str())
+                    .map(|s| s.to_string())
+            })
+    } else {
+        None
+    };
+    let wf = state
+        .workflows
+        .get_or_create(res_world_id.as_deref().or(arg_world), None);
     {
         let w = wf.world.read();
         state
@@ -1218,6 +1244,7 @@ pub async fn execute_tool_with_profile(
     if wants_compact {
         apply_compact_projection(tool, &mut res);
     }
+    super::registry::attach_structured_content(tool, &mut res);
     let out = Ok(res);
     record_mcp_audit(
         &state,
@@ -1253,6 +1280,7 @@ pub async fn execute_tool(
             {
                 apply_compact_projection(tool, &mut v);
             }
+            super::registry::attach_structured_content(tool, &mut v);
             Ok(v)
         }
         Err(e) => Err(e),
@@ -1298,7 +1326,9 @@ fn slim_tool_schema(tool_entry: &Value) -> Value {
         .get("description")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let short_desc: String = if raw_desc.chars().count() > 180 {
+    let short_desc: String = if name == "ouranix_build_structure" {
+        "Parametric architecture & landscape compiler (33 kinds): hall_box, cyl_tower, plinth, colonnade, courtyard_wall, arch_bridge, staircase, roof_gable/hip/pagoda/dome/spire, parametric_roof, parametric_vault, east_asian_roof, chinese_column_grid, multi_wing_roof, site_grounding, macro_massing, cga_facade, urban_parcel_fabric, interior_structure, interior_staircase, tree, garden_rock, waterfall, garden_bridge, garden_path. Call ouranix_discover_tools(tool='ouranix_build_structure', kind='<kind>') for exact schema, enums & example.".to_string()
+    } else if raw_desc.chars().count() > 180 {
         let mut s: String = raw_desc.chars().take(177).collect();
         s.push_str("...");
         s
@@ -1312,12 +1342,35 @@ fn slim_tool_schema(tool_entry: &Value) -> Value {
         .and_then(|s| s.get("required"))
         .cloned()
         .unwrap_or_else(|| json!([]));
+    const BUILD_STRUCTURE_SLIM_KEYS: &[&str] = &[
+        "world_id",
+        "part_id",
+        "kind",
+        "cx",
+        "y",
+        "cz",
+        "w",
+        "h",
+        "d",
+        "r",
+        "wall",
+        "trim",
+        "roof",
+        "foundation",
+        "op_id",
+        "dry_run",
+        "expected_revision",
+    ];
     if let Some(props) = tool_entry
         .get("inputSchema")
         .and_then(|s| s.get("properties"))
         .and_then(|p| p.as_object())
     {
         for (k, v) in props {
+            if name == "ouranix_build_structure" && !BUILD_STRUCTURE_SLIM_KEYS.contains(&k.as_str())
+            {
+                continue;
+            }
             let mut p = serde_json::Map::new();
             if let Some(t) = v.get("type") {
                 p.insert("type".to_string(), t.clone());
@@ -1336,7 +1389,7 @@ fn slim_tool_schema(tool_entry: &Value) -> Value {
     slim_props
         .entry("compact".to_string())
         .or_insert_with(|| json!({ "type": "boolean", "default": false }));
-    json!({
+    let mut entry_out = json!({
         "name": name,
         "description": short_desc,
         "inputSchema": {
@@ -1345,15 +1398,24 @@ fn slim_tool_schema(tool_entry: &Value) -> Value {
             "properties": slim_props,
             "additionalProperties": true
         }
-    })
+    });
+    if let Some(obj) = entry_out.as_object_mut() {
+        if let Some(ann) = tool_entry.get("annotations") {
+            obj.insert("annotations".into(), ann.clone());
+        }
+        if let Some(os) = tool_entry.get("outputSchema") {
+            obj.insert("outputSchema".into(), os.clone());
+        }
+    }
+    entry_out
 }
 
 pub fn progressive_tools_count() -> usize {
     PROGRESSIVE_CORE_TOOLS.len() + 1
 }
 
-/// Curated `?profile=progressive` manifest: 13 high-frequency core tools (slimmed schemas)
-/// + 1 `ouranix_discover_tools` meta-tool (~15 KB vs ~100 KB full manifest).
+/// Curated `?profile=progressive` manifest: 14 high-frequency core tools (slimmed schemas)
+/// + 1 `ouranix_discover_tools` meta-tool (15 tools total, <1/3 of full manifest).
 pub fn progressive_tools_manifest() -> Value {
     let full = tools_manifest();
     let mut out: Vec<Value> = Vec::with_capacity(PROGRESSIVE_CORE_TOOLS.len() + 1);
@@ -1367,12 +1429,39 @@ pub fn progressive_tools_manifest() -> Value {
             }
         }
     }
+    let disc_ann = super::registry::lookup_tool_contract("ouranix_discover_tools")
+        .map(|c| c.annotations.to_json())
+        .unwrap_or(Value::Null);
+    let disc_out = super::registry::output_schema_for_tool("ouranix_discover_tools")
+        .unwrap_or_else(|| json!({ "type": "object" }));
     out.push(json!({
         "name": "ouranix_discover_tools",
-        "description": "Progressive tool discovery: expand full inputSchemas on demand by domain (`world`, `terrain`, `build`, `paint`, `sculpt`, `audit`, `camera`, `mods`, `export`, `template`, `display`, `collab`, `all`), keyword `query`, or exact `tools` list. Call with no arguments to list all domains and tool names.",
+        "description": "Progressive tool & sub-schema discovery: inspect a single kind/action/preset flat object schema + runnable example (<=2KB) via `(tool, kind|action|preset|mode)`, or expand full inputSchemas by `domain`, keyword `query`, or `tools` list. Call with no arguments to list all domains, 51 tools, and sub-schema selectors.",
+        "annotations": disc_ann,
+        "outputSchema": disc_out,
         "inputSchema": {
             "type": "object",
             "properties": {
+                "tool": {
+                    "type": "string",
+                    "description": "Exact tool name for focused sub-schema lookup (e.g. `ouranix_build_structure`, `ouranix_template`, `ouranix_capture_camera`)."
+                },
+                "kind": {
+                    "type": "string",
+                    "description": "Structure kind for `ouranix_build_structure` / `ouranix_build_rotated` (returns flat object schema + runnable example <=2KB)."
+                },
+                "action": {
+                    "type": "string",
+                    "description": "Action selector for `ouranix_template` / `ouranix_design_choice` (returns flat object schema + runnable example <=2KB)."
+                },
+                "preset": {
+                    "type": "string",
+                    "description": "Preset selector for `ouranix_capture_camera` (returns flat object schema + runnable example <=2KB)."
+                },
+                "mode": {
+                    "type": "string",
+                    "description": "Mode selector for `ouranix_inspect_region` (returns flat object schema + runnable example <=2KB)."
+                },
                 "domain": {
                     "type": "string",
                     "description": "Single domain or comma-separated domains (e.g. `mods`, `terrain,paint`, `export`, `all`)"
@@ -1401,9 +1490,46 @@ pub fn progressive_tools_manifest() -> Value {
     Value::Array(out)
 }
 
-fn execute_discover_tools(args: &Value) -> Value {
+fn execute_discover_tools(args: &Value) -> Result<Value, String> {
     let full = tools_manifest();
     let arr = full.as_array().cloned().unwrap_or_default();
+
+    // Focused single kind / action / preset / mode sub-schema lookup (<= 2KB flat object + runnable example!)
+    let single_tool = args
+        .get("tool")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let selector = args
+        .get("kind")
+        .or_else(|| args.get("action"))
+        .or_else(|| args.get("preset"))
+        .or_else(|| args.get("mode"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if let Some(sel) = selector {
+        let inferred_tool = single_tool.unwrap_or_else(|| {
+            if args.get("kind").is_some() {
+                "ouranix_build_structure"
+            } else if args.get("preset").is_some() {
+                "ouranix_capture_camera"
+            } else if args.get("mode").is_some() {
+                "ouranix_inspect_region"
+            } else {
+                "ouranix_template"
+            }
+        });
+        let payload = super::registry::discover_subschema(&full, inferred_tool, sel)?;
+        return Ok(json!({
+            "content": [{
+                "type": "text",
+                "text": serde_json::to_string(&payload).unwrap_or_default()
+            }]
+        }));
+    }
+
     let domain_arg = args
         .get("domain")
         .and_then(|v| v.as_str())
@@ -1414,7 +1540,7 @@ fn execute_discover_tools(args: &Value) -> Value {
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| !s.is_empty());
-    let exact_tools: Vec<String> = args
+    let mut exact_tools: Vec<String> = args
         .get("tools")
         .and_then(|v| v.as_array())
         .map(|a| {
@@ -1424,6 +1550,9 @@ fn execute_discover_tools(args: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
+    if let Some(t) = single_tool {
+        exact_tools.push(canonical_tool_name(t).into_owned());
+    }
     let compact_schema = args
         .get("compact_schema")
         .and_then(|v| v.as_bool())
@@ -1443,17 +1572,19 @@ fn execute_discover_tools(args: &Value) -> Value {
         }
         let payload = json!({
             "ok": true,
+            "contract_version": super::CONTRACT_VERSION,
             "total_tools": arr.len(),
             "core_tools_loaded": PROGRESSIVE_CORE_TOOLS,
             "domains": by_domain,
-            "hint": "Call ouranix_discover_tools(domain='mods') or query='roof' to expand full inputSchemas. All 51 tools are callable directly even before discovery. Pass compact=true on any tool call for compact receipts."
+            "subschemas": super::registry::subschema_index_summary(),
+            "hint": "Call ouranix_discover_tools(tool='ouranix_build_structure', kind='east_asian_roof') for a compact <=2KB sub-schema + runnable example, or pass domain='mods' / query='roof'. All 51 tools are callable directly even before discovery."
         });
-        return json!({
+        return Ok(json!({
             "content": [{
                 "type": "text",
                 "text": serde_json::to_string_pretty(&payload).unwrap_or_default()
             }]
-        });
+        }));
     }
 
     let wanted_domains: Vec<String> = domain_arg
@@ -1494,16 +1625,17 @@ fn execute_discover_tools(args: &Value) -> Value {
 
     let payload = json!({
         "ok": true,
+        "contract_version": super::CONTRACT_VERSION,
         "matched_count": matched.len(),
         "total_tools": arr.len(),
         "tools": matched
     });
-    json!({
+    Ok(json!({
         "content": [{
             "type": "text",
             "text": serde_json::to_string_pretty(&payload).unwrap_or_default()
         }]
-    })
+    }))
 }
 
 fn compact_json_value(val: &Value, depth: usize) -> Value {
@@ -1639,6 +1771,28 @@ fn record_mcp_audit(
         .and_then(|v| v.as_str())
         .or(query_world)
         .map(|s| s.to_string());
+    let is_dry_run = args
+        .get("dry_run")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        && result.is_ok()
+        && super::registry::effective_mutation_capability(tool, args)
+            != super::registry::MutationCapability::ReadOnly;
+    let is_replayed = result
+        .as_ref()
+        .ok()
+        .and_then(|v| {
+            v.get("structuredContent")
+                .and_then(|sc| sc.get("replayed"))
+                .and_then(|r| r.as_bool())
+        })
+        .unwrap_or(false);
+    let op_id_val = args
+        .get("op_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let (status, error, error_code) = if blocked_by_gate {
         (
             "blocked",
@@ -1647,6 +1801,8 @@ fn record_mcp_audit(
         )
     } else {
         match result {
+            Ok(_) if is_dry_run => ("dry_run", None, None),
+            Ok(_) if is_replayed => ("replayed", None, None),
             Ok(_) => ("ok", None, None),
             Err(e) => {
                 let code = super::errors::classify_tool_error(tool, e).code.to_string();
@@ -1683,12 +1839,13 @@ fn record_mcp_audit(
             world_id: world_id.clone(),
             args_summary: args_summary.clone(),
             duration_ms,
-            ok: status == "ok",
+            ok: matches!(status, "ok" | "dry_run" | "replayed"),
             error_code,
             error_message: error.clone(),
             world_revision,
         });
-    if status == "ok" {
+    // Record applied recipe steps ONLY for committed mutations (NEVER for dry_run or idempotent replay!)
+    if status == "ok" && !is_dry_run && !is_replayed {
         let wid = world_id
             .as_deref()
             .map(crate::projects::sanitize_world_id)
@@ -1701,16 +1858,27 @@ fn record_mcp_audit(
                 if let Some(obj) = clean_args.as_object_mut() {
                     obj.remove("world_id");
                     obj.remove("compact");
+                    obj.remove("op_id");
+                    obj.remove("dry_run");
+                    obj.remove("expected_revision");
                 }
                 let part_id = args
                     .get("part_id")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string());
+                let refspec_sha256 = wf
+                    .world
+                    .read()
+                    .refspec
+                    .as_ref()
+                    .map(|r| r.refspec_sha256.clone())
+                    .filter(|s| !s.is_empty());
                 wf.record_recipe_step(crate::recipe::RecipeStep {
                     op: None,
                     tool: Some(tool.to_string()),
                     part_id,
                     save_as: None,
+                    refspec_sha256,
                     args: clean_args,
                 });
             }
@@ -1727,6 +1895,9 @@ fn record_mcp_audit(
         duration_ms,
         args_summary,
         error,
+        dry_run: if is_dry_run { Some(true) } else { None },
+        op_id: op_id_val,
+        replayed: if is_replayed { Some(true) } else { None },
     });
 }
 
@@ -1737,11 +1908,105 @@ async fn execute_tool_core(
     query_world: Option<&str>,
 ) -> Result<Value, String> {
     validate_common_arg_pitfalls(tool, args)?;
+    let envelope = super::mutation::MutationEnvelope::parse(args)?;
+    let mut_cap = super::registry::effective_mutation_capability(tool, args);
 
     let arg_world = args
         .get("world_id")
         .and_then(|v| v.as_str())
         .or(query_world);
+
+    // Slice A2: `MutationEnvelope` handling (`dry_run`, `op_id` idempotency, `expected_revision`)
+    let mut inflight_guard: Option<super::mutation::OpInFlightGuard> = None;
+    let mut op_world_wf: Option<Arc<crate::projects::WorkflowEntry>> = None;
+    let mut op_rev_before: u64 = 0;
+
+    if mut_cap != super::registry::MutationCapability::ReadOnly {
+        if envelope.dry_run {
+            match mut_cap {
+                super::registry::MutationCapability::ExternalSideEffect => {
+                    return Err(format!(
+                        "dry_run_unsupported: '{}' performs external side effects (disk export/import/lifecycle/decision) and cannot be safely rolled back for dry_run.",
+                        tool
+                    ));
+                }
+                super::registry::MutationCapability::WorldTx => {
+                    let wf = state.workflows.get_or_create(arg_world, None);
+                    if let Some(exp_rev) = envelope.expected_revision {
+                        let cur_rev = wf.world.read().revision;
+                        if cur_rev != exp_rev {
+                            return Err(format!(
+                                "revision_conflict: world '{}' is at revision {}, expected {}.",
+                                wf.id, cur_rev, exp_rev
+                            ));
+                        }
+                    }
+                    return super::mutation::run_world_tx_dry_run(
+                        state,
+                        wf,
+                        tool,
+                        args,
+                        query_world,
+                    )
+                    .await;
+                }
+                _ => {}
+            }
+        } else {
+            let wf = state.workflows.get_or_create(arg_world, None);
+            // 1. Check `op_id` idempotency FIRST so network retries carrying `expected_revision`
+            //    replay cleanly (`replayed: true`) instead of false-failing with REVISION_CONFLICT!
+            if let Some(ref oid) = envelope.op_id {
+                let args_hash = super::mutation::canonical_args_hash(tool, args);
+                match state.mutation_ledger.begin_op(&wf.id, oid, &args_hash) {
+                    super::mutation::BeginOpResult::Replay {
+                        mut result,
+                        revision_before,
+                        revision_after,
+                    } => {
+                        super::registry::attach_structured_content(tool, &mut result);
+                        super::mutation::attach_op_metadata(
+                            &mut result,
+                            oid,
+                            true,
+                            revision_before,
+                            revision_after,
+                            state.mutation_ledger.session_epoch_id(),
+                        );
+                        return Ok(result);
+                    }
+                    super::mutation::BeginOpResult::Conflict { existing_tool } => {
+                        return Err(format!(
+                            "op_id_conflict: op_id '{}' on world '{}' was already committed for '{}' with different arguments.",
+                            oid, wf.id, existing_tool
+                        ));
+                    }
+                    super::mutation::BeginOpResult::InProgress => {
+                        return Err(format!(
+                            "op_in_progress: op_id '{}' on world '{}' is currently executing concurrently.",
+                            oid, wf.id
+                        ));
+                    }
+                    super::mutation::BeginOpResult::Proceed(guard) => {
+                        inflight_guard = Some(guard);
+                    }
+                }
+            }
+            // 2. Optimistic concurrency check (`expected_revision`) for fresh writes
+            let cur_rev = wf.world.read().revision;
+            if let Some(exp_rev) = envelope.expected_revision
+                && tool != "ouranix_new_world"
+                && cur_rev != exp_rev
+            {
+                return Err(format!(
+                    "revision_conflict: world '{}' is at revision {}, expected {}.",
+                    wf.id, cur_rev, exp_rev
+                ));
+            }
+            op_rev_before = cur_rev;
+            op_world_wf = Some(wf);
+        }
+    }
     if tool == "ouranix_capture_camera"
         && let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args)
     {
@@ -1790,7 +2055,7 @@ async fn execute_tool_core(
         .get("replace_part")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let pre_rev = if is_part_write_tool && part_id_req.is_some() {
+    let pre_rev = if is_part_write_tool {
         let wf = state.workflows.get_or_create(arg_world, None);
         if replace_part && let Some(pid) = part_id_req {
             let dirty_opt = {
@@ -1818,34 +2083,83 @@ async fn execute_tool_core(
     };
 
     match execute_tool_inner(state.clone(), tool, args, query_world).await {
-        Ok(res) => {
-            if let (Some((wf, rev_before)), Some(pid)) = (pre_rev, part_id_req) {
-                let kind_str = args
-                    .get("kind")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .trim();
-                let mut w = wf.world.write();
-                if w.revision != rev_before {
-                    let op_short = tool.strip_prefix("ouranix_").unwrap_or(tool);
-                    if let Some(rec) = w.record_part_from_last_tx(pid, op_short, kind_str) {
-                        state.tcp_part_ledger.record_part(
-                            &wf.id,
-                            w.uid,
-                            crate::tcp_weak::PartRecordSpec {
-                                explicit_id: Some(&rec.part_id),
-                                op: op_short,
-                                kind: kind_str,
-                                bounds: rec.bounds,
-                                blocks: rec.voxel_count,
-                                revision: w.revision,
-                            },
+        Ok(mut res) => {
+            if let Some((wf, rev_before)) = pre_rev {
+                if let Some(pid) = part_id_req {
+                    let kind_str = args
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    let mut w = wf.world.write();
+                    if w.revision != rev_before {
+                        let op_short = tool.strip_prefix("ouranix_").unwrap_or(tool);
+                        if let Some(rec) = w.record_part_from_last_tx(pid, op_short, kind_str) {
+                            state.tcp_part_ledger.record_part(
+                                &wf.id,
+                                w.uid,
+                                crate::tcp_weak::PartRecordSpec {
+                                    explicit_id: Some(&rec.part_id),
+                                    op: op_short,
+                                    kind: kind_str,
+                                    bounds: rec.bounds,
+                                    blocks: rec.voxel_count,
+                                    revision: w.revision,
+                                },
+                            );
+                        }
+                    }
+                } else if !matches!(
+                    tool,
+                    "ouranix_sculpt_terrain"
+                        | "ouranix_erode_terrain"
+                        | "ouranix_terrain_brush"
+                        | "ouranix_scatter_forest"
+                        | "ouranix_replace_blocks"
+                ) {
+                    let (changed_rev, tx_blocks, cur_parts) = {
+                        let w = wf.world.read();
+                        (w.revision != rev_before, w.last_tx_blocks, w.parts.len())
+                    };
+                    if changed_rev && tx_blocks >= 64 {
+                        let warn_msg = format!(
+                            "Wrote {} blocks via `{}` without `part_id` (world currently has {} named part(s)). Pass `part_id` (e.g. 'main_hall', 'north_roof') on architectural writes so `audit_craft` passes NO_NAMED_PARTS, `see(mode='parts_color')` works, and local repair is enabled.",
+                            tx_blocks, tool, cur_parts
                         );
+                        if let Some(arr) = res.get_mut("content").and_then(|v| v.as_array_mut())
+                            && let Some(first) = arr.first_mut()
+                            && let Some(raw_txt) = first.get("text").and_then(|v| v.as_str())
+                            && let Ok(mut parsed) = serde_json::from_str::<Value>(raw_txt)
+                            && let Some(obj) = parsed.as_object_mut()
+                        {
+                            obj.insert("unnamed_write_warning".to_string(), json!(warn_msg));
+                            if let Ok(updated) = serde_json::to_string_pretty(&parsed) {
+                                first["text"] = Value::String(updated);
+                            }
+                        }
                     }
                 }
             }
             if tool == "ouranix_capture_camera" {
                 record_capture_dedup(&state, arg_world, args, &res);
+            }
+            if let Some(guard) = inflight_guard
+                && let Some(ref oid) = envelope.op_id
+            {
+                let rev_after = op_world_wf
+                    .as_ref()
+                    .map(|wf| wf.world.read().revision)
+                    .unwrap_or(op_rev_before);
+                super::registry::attach_structured_content(tool, &mut res);
+                super::mutation::attach_op_metadata(
+                    &mut res,
+                    oid,
+                    false,
+                    op_rev_before,
+                    rev_after,
+                    state.mutation_ledger.session_epoch_id(),
+                );
+                guard.commit(tool, &res, op_rev_before, rev_after);
             }
             Ok(res)
         }
@@ -1992,7 +2306,7 @@ mod tests {
         assert!(!exc_names.contains(&"ouranix_import_mod".to_string()));
         assert!(exc_names.contains(&"ouranix_export_world".to_string()));
 
-        // Verify `?profile=progressive` exposes 13 compact tools (12 core + discover_tools) with >70% size reduction
+        // Verify `?profile=progressive` exposes 15 compact tools (14 core + discover_tools) with >67% size reduction
         let list_full = handle_mcp_payload_with_options(
             st.clone(),
             json!({"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}),
@@ -2102,6 +2416,88 @@ mod tests {
         }
         assert!(dedup.world_count() <= MAX_CAPTURE_DEDUP_WORLDS);
         dedup.clear_world("lru_cap_w_79");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn weak_profile_blocks_all_four_export_tools_before_craft_pass() {
+        let (st, tmp) = crate::server::make_test_app_state("weak_export_gate_all4");
+
+        // Build a bare unnamed box (violates craft gate: NO_NAMED_PARTS / flat box)
+        let _ = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "ouranix_fill_box",
+                    "arguments": {
+                        "world_id": "gate_w",
+                        "x0": -3, "y0": 64, "z0": -3,
+                        "x1": 3, "y1": 68, "z1": 3,
+                        "block": "stone_bricks"
+                    }
+                }
+            }),
+            Some("gate_w"),
+            crate::weak_mode::McpProfile::Weak,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("fill_box");
+
+        // ALL 4 export tools MUST be blocked by Weak Craft Gate on HTTP `/mcp?profile=weak`
+        for (idx, tool_name) in [
+            "ouranix_export_world",
+            "ouranix_export_litematic",
+            "ouranix_export_schem",
+            "ouranix_export_schematic",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let resp = handle_mcp_payload_with_options(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": idx + 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": tool_name,
+                        "arguments": {
+                            "world_id": "gate_w",
+                            "filename": format!("blocked_{idx}")
+                        }
+                    }
+                }),
+                Some("gate_w"),
+                crate::weak_mode::McpProfile::Weak,
+                &McpDomainFilter::default(),
+            )
+            .await
+            .expect("gated export call");
+            let txt = resp["result"]["content"][0]["text"]
+                .as_str()
+                .expect("text payload");
+            let parsed: Value = serde_json::from_str(txt).expect("json body");
+            assert_eq!(
+                parsed["ok"],
+                json!(false),
+                "{tool_name} must be blocked under ?profile=weak, got: {parsed}"
+            );
+            assert_eq!(
+                parsed["code"],
+                json!("CRAFT_GATE_FAILED"),
+                "{tool_name} missing code=CRAFT_GATE_FAILED: {parsed}"
+            );
+            assert_eq!(
+                parsed["blocked_by"],
+                json!("WEAK_MODE_CRAFT_GATE"),
+                "{tool_name} missing blocked_by=WEAK_MODE_CRAFT_GATE: {parsed}"
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

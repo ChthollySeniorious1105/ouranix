@@ -1,0 +1,132 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T17_byzantine_bathhouse",
+  "title": "Byzantine Domed Bathhouse (拜占庭穹顶浴场)",
+  "category": "desert_byzantine",
+  "difficulty": "hard",
+  "recommended_decision_axes": [
+    "roof_profile",
+    "palette_shift"
+  ],
+  "prompt": "Build a symmetrical brick-and-marble Byzantine bathhouse crowned by a ribbed central dome, tall vaulted interior chamber containing a heated indoor bathing pool, glazed oculus/clerestory openings, benches/urns, and warm lantern lighting.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 16x16.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 16,
+        "min_minor_span": 16
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 15 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 15
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 8.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 18 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 18,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 14 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 14
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.5 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.5
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 6 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 6
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 4 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 4,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_central_dome",
+      "category": "envelope",
+      "description": "Tapered central dome across >= 4 distinct upper Y levels.",
+      "predicate": "dome_or_vault_profile",
+      "params": {
+        "min_y_above_ground": 8,
+        "min_distinct_y_levels": 4,
+        "min_crown_blocks": 50
+      }
+    },
+    {
+      "id": "R10_bath_pool",
+      "category": "site_prompt",
+      "description": "Indoor bathing pool >= 24 contiguous water blocks.",
+      "predicate": "contiguous_water_body",
+      "params": {
+        "min_water_blocks": 24
+      }
+    },
+    {
+      "id": "R11_clerestory",
+      "category": "detail",
+      "description": "At least 10 clerestory glazing/grate blocks.",
+      "predicate": "glazing_fenestration_blocks",
+      "params": {
+        "min_count": 10
+      }
+    },
+    {
+      "id": "R12_symmetry",
+      "category": "massing",
+      "description": "Bilateral facade symmetry ratio >= 0.65.",
+      "predicate": "bilateral_facade_symmetry",
+      "params": {
+        "min_symmetry_ratio": 0.65,
+        "min_arch_blocks": 100
+      }
+    }
+  ]
+}

@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢反馈！请尽量填写复现环境与截图，帮助我们快速定位问题（也可加入 **QQ 交流群 `1134551346`** 实时沟通）。
-        Thanks for reporting! Please include environment details and screenshots when possible (QQ Group: `1134551346`).
+        感谢反馈！请尽量填写复现环境与截图，帮助我们快速定位问题（也可加入 **QQ 交流群 `1134551346`** 实时沟通）。若可提供最小复现投影（`< 200 KB`）或 `.recipe.json`，也欢迎参考 [`repro/`](../../repro/README.md) 提 PR。
+        Thanks for reporting! Please include environment details and screenshots when possible (QQ Group: `1134551346`), or submit a minimal `< 200 KB` reproducer under [`repro/`](../../repro/README.md).
 
   - type: dropdown
     id: area
@@ -65,9 +65,9 @@ body:
     attributes:
       label: Connection Mode & MCP Profile / 接入方式与 MCP 档位
       options:
-        - "MCP — progressive (default, 13 tools)"
+        - "MCP — progressive (default, 15 tools: 14 core + ouranix_discover_tools)"
         - "MCP — weak (?profile=weak, 14 tools)"
-        - "MCP — full (?profile=full, 50 tools)"
+        - "MCP — full (?profile=full, 51 tools)"
         - "Pure-TCP Weak Protocol (127.0.0.1:7861)"
         - "Ouranix Studio WebUI only (no external Agent)"
         - "CLI / HTTP API / Python Script"

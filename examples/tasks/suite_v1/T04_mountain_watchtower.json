@@ -1,0 +1,117 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T04_mountain_watchtower",
+  "title": "Highland Beacon Watchtower (山巅烽火瞭望塔)",
+  "category": "fortification",
+  "difficulty": "easy",
+  "recommended_decision_axes": [
+    "plinth_height",
+    "spire_shape"
+  ],
+  "prompt": "Build a grounded stone-and-timber highland watchtower with a walkable guard room at the base, internal staircase or ladder ascending to an upper lookout deck, crenelated or roofed crown >= 22 blocks tall, and signal fire/lantern lighting.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 9x9.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 9,
+        "min_minor_span": 9
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 22 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 22
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 8.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 14 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 14,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 8 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 8
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 2.5 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 2.5
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 4 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 4
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 4 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 4,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_tower_crown",
+      "category": "site_prompt",
+      "description": "Articulated watchtower crown rising >= 22 blocks above ground.",
+      "predicate": "vertical_tower_landmark",
+      "params": {
+        "min_height_above_ground": 22,
+        "crown_band_height": 6,
+        "min_crown_span": 4,
+        "max_crown_span": 13,
+        "min_crown_detail_blocks": 6
+      }
+    },
+    {
+      "id": "R10_multi_floor",
+      "category": "playability",
+      "description": "3D BFS reaches >= 2 distinct vertical floor levels inside the tower.",
+      "predicate": "multi_floor_vertical_reach",
+      "params": {
+        "min_floors": 2,
+        "min_vertical_separation": 3,
+        "min_cells_per_floor": 4
+      }
+    }
+  ]
+}

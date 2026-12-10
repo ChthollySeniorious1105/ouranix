@@ -5,7 +5,7 @@
 //! - **Must / Must not**: MUST reject malformed parameter types (e.g., string where integer expected,
 //!   non-6-element `bounds`) with clear error messages while honoring documented aliases (`from`/`from_block`,
 //!   `to`/`to_block`). MUST NOT silently accept unknown extra required shapes or drift from `manifest.json`
-//!   (49 tools) / `weak_mode.rs` (14 tools).
+//!   (51 tools) / `weak_mode.rs` (14 tools).
 //! - **Boundaries & caveats**: Unknown optional fields are tolerated on structs unless `deny_unknown_fields`
 //!   is explicitly enabled so forwards-compatible client metadata (such as `world` or `part_id`) passes cleanly.
 
@@ -107,6 +107,12 @@ pub struct InspectRegionArgs {
     pub auto_remove_max_size: Option<i32>,
     #[serde(default)]
     pub largest_is_grounded: Option<bool>,
+    #[serde(default)]
+    pub include_preview: Option<bool>,
+    #[serde(default)]
+    pub preview_mode: Option<String>,
+    #[serde(default)]
+    pub preview_preset: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -490,11 +496,10 @@ mod tests {
         let tmp =
             std::env::temp_dir().join(format!("ouranix_contract_{}_{}", tag, std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
-            assets.clone(),
-            tmp.join("mods"),
-        )));
-        let lib = Arc::new(parking_lot::RwLock::new(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods")),
+        ));
+        let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
             crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
         ));
         let wf = crate::projects::WorkflowManager::init(
@@ -533,6 +538,10 @@ mod tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(
+                crate::server::AuthExchangeStore::new(),
+            )),
         });
         (st, tmp)
     }
@@ -1127,6 +1136,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: true,
                 copycat: None,
+                ..Default::default()
             },
         );
         let mesh_items = crate::mesher::mesh_chunk_binary(&w, 0, 0);

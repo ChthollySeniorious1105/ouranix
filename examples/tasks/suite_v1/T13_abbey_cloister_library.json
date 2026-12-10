@@ -1,0 +1,133 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T13_abbey_cloister_library",
+  "title": "Abbey Cloister & Scriptorium Library (修道院回廊藏书楼)",
+  "category": "european_medieval",
+  "difficulty": "hard",
+  "recommended_decision_axes": [
+    "palette_shift",
+    "roof_profile"
+  ],
+  "prompt": "Build a stone abbey cloister surrounding an open-sky herb garden courtyard, connected to a two-story scriptorium library filled with bookshelves and lecterns, pitched slate roofs, arched windows, and warm chandelier lighting.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 20x18.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 20,
+        "min_minor_span": 18
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 14 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 14
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 9.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.09
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 20 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 20,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 18 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 18
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.0 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.0
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 8 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 8
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 12 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 12,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_cloister_court",
+      "category": "massing",
+      "description": "Enclosed open-sky cloister courtyard >= 16 columns.",
+      "predicate": "courtyard_open_enclosure",
+      "params": {
+        "min_courtyard_cols": 16
+      }
+    },
+    {
+      "id": "R10_pitched_roof",
+      "category": "envelope",
+      "description": "Pitched roof >= 30 sloped blocks across >= 3 wide levels.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 9,
+        "min_sloped_blocks": 30,
+        "min_distinct_y_levels": 3,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
+      }
+    },
+    {
+      "id": "R11_cloister_garden",
+      "category": "landscape",
+      "description": "Courtyard greenery >= 16 botanical blocks.",
+      "predicate": "botanical_landscape_blocks",
+      "params": {
+        "min_count": 16
+      }
+    },
+    {
+      "id": "R12_windows",
+      "category": "detail",
+      "description": "At least 14 glazed/arched window blocks.",
+      "predicate": "glazing_fenestration_blocks",
+      "params": {
+        "min_count": 14
+      }
+    }
+  ]
+}

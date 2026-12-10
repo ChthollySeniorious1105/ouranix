@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T13_abbey_cloister_library",
+  "world_id": "bench_t13_abbey_cloister_library",
+  "artifact": "T13_abbey_cloister_library.litematic",
+  "engine_audit_json": "engine_audits/T13_abbey_cloister_library.engine_audit.json",
+  "render_png": "renders/T13_abbey_cloister_library.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 47,
+  "wall_sec": 1168.98,
+  "fix_rounds": 2,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a grounded medieval stone Abbey Cloister & Two-Story Scriptorium Library in MC 1.21.11 featuring a four-sided Gothic traceried stone cloister surrounding an open-sky cruciform herb garden courtyard with central octagonal stone fountain, connected via three pointed stone portals to a buttressed two-story scriptorium library and East reading apse crowned with pitched Welsh slate roofs, oxidized-copper bell fleche, recessed stained-glass arched windows, oak hammerbeam trusses, bookshelves, lecterns, scribe desks, and suspended wrought-iron wheel chandeliers. Verified with audit_craft PASS (0 blocking defects, enclosure_score 100, facade_relief_score 96, 0 floating clusters, 0 sealed rooms) and vanilla/cinematic exterior and interior visual inspections.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

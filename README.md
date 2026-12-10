@@ -1,46 +1,49 @@
 # Ouranix
 
-**一句话，造一座能走进去的 Minecraft 建筑。**
+**English** | [简体中文](README.zh-CN.md)
 
-原生 Rust + GPU 体素引擎 · 51 个 MCP 工具 · Windows / macOS / Linux 双击即开  
-不接 AI 也能用：内置 4 套本地参数化向导，30 秒出图
+> **Release Channels**: GitHub Pre-releases (hyphenated tags) are the testing channel. Daily stable builds are posted in **QQ Group `1134551346`**, and GitHub `Latest` tracks promoted stable releases.
 
-| 江南水榭园林 | 哥特尖顶大教堂 |
-| --- | --- |
+**A local Rust voxel engine for verifiable Minecraft architecture, built for AI agents and technical builders.**
+
+Deterministic voxel compilation · structural audits & auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast, minimap, terrain, and erosion) · `GNU AGPL-3.0-or-later`
+
+| Jiangnan Courtyard Pavilion                                                 | Gothic Spire Cathedral                                         |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 30 秒上手](#30-秒上手)** ｜ **[📊 客观基准与独立校验](BENCHMARK.md)** ｜ **[💬 QQ 交流群：1134551346](#社区与文档)**
+[Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
 
-> 同题可判定基准（独立零依赖校验器 `bench/verify.py` 直接检验 `.litematic` / `.schem` / `.mca` 产物，非内部自评分）：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
-> 实操视频：[B 站实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/) ｜ [给 AI Agent 的入口 (`llms.txt`)](llms.txt)
->
-> **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) 3D voxel engine, 51-tool MCP server (default `/mcp` serves compact `?profile=progressive`, ~16 KB), Pure-TCP (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural fallback until you supply a local client `.jar`).
+> **Why Deterministic Compilation Instead of 3D Diffusion? (Postmortem: [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before writing Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M). Even 2–3% per-voxel noise breaks stair `facing`/`half` states, roof ridges, and walkable interiors, and clean copyright-safe 3D datasets are hard to come by. The MIT-licensed notes in [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI) explain why Ouranix splits agent planning from deterministic Rust compilation and independent verification.  
+> **Verifier & Demos**: Zero-dependency `.litematic` / `.schem` checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) ([`BENCHMARK.md`](BENCHMARK.md)) · Bilibili: [Source Walkthrough](https://www.bilibili.com/video/BV19ckyzBEWT/) | [Renders](https://www.bilibili.com/video/BV1pnkhzEEj2/)
 
 ---
 
-## 30 秒上手
+## Quick Start & MCP Setup
 
 ```text
-下载 zip → 双击 start_ouranix.bat → 浏览器打开 127.0.0.1:7860
+Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wire your MCP client & verify your first auditable build
 ```
 
-前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
+Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**：解压 `Ouranix-v1.5.7-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.7-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.7-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**: Extract `Ouranix-v1.6.6-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
+- **Linux x64**: Extract `Ouranix-v1.6.6-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
+- **macOS Universal**: Extract `Ouranix-v1.6.6-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
 
-打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）即可直接用左侧「建筑向导」生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
+The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and zero-MCP quick trials (click **Wizard** to generate, inspect, and export a sample build immediately before wiring an AI client). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
+
+> **Architecture & Benchmark Scope**: Voxel editing, chunk meshing, structural audits, and NBT export run on multi-core Rust CPU. The live 3D viewport is embedded **Three.js WebGL2**. `wgpu` handles only 4 compute pipelines (offline raycast camera, satellite minimap, macro terrain, and hydraulic erosion; `--no-gpu` keeps every feature working). The 1M / 10M timings in [`BENCHMARK.md`](BENCHMARK.md) (`examples/large_world_benchmark.json`) were measured manually on a **32-core / 128 GB RAM / RTX 5090** workstation (10M is not run in CI); standard laptops will be slower.
 
 <details>
-<summary>从源码编译与无头 CLI（doctor / diag / replay / audit / render / export）</summary>
+<summary>Build from Source & Headless CLI (doctor / diag / replay / audit / render / export)</summary>
 
 ```bash
-# 需 Rust 1.89+ (Edition 2024)；Cargo 直接嵌入仓库中的前端产物，无需 Node.js
+# Requires Rust 1.89+ (Edition 2024); Cargo embeds the committed frontend assets (no Node.js needed)
 cargo build --release --locked --bin ouranix
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
-# 无头 CLI：环境体检 / 诊断包 / 确定性配方回放 / 审计 / 渲染 / 导出 / 安全模式
+# Headless CLI: environment doctor / diagnostics bundle / deterministic recipe replay / audit / render / export / safe mode
 ./target/release/ouranix doctor
 ./target/release/ouranix diag --out diag.zip
 ./target/release/ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export ouranix
@@ -49,30 +52,37 @@ cargo build --release --locked --bin ouranix
 ./target/release/ouranix export build.litematic --format blueprint-html
 ./target/release/ouranix serve --safe-mode
 
-# 独立零依赖产物验收器（直接解析 .litematic / .schem / .mca，不依赖 Ouranix 内部状态）
-python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict
+# Zero-dependency independent artifact contract verifier (supports shareable --badge-svg and --html-report)
+python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --badge-svg /tmp/badge.svg --html-report /tmp/report.html --strict
+
+# Isolated Verify web service (upload .litematic / .schem; independent of the main engine)
+python scripts/verify_web.py --host 127.0.0.1 --port 7870
+
+# 20-task multi-agent & human-preference (decision_choices.jsonl) evaluation harness (supports external blind --suite <dir>)
+python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
 ```
 
-修改前端时编辑 `web/ts/`，将生成的 `web/js/` 与源码一起提交：
+When editing the frontend, modify `web/ts/` and commit the generated `web/js/` files together:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev                          # 启动 Rust + Vite 热重载
-pnpm typecheck                    # 只检查类型，不写 JS
-pnpm build:web && pnpm check:web  # 生成 JS，再逐文件核对产物
-pnpm build                        # 编译前端并构建内嵌资源的 Rust 发布二进制
+pnpm dev                          # Start Rust + Vite with live reload
+pnpm typecheck                    # Type-check only without emitting JS
+pnpm build:web && pnpm check:web  # Emit JS and verify outputs byte-for-byte
+pnpm build                        # Build frontend and embedded Rust release binary
 ```
 
-开发验证与打包（详见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)）：
+Development checks and release packaging (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)):
 
 ```bash
 cargo fmt --all -- --check
 OURANIX_NO_AUTO_MC_JAR=1 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
+python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.5.7
-python scripts/package_release.py --version 1.5.7
+python scripts/build_skills.py --dist release --version 1.6.6
+python scripts/package_release.py --version 1.6.6
 python scripts/test_packaging.py -v
 ```
 
@@ -80,15 +90,15 @@ python scripts/test_packaging.py -v
 
 ---
 
-## AI 客户端接入
+## Connect Your AI Agent
 
-一条命令自动写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置并可选安装 12 套官方 Skills：
+One command configures global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi**, optionally installs the 12 official Skills, and with `--smoke` verifies a zero-blocking starter house with zero GPU and zero client `.jar`:
 
 ```bash
-./ouranix connect
+./ouranix connect --smoke
 ```
 
-或手动添加 Streamable HTTP MCP（其他客户端可用 `./ouranix setup <client>` 查看配置，模板见 [`configs/`](configs/)）：
+Or add the Streamable HTTP MCP endpoint manually (run `./ouranix setup <client>` for client-specific snippets, or browse [`configs/`](configs/)):
 
 ```json
 {
@@ -100,11 +110,11 @@ python scripts/test_packaging.py -v
 }
 ```
 
-- 默认 `/mcp` 为 **`?profile=progressive`**（14 核心工具 + `ouranix_discover_tools`，~16 KB；全部 51 个原生工具均可直接调用或按需发现）。
-- 一次展开全部 51 工具：`?profile=full`；轻量 / 快模型推荐 Pure-TCP `:7861` 或 `?profile=weak`（14 工具 + 完整 `kind` 枚举）。详见 [`llms.txt`](llms.txt)。
+- Default `/mcp` serves **`?profile=progressive`** (15 tools: 14 core + `ouranix_discover_tools`, ~16 KB schema; all 51 native tools remain directly callable or discoverable on demand).
+- Load all 51 tools upfront with `?profile=full`; for lightweight or fast models, use Pure-TCP `:7861` or `?profile=weak` (14 tools with explicit `kind` enums). See [`llms.txt`](llms.txt) for full agent instructions.
 
 <details>
-<summary>Pure-TCP Python SDK 示例与远程鉴权</summary>
+<summary>Pure-TCP Python SDK Example & Remote Auth</summary>
 
 ```python
 from scripts.ouranix_tcp import OuranixTCP
@@ -120,7 +130,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_build") as c:
     c.export("my_build", "litematic", check=True)
 ```
 
-远程访问需显式开启 `--allow-remote` 并配置令牌（见 [`docs/SECURITY.md`](docs/SECURITY.md) 与 [`configs/ouranix.env.example`](configs/ouranix.env.example)）：
+Remote access requires explicitly passing `--allow-remote` with a strong `--auth-token` (see [`docs/SECURITY.md`](docs/SECURITY.md) and [`configs/ouranix.env.example`](configs/ouranix.env.example)):
 
 ```bash
 ouranix serve --allow-remote --auth-token "your-strong-random-secret"
@@ -130,43 +140,60 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 ---
 
-## 核心能力
+## Core Capabilities
 
-- **实时 Studio 与引擎侧多分支决策**：单二进制内嵌 Three.js WebGL2 视口，服务秒起并异步提取本机 `.jar` 贴图；内置 4 套参数化向导、崩溃恢复与持久化设计分支（`ouranix_design_choice` 默认开启：引擎沿真实建筑轴采样 2–4 稿并服务端出缩略图，Studio 右下角弹窗键盘 `1-4` 预览/分屏对比后原子敲定并自动复审）。
-- **物理门禁与闭环修复**：引擎内置 `audit_craft`（面向 Agent/Fixer 的内部反馈信号）+ `ouranix_fix` 自动修复浮空、重力无支撑、屋顶漏风与封闭不可达室内；同时提供零依赖独立校验器 [`bench/verify.py`](bench/verify.py) 直接对导出产物执行客观验收。
-- **多格式导出与复现**：Java 存档 `.zip`（支持原存档 `.mca` 备份写回与 `session.lock` 校验）、`Litematica v6/v7`、`.schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、逐层乐高说明书 `.html`、生存 BOM，以及确定性 `.recipe.json` 配方回放。
+- **Bilingual 3D Studio & Design Branches**: Single binary with an embedded Three.js WebGL2 viewport, async local `.jar` texture extraction, live **English / 中文** UI switching (Studio and offline manual), 4 local parametric wizards, crash recovery, and `ouranix_design_choice` (samples 2–4 variants with server-rendered thumbnails; compare in Studio with keys `1–4` and commit atomically).
+- **Physical Audits & Auto-Repair**: Built-in `audit_craft` checks and `ouranix_fix` repair floating clusters, unsupported gravity blocks, roof pinholes, and sealed rooms. Exported schematics can also be checked independently with [`bench/verify.py`](bench/verify.py).
+- **Exports & Replay**: Minecraft Java world saves `.zip` (including in-place `.mca` patching with `session.lock` checks), `Litematica v6/v7` (`.litematic`), Sponge `.schem`, legacy `.schematic`, `.glb` (glTF 2.0), offline 3D showcase `.html`, layer-by-layer blueprint `.html`, survival shulker BOMs, and deterministic `.recipe.json` replays.
 
 ---
 
-## 社区与文档
+## Ecosystem & Alternatives
 
-- **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知） · **B 站**：[实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)
-- **文档直达**：[`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南）
+Ouranix targets AI-agent developers, server admins, map makers, and technical builders who want deterministic compilation, independent verification, and safe save write-back. For other workflows, several community tools cover different parts of the space:
+
+| Workflow / Need                                                                                          | Project                                                          | License / Distribution                         | Focus                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Deterministic engine, independent verification, atomic rollback & safe `.mca` save write-back**        | **Ouranix (this repo)**                                          | `AGPL-3.0-or-later` (Open-source local binary) | Rust voxel compiler · physical audit & auto-repair · `bench/verify.py` independent verifier · multi-branch design review · `.litematic` / `.schem` / in-place `.mca`         |
+| Desktop 3D block editor + local MCP sharing undo history, global resource packs & Bedrock `.mcstructure` | [BuilderMCP (方块工坊)](https://github.com/IAFEnvoy/BuilderMCP)  | `AGPL-3.0` (Open-source Tauri 2 + Three.js)    | Full interactive 3D desktop editor + local MCP with modded block search/favorites, `.nbt` / `.litematic` / `.mcstructure` I/O, action record/replay & transparent PNG export |
+| Local NL-to-`.litematic` generator from imported terrain schematics with guided previews                 | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0` (Open-source Python)                 | Import terrain schematics, describe single buildings or clusters in natural language, preview construction steps, and export `.litematic`                                    |
+| Build directly inside a live Minecraft world without switching to external MCP/CLI                       | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder)     | `MIT` (Open-source NeoForge `1.21.1` mod)      | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft                                                                                 |
+| Dedicated 3D architectural workbench & agent workflow                                                    | [Archivox](https://github.com/ariamather/Archivox)               | Closed-source workbench                        | 3D Minecraft building workbench and agent-assisted workflow                                                                                                                  |
+
+_Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs._
+
+---
+
+## Community & Documentation
+
+- **QQ Group: `1134551346`** (troubleshooting, build showcases, release alerts) · **GitHub**: [Issues](https://github.com/ChthollySeniorious1105/ouranix/issues) · **Videos**: [`docs/VIDEOS.md`](docs/VIDEOS.md) ([Live Walkthrough](https://www.bilibili.com/video/BV19ckyzBEWT/) | [Render Showcase](https://www.bilibili.com/video/BV1pnkhzEEj2/))
+- **Contribute (No Rust Required)**: [`showcase/`](showcase/README.md) (build showcases) | [`repro/`](repro/README.md) (minimal `< 200 KB` bug reproducers) | [`tasks/`](tasks/README.md) (external `verify.py` benchmark tasks) | [`skills/`](skills/README.md) (architectural style skills) | [`bench/reports/`](bench/reports/README.md) (independent third-party benchmark reruns)
+- **Documentation**: [`docs/FAQ.md`](docs/FAQ.md) (engineering FAQ, zh-CN) | [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`docs/MANUAL.md`](docs/MANUAL.md) (full manual) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing) | [`TODO.md`](TODO.md) (roadmap)
 
 <details>
-<summary>迁移兼容与已知限制</summary>
+<summary>Compatibility, Brand History & Known Limitations</summary>
 
-- **品牌迁移（Ouranos → Artismix → Ouranix）**：历史 `.ouranos` 存档、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 与 `ovox_studio.py` 均保持向后兼容。
-- **MC 版本与模组**：离散支持 `1.20.1`、`1.21.1`、`1.21.11`（默认）、`26.3`；支持导入 NeoForge / Fabric / Forge `.jar` 模组与自定义资源包 `.zip` 热切换。
-- **零 Mojang 版权贴图与可选 `ffmpeg`**：仓库与发布包均不夹带原版贴图；导出 60fps MP4 运镜/生长视频需本机安装 `ffmpeg`（可用 `ouranix doctor` 一键检查）。
+- **Brand History (Ouranos → Artismix → Ouranix)**: Legacy `.ouranos` saves, `ouranos_*` MCP tool aliases, `ouranos_config.json`, `X-Ouranos-Token`, and `ovox_studio.py` remain backward-compatible.
+- **Minecraft Versions & Mods**: Discrete support for Java `1.20.1`, `1.21.1`, `1.21.11` (default), and `26.3`; hot-load NeoForge / Fabric / Forge mod `.jar`s and custom resource packs `.zip`.
+- **Zero Mojang Textures & Optional `ffmpeg`**: Neither the repository nor release archives bundle copyrighted vanilla textures; exporting 60fps MP4 flythrough/growth videos requires local `ffmpeg` (check via `ouranix doctor`).
 
 </details>
 
 ---
 
-## 鸣谢与赞助贡献者
+## Sponsors & Acknowledgements
 
-特别感谢以下在 [爱发电（Chtholli）](https://ifdian.net/a/Chtholli?tab=sponsor) 赞助支持过 **Ouranix** 的全部 12 位朋友（完整名单见 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)）：
+Special thanks to all 12 supporters who sponsored **Ouranix** on [Afdian (Chtholli)](https://ifdian.net/a/Chtholli?tab=sponsor) (full list in [`CONTRIBUTORS.md`](CONTRIBUTORS.md)):
 
-| 赞助者 | 赞助者 | 赞助者 | 赞助者 |
-| --- | --- | --- | --- |
-| [liuzc](https://ifdian.net/u/f677ee380aba11ef842552540025c377) | [爱发电用户\_26cbc](https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00) | [爱发电用户\_FfX9](https://ifdian.net/u/e3c855ba8c6911f1ae4e5254001e7c00) | [爱发电用户\_5HGc](https://ifdian.net/u/cc1ff24e8c3a11f1923b52540025c377) |
-| [zhenshiz](https://ifdian.net/a/zhenshiz) | [爱发电用户\_57ebc](https://ifdian.net/u/57ebc508ebb011f19ec952540083324c) | [喀耳刻](https://ifdian.net/u/46180a84fb8611eeb05352540025c377) | [T1ME](https://ifdian.net/a/Millian) |
-| [游一王](https://ifdian.net/u/62044ae0a4fe11f18be952540025c377) | [水晶](https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377) | [爱发电用户\_NHVR](https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377) | [爱发电用户\_bd02e](https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377) |
+| Sponsor                                                         | Sponsor                                                                    | Sponsor                                                                   | Sponsor                                                                    |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [liuzc](https://ifdian.net/u/f677ee380aba11ef842552540025c377)  | [爱发电用户\_26cbc](https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00) | [爱发电用户\_FfX9](https://ifdian.net/u/e3c855ba8c6911f1ae4e5254001e7c00) | [爱发电用户\_5HGc](https://ifdian.net/u/cc1ff24e8c3a11f1923b52540025c377)  |
+| [zhenshiz](https://ifdian.net/a/zhenshiz)                       | [爱发电用户\_57ebc](https://ifdian.net/u/57ebc508ebb011f19ec952540083324c) | [喀耳刻](https://ifdian.net/u/46180a84fb8611eeb05352540025c377)           | [T1ME](https://ifdian.net/a/Millian)                                       |
+| [游一王](https://ifdian.net/u/62044ae0a4fe11f18be952540025c377) | [水晶](https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377)              | [爱发电用户\_NHVR](https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377) | [爱发电用户\_bd02e](https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377) |
 
 ---
 
-## 许可证
+## License
 
 - Copyright (c) 2026 Ouranix Contributors.
-- 源码基于 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源；用户创作的建筑、存档、原理图与渲染成图版权 100% 归创作者所有。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
+- Source code is licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** with **Section 7 Additional Permissions** (at the end of [`LICENSE`](LICENSE)) exempting all user-created builds, saves, schematics, renders, and exported HTML/blueprint/datapack outputs from AGPL copyleft. Creators keep 100% ownership for commercial or non-commercial use. Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.

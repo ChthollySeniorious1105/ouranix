@@ -10,7 +10,7 @@ on:
         description: "Release version (must match Cargo.toml)"
         type: string
         required: true
-        default: "1.5.7"
+        default: "1.6.6"
       publish_release:
         description: "Automatically publish/update GitHub Release when all 3 platforms succeed"
         type: boolean
@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  RELEASE_VERSION: ${{ inputs.version || '1.5.7' }}
+  RELEASE_VERSION: ${{ inputs.version || '1.6.6' }}
   OURANIX_NO_AUTO_MC_JAR: "1"
   CARGO_TERM_COLOR: always
 
@@ -107,11 +107,11 @@ jobs:
       - name: Check Rust formatting and Clippy lints (deny warnings)
         run: |
           cargo fmt --all -- --check
-          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --workspace --locked --all-targets -- -D warnings
 
       - name: Test embedded, benchmark and external-frontend configurations
         run: |
-          cargo test --locked
+          cargo test --workspace --locked
           cargo check --locked --benches
           cargo check --locked --no-default-features --tests
 
@@ -243,13 +243,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # SemVer pre-release tags (e.g. v1.6.6-test.1 / v1.6.6-rc.1) MUST publish as Pre-release
+          # and NEVER hijack `Latest` (which stays reserved for promoted stable builds).
+          IS_PRERELEASE="false"
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-publish/* --repo "$GITHUB_REPOSITORY" --clobber
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+            fi
           else
+            REL_FLAGS=(--generate-notes)
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              REL_FLAGS+=(--prerelease)
+              REL_NOTES="> **测试通道（Pre-release）**：GitHub Releases 用于高频测试包验证；每日稳定版请在 **QQ 交流群 \`1134551346\`** 获取。"
+            else
+              REL_FLAGS+=(--latest)
+              REL_NOTES="> **稳定版通道**：交流与支持 **QQ 交流群 \`1134551346\`**（每日稳定版同步推送）｜ GitHub 带后缀版本为测试通道。"
+            fi
             gh release create "$RELEASE_TAG" release-publish/* \
               --repo "$GITHUB_REPOSITORY" \
               --title "Ouranix ${RELEASE_TAG}" \
-              --notes "交流与支持：**QQ 交流群 \`1134551346\`** ｜ 30 秒上手：下载对应平台压缩包 → 双击启动脚本 → 浏览器打开 \`127.0.0.1:7860\`" \
-              --generate-notes \
-              --latest
+              --notes "$REL_NOTES" \
+              "${REL_FLAGS[@]}"
           fi

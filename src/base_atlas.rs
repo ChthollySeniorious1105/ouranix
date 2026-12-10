@@ -1099,6 +1099,10 @@ fn load_or_synthesize_base_atlas_inner(
     allow_auto_mc_jar: bool,
     explicit_override: Option<&Path>,
 ) -> LoadedBaseAtlas {
+    let allow_auto_mc_jar = allow_auto_mc_jar
+        && std::env::var("OURANIX_NO_AUTO_MC_JAR")
+            .map(|v| v.trim() != "1" && !v.eq_ignore_ascii_case("true"))
+            .unwrap_or(true);
     let meta_path = assets_dir.join("atlas_meta.json");
     let atlas_path = assets_dir.join("atlas.png");
     let stamp_path = assets_dir.join(".atlas_jar_stamp");

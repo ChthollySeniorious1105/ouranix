@@ -15,13 +15,19 @@ description: >-
 
 # Ouranix Architect · Complex & District Edition — 建筑群总体规划 · 反摊大饼 · 街景质感专精指南
 
-面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，49 原生工具 + Python `OuranixCanvas`）的**多建筑群、城邦、街区、院落、工业区与复合地标群专精工作流**。
+面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，51 原生工具 + Python `OuranixCanvas`）的**多建筑群、城邦、街区、院落、工业区与复合地标群专精工作流**。
 
 > 单栋建筑可只盯“单体造型”，但**建筑群的成败 70% 决定于图底密度、街道断面、体量分级与次级配楼完成度**——只要出现大片光板石砖广场、远处 2012 式火柴盒配楼、满地随机方块垃圾或未检模组断开件，再精致的主地标也会被整体拖垮。本技能从规划源头根除建筑群十大通病。
 
 ---
 
 ## 建筑群八大铁律（绝对红线）
+
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、图底占比、风格建议、比例参考、配色习惯或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的“铁律”否决或擅自篡改用户的明确指令（仅系统安全与合法合规边界除外）。
+
+0. **主动上网查真实案例格局 + `v1.6.0` 精确契约**：
+   - 规划古镇、宫殿群、中世纪城镇、维多利亚街区、校园或特定地域建筑群前，**只要环境具备联网搜索/浏览能力，应主动多上网查阅对应历史/地域的真实总平面图、街巷断面、水系高差与建筑群实景照片**，以真实格局与比例为准、按题材弹性调整，不死套硬编码数字（离线环境按常识推进）。
+   - 不确定结构参数先调 `ouranix_discover_tools(tool=..., kind|action=...)`（≤2KB 精确 schema + 示例）；每栋核心建筑、桥梁与配楼组必传清晰 `part_id`，写工具支持 `op_id` / `dry_run: true` / `expected_revision`。
 
 1. **反“摊大饼”图底密度预算（Anti-Pancake Figure-Ground Budget）**：
    - 建筑占地 + 围合庭院 + 水系/运河 + 乔木绿地必须占全区总面积的 **`55% ~ 75%`**；硬质铺装广场总占比**严禁超过 `22%`**。
@@ -80,7 +86,7 @@ description: >-
 | **街道断面、L3配楼套件与排雷清单** | 设计道路/运河/广场断面、编写模块化配楼生成器、排布街景小品与排查八大致命雷区前（**必读**） | [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md) |
 | **立面进深与反光板平墙** | 做厚墙浮雕、屋顶破形、退台接地与消除 `FLAT_BLANK_WALL_PANEL` 时 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
 | **主奇观与高阶构图** | 拔高核心地标天际线戏剧性与视觉焦点时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
-| **双引擎 49 工具选型** | 查 `macro_massing` / `urban_parcel_fabric` / `cga_facade` / `build_rotated` / `resolve_world` 详细参数时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
+| **双引擎 51 工具选型** | 查 `macro_massing` / `urban_parcel_fabric` / `cga_facade` / `build_rotated` / `resolve_world` 详细参数时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **参考图并排校核** | 用户提供城市/街区参考图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
 | **Python 批量编排库** | 编写模块化建筑群 Python 脚本时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
 

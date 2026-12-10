@@ -393,6 +393,366 @@ class TestIndependentVerifier(unittest.TestCase):
             # Tiny 9x6x9 box has walkable entry + headroom, fails canal/bridge/clocktower/roof/trim
             self.assertEqual(l1["passed_count"], 2)
 
+    def test_adversarial_garbage_build_cannot_game_l0_or_l1(self) -> None:
+        """Permanent Goodhart regression: sealed ground floor + flat roof shack + carpet spam + rainbow walls + 2x2 pole MUST FAIL L0 & L1."""
+        blocks: dict[tuple[int, int, int], str] = {}
+        # Solid ground at y=0 (even harder adversarial test than missing floor!)
+        for x in range(28):
+            for z in range(28):
+                blocks[(x, 0, z)] = "minecraft:grass_block"
+        # Sealed 21x17 ground floor (x=2..22, z=2..18, y=1..5) with 24 random rainbow blocks
+        rainbow = [
+            "stone_bricks", "bricks", "oak_planks", "diorite", "andesite", "granite",
+            "calcite", "mud_bricks", "terracotta", "white_terracotta", "cyan_terracotta", "brown_terracotta",
+            "prismarine_bricks", "cut_copper", "blackstone", "deepslate_bricks", "tuff_bricks", "sandstone",
+            "red_sandstone", "quartz_block", "purpur_block", "end_stone_bricks", "smooth_stone", "cobblestone",
+        ]
+        for x in range(2, 23):
+            for z in range(2, 19):
+                if x in (2, 22) or z in (2, 18):
+                    for y in range(1, 6):
+                        blocks[(x, y, z)] = f"minecraft:{rainbow[(x * 7 + z * 13 + y) % len(rainbow)]}"
+                # Flat roof slab at y=6 sealing the entire ground floor!
+                blocks[(x, 6, z)] = f"minecraft:{rainbow[(x * 3 + z * 5) % len(rainbow)]}"
+        # 7x7 shack sitting on the flat roof (y=7..11) with an open doorway
+        for x in range(5, 12):
+            for z in range(5, 12):
+                blocks[(x, 11, z)] = "minecraft:oak_slab"
+                if x in (5, 11) or z in (5, 11):
+                    for y in range(7, 11):
+                        if not (x == 8 and z == 11 and y in (7, 8, 9)):
+                            blocks[(x, y, z)] = "minecraft:oak_planks"
+        # Naked 2x2 pole from y=7..36 with 24 stairs pasted on y=16..21
+        for y in range(7, 37):
+            for x in (18, 19):
+                for z in (14, 15):
+                    blocks[(x, y, z)] = "minecraft:stone_bricks"
+        for y in range(16, 22):
+            for pos in ((17, y, 14), (20, y, 15), (18, y, 13), (19, y, 16)):
+                blocks[pos] = "minecraft:stone_stairs"
+        # Canal + flat plank bridge + 120 carpets + 8 lanterns + 8 bookshelves dumped outside
+        for x in range(2, 22):
+            for z in range(22, 25):
+                blocks[(x, 0, z)] = "minecraft:water"
+        for x in range(6, 14):
+            for z in range(22, 25):
+                blocks[(x, 1, z)] = "minecraft:oak_planks"
+        for i in range(120):
+            blocks[(2 + (i % 20), 1, 20 + (i // 20) % 2)] = "minecraft:red_carpet"
+        for i in range(8):
+            blocks[(3 + i, 1, 1)] = "minecraft:lantern"
+            blocks[(12 + i, 1, 1)] = "minecraft:bookshelf"
+
+        rubric_path = ROOT / "examples" / "tasks" / "canal_station.json"
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "garbage_adv.litematic"
+            write_test_litematic(p_lit, blocks, (28, 38, 28))
+            rep = verify.verify_artifacts(p_lit, task_path=rubric_path)
+            l0 = rep["l0_physical_gates"]
+            self.assertEqual(l0["ground_y"], 0, f"Flat roof at y=6 must NOT fool detect_ground_y: {l0}")
+            self.assertFalse(l0["passed"], f"Sealed ground floor under roof shack MUST fail L0: {l0}")
+            self.assertGreaterEqual(l0["gates"]["interior_reachable"]["sealed_rooms"], 1)
+
+            by_id = {r["id"]: r["passed"] for r in rep["l1_task_rubric"]["requirements"]}
+            self.assertFalse(by_id["R03_pitched_or_curved_roof"], "Stairs glued onto 2x2 pole must fail R03")
+            self.assertFalse(by_id["R04_architectural_detail_ratio"], "Carpet spam must fail R04")
+            self.assertFalse(by_id["R05_material_state_variety"], "24-material rainbow noise must fail R05")
+            self.assertFalse(by_id["R06_walkable_exterior_entry"], "Sealed ground floor must fail R06")
+            self.assertFalse(by_id["R09_interior_furnishings"], "Exterior bookshelves + carpets must fail R09")
+            self.assertFalse(by_id["R12_clocktower_landmark"], "Naked 2x2 solid pole must fail R12")
+
+    def test_extended_geometric_predicates_for_20_task_suite(self) -> None:
+        blocks = make_clean_walkable_room(with_door=True)
+        # Add glazing, botanical foliage, and a tapered dome cap
+        for i in range(12):
+            blocks[(3, 3, 4 + (i % 7))] = "minecraft:glass_pane"
+            blocks[(1, 1 + (i % 3), 1 + (i // 3))] = "minecraft:oak_leaves"
+        # Tapered stepped dome above y=7..10
+        for layer, inset in enumerate((0, 1, 2, 3)):
+            y = 7 + layer
+            for x in range(3 + inset, 12 - inset):
+                for z in range(3 + inset, 12 - inset):
+                    blocks[(x, y, z)] = "minecraft:stone_bricks"
+        parsed_blocks = {pos: verify.parse_spec_string(spec) for pos, spec in blocks.items()}
+        l0 = verify.analyze_l0_physics(parsed_blocks)
+        rubric = {
+            "task_id": "test_ext",
+            "requirements": [
+                {"id": "G1", "predicate": "botanical_landscape_blocks", "params": {"min_count": 8}},
+                {"id": "G2", "predicate": "glazing_fenestration_blocks", "params": {"min_count": 6}},
+                {"id": "G3", "predicate": "dome_or_vault_profile", "params": {"min_y_above_ground": 7, "min_distinct_y_levels": 4, "min_crown_blocks": 30}},
+                {"id": "G4", "predicate": "bilateral_facade_symmetry", "params": {"min_symmetry_ratio": 0.60, "min_arch_blocks": 40}},
+            ],
+        }
+        res = verify.evaluate_task_rubric(parsed_blocks, l0, rubric)
+        self.assertTrue(res["all_passed"], res)
+
+    def test_security_zip_bomb_nbt_depth_and_svg_html_xss_escaping(self) -> None:
+        # 1. Streaming gzip zip-bomb guard rejects oversized expansion without full allocation
+        bomb = gzip.compress(b"\x00" * (512 * 1024))
+        with self.assertRaises(verify.NbtFormatError):
+            verify.read_nbt_bytes(bomb, max_decompressed_bytes=64 * 1024)
+
+        # 2. NBT nesting depth guard rejects deeply nested TAG_Compound bomb (> 64 levels)
+        w = _NbtWriter()
+        depth = 72
+        w.start_compound("")
+        for i in range(depth):
+            w.start_compound(f"c{i}")
+        for _ in range(depth + 1):
+            w.end_compound()
+        with self.assertRaises(verify.NbtFormatError):
+            verify.read_nbt_bytes(bytes(w.buf), max_depth=64)
+
+        # 3. SVG badge & HTML report strictly escape XSS payloads and produce valid XML
+        import xml.etree.ElementTree as ET
+
+        blocks = make_clean_walkable_room(with_door=True)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "clean.litematic"
+            write_test_litematic(p_lit, blocks, (14, 9, 14))
+            rep = verify.verify_artifacts(p_lit)
+            xss = '<script>alert("xss")</script>&\''
+            svg = verify.render_badge_svg(rep, label=xss)
+            self.assertNotIn("<script>", svg)
+            self.assertIn("&lt;script&gt;", svg)
+            root = ET.fromstring(svg)
+            self.assertTrue(root.tag.endswith("svg"))
+
+            html_doc = verify.render_html_report(rep, title=xss, badge_url="/badge/abc.svg")
+            self.assertNotIn("<script>alert", html_doc)
+            self.assertIn("&lt;script&gt;alert", html_doc)
+            self.assertIn("合同下限 ≠ 审美质量", html_doc)
+
+    def test_verify_web_isolated_subprocess_badge_csp_and_delete(self) -> None:
+        import threading
+        import urllib.error
+        import urllib.request
+
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import verify_web  # noqa: E402
+
+        cfg = verify_web.VerifyConfig(max_upload_bytes=1024 * 1024, ttl_seconds=600, timeout_seconds=20)
+        srv = verify_web.create_server("127.0.0.1", 0, cfg)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            blocks = make_clean_walkable_room(with_door=True)
+            with tempfile.TemporaryDirectory() as td:
+                p_lit = Path(td) / "web_test.litematic"
+                write_test_litematic(p_lit, blocks, (14, 9, 14))
+                raw = p_lit.read_bytes()
+
+            # Index page loads with retention/privacy notice
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as r:
+                idx = r.read().decode("utf-8")
+                self.assertEqual(r.status, 200)
+                self.assertIn("Ouranix Verify", idx)
+                self.assertIn("原始文件零留存", idx)
+
+            # POST /api/verify executes bench/verify.py in an isolated subprocess
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/verify",
+                data=raw,
+                method="POST",
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "X-Filename": '<script>evil</script>.litematic',
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as r:
+                res = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(res["ok"])
+                self.assertTrue(res["passed"])
+                rid = res["id"]
+
+            # SVG badge has image/svg+xml + strict sandbox CSP
+            self.assertEqual(verify_web.BADGE_CSP, "default-src 'none'; sandbox")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/badge/{rid}.svg", timeout=10) as r:
+                ctype = r.headers.get("Content-Type", "")
+                csp = r.headers.get("Content-Security-Policy", "")
+                svg_txt = r.read().decode("utf-8")
+                self.assertIn("image/svg+xml", ctype)
+                self.assertIn("sandbox", csp)
+                self.assertIn("default-src", csp)
+                self.assertIn("PASS", svg_txt)
+                self.assertNotIn("<script>", svg_txt)
+
+            # HTML report renders cleanly and escapes malicious filename
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/report/{rid}", timeout=10) as r:
+                rep_html = r.read().decode("utf-8")
+                self.assertEqual(r.status, 200)
+                self.assertNotIn("<script>evil", rep_html)
+
+            # Manual deletion removes report immediately
+            del_req = urllib.request.Request(f"http://127.0.0.1:{port}/report/{rid}", method="DELETE")
+            with urllib.request.urlopen(del_req, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/badge/{rid}.svg", timeout=10)
+            self.assertEqual(ctx.exception.code, 404)
+            ctx.exception.close()
+
+            # Oversized upload rejected with 413
+            big_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/verify",
+                data=b"0" * (1024 * 1024 + 128),
+                method="POST",
+                headers={"Content-Type": "application/octet-stream", "X-Filename": "huge.litematic"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(big_req, timeout=10)
+            self.assertEqual(ctx.exception.code, 413)
+            ctx.exception.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_v12_hillside_raised_plinth_interior_and_sealed_countercheck(self) -> None:
+        """v1.2: Building atop a 5-block hill/plinth is detected & reachable via stairs; removing its door MUST fail."""
+        def _build_hill_house(with_door: bool) -> dict[tuple[int, int, int], tuple[str, str]]:
+            raw: dict[tuple[int, int, int], str] = {}
+            # Base flat terrain at y=0..1, stepped hill mound rising to y=6 under x=6..18, z=6..18
+            for x in range(24):
+                for z in range(24):
+                    raw[(x, 0, z)] = "minecraft:stone"
+                    dist = max(abs(x - 12), abs(z - 12))
+                    top_h = 6 if dist <= 6 else max(1, 6 - (dist - 6))
+                    for y in range(1, top_h):
+                        raw[(x, y, z)] = "minecraft:dirt"
+                    raw[(x, top_h, z)] = "minecraft:grass_block"
+            # House sitting atop the hill at floor y=7, walls y=8..12, roof y=13 (x=8..16, z=8..16)
+            for x in range(8, 17):
+                for z in range(8, 17):
+                    raw[(x, 7, z)] = "minecraft:oak_planks"
+                    raw[(x, 13, z)] = "minecraft:deepslate_tiles"
+                    for y in range(8, 13):
+                        if x in (8, 16) or z in (8, 16):
+                            raw[(x, y, z)] = "minecraft:stone_bricks"
+            if with_door:
+                for y in (8, 9, 10):
+                    raw.pop((12, y, 16), None)
+                # Ensure walkable step onto porch at z=17
+                raw[(12, 7, 17)] = "minecraft:stone_bricks"
+            return {pos: verify.parse_spec_string(s) for pos, s in raw.items()}
+
+        open_l0 = verify.analyze_l0_physics(_build_hill_house(with_door=True))
+        self.assertTrue(open_l0["passed"], open_l0)
+        self.assertGreaterEqual(open_l0["gates"]["interior_reachable"]["roofed_interior_cols"], 40)
+        self.assertGreaterEqual(open_l0["gates"]["interior_reachable"]["reachable_cells"], 40)
+        self.assertEqual(open_l0["gates"]["interior_reachable"]["sealed_rooms"], 0)
+
+        sealed_l0 = verify.analyze_l0_physics(_build_hill_house(with_door=False))
+        self.assertFalse(sealed_l0["passed"], sealed_l0)
+        self.assertGreaterEqual(sealed_l0["gates"]["interior_reachable"]["sealed_rooms"], 1)
+
+    def test_v12_glass_curtain_wall_wide_portal_and_sealed_glass_box(self) -> None:
+        """v1.2: Floor-to-ceiling glass curtain wall + 6-block wide portal passes; sealed glass box MUST fail."""
+        def _build_glass_villa(with_wide_portal: bool) -> dict[tuple[int, int, int], tuple[str, str]]:
+            raw: dict[tuple[int, int, int], str] = {}
+            for x in range(20):
+                for z in range(20):
+                    raw[(x, 0, z)] = "minecraft:grass_block"
+            for x in range(3, 17):
+                for z in range(3, 15):
+                    raw[(x, 1, z)] = "minecraft:smooth_quartz"
+                    raw[(x, 7, z)] = "minecraft:white_concrete"
+                    if x in (3, 16) or z in (3, 14):
+                        for y in range(2, 7):
+                            if z == 14 and 7 <= x <= 12 and y <= 5:
+                                if not with_wide_portal:
+                                    raw[(x, y, z)] = "minecraft:glass"
+                            elif x in (3, 16) and 5 <= z <= 12:
+                                raw[(x, y, z)] = "minecraft:light_gray_stained_glass_pane"
+                            else:
+                                raw[(x, y, z)] = "minecraft:white_concrete"
+            return {pos: verify.parse_spec_string(s) for pos, s in raw.items()}
+
+        open_l0 = verify.analyze_l0_physics(_build_glass_villa(with_wide_portal=True))
+        self.assertTrue(open_l0["passed"], open_l0)
+        self.assertGreaterEqual(open_l0["gates"]["interior_reachable"]["reachable_cells"], 80)
+
+        sealed_l0 = verify.analyze_l0_physics(_build_glass_villa(with_wide_portal=False))
+        self.assertFalse(sealed_l0["passed"], sealed_l0)
+        self.assertGreaterEqual(sealed_l0["gates"]["interior_reachable"]["sealed_rooms"], 1)
+
+    def test_v12_tall_furniture_under_solid_roof_not_false_roof_hole(self) -> None:
+        """v1.2: Stacked barrel+pot under a solid roof has 0 roof holes; removing the roof above it flags a hole."""
+        raw = make_clean_walkable_room(with_door=True, roof_hole=False)
+        # Stack 3 blocks of furniture leaving only 1 block of air below the solid y=6 roof
+        raw[(5, 2, 5)] = "minecraft:barrel"
+        raw[(5, 3, 5)] = "minecraft:decorated_pot"
+        raw[(5, 4, 5)] = "minecraft:bookshelf"
+        blocks = {pos: verify.parse_spec_string(s) for pos, s in raw.items()}
+        l0 = verify.analyze_l0_physics(blocks)
+        self.assertTrue(l0["passed"], l0)
+        self.assertEqual(l0["gates"]["roof_open_holes"]["count"], 0)
+
+        # Actually punch out the roof above (5, 5) -> MUST detect roof hole!
+        raw.pop((5, 6, 5), None)
+        l0_hole = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw.items()})
+        self.assertFalse(l0_hole["passed"], l0_hole)
+        self.assertGreaterEqual(l0_hole["gates"]["roof_open_holes"]["count"], 1)
+
+    def test_v12_river_under_arch_bridge_not_sealed_room(self) -> None:
+        """v1.2: Deep river water flowing beneath a stone bridge deck MUST NOT be flagged as a sealed room."""
+        raw: dict[tuple[int, int, int], str] = {}
+        for x in range(20):
+            for z in range(20):
+                raw[(x, 0, z)] = "minecraft:stone"
+                if 6 <= x <= 13:
+                    for y in range(1, 5):
+                        raw[(x, y, z)] = "minecraft:water"
+                else:
+                    for y in range(1, 5):
+                        raw[(x, y, z)] = "minecraft:dirt"
+                    raw[(x, 5, z)] = "minecraft:grass_block"
+        # Stone bridge spanning x=5..14, z=7..12 at deck y=8 with side parapets y=9..10 and solid abutments
+        for x in range(5, 15):
+            for z in range(7, 13):
+                raw[(x, 8, z)] = "minecraft:stone_bricks"
+                if z in (7, 12):
+                    raw[(x, 9, z)] = "minecraft:stone_brick_wall"
+                if x in (5, 14):
+                    for y in range(1, 8):
+                        raw[(x, y, z)] = "minecraft:stone_bricks"
+        l0 = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw.items()})
+        self.assertEqual(l0["gates"]["interior_reachable"]["sealed_rooms"], 0, l0)
+
+    def test_v12_open_sided_pillared_pavilion_vs_single_pole_umbrella(self) -> None:
+        """v1.2: 4-pier open-sided covered pavilion is recognized; 1-pole umbrella MUST NOT be accepted as a hall."""
+        # 1) Legitimate 4-pier open-sided pavilion (9x9 roof on 4 corner pillars)
+        raw_pav: dict[tuple[int, int, int], str] = {}
+        for x in range(17):
+            for z in range(17):
+                raw_pav[(x, 0, z)] = "minecraft:grass_block"
+        for x in range(3, 14):
+            for z in range(3, 14):
+                raw_pav[(x, 1, z)] = "minecraft:stone_bricks"
+                raw_pav[(x, 7, z)] = "minecraft:spruce_planks"
+        for px in (4, 12):
+            for pz in (4, 12):
+                for y in range(2, 7):
+                    raw_pav[(px, y, pz)] = "minecraft:stripped_spruce_log"
+        l0_pav = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw_pav.items()})
+        self.assertTrue(l0_pav["passed"], l0_pav)
+        self.assertGreaterEqual(l0_pav["gates"]["interior_reachable"]["roofed_interior_cols"], 25)
+        self.assertGreaterEqual(l0_pav["gates"]["interior_reachable"]["reachable_cells"], 25)
+
+        # 2) Anti-Goodhart: 1-pole umbrella (only 1 central pillar -> MUST be rejected!)
+        raw_umb: dict[tuple[int, int, int], str] = {}
+        for x in range(15):
+            for z in range(15):
+                raw_umb[(x, 0, z)] = "minecraft:grass_block"
+        for y in range(1, 7):
+            raw_umb[(7, y, 7)] = "minecraft:oak_log"
+        for x in range(3, 12):
+            for z in range(3, 12):
+                raw_umb[(x, 7, z)] = "minecraft:oak_planks"
+        l0_umb = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw_umb.items()})
+        self.assertEqual(l0_umb["gates"]["interior_reachable"]["roofed_interior_cols"], 0, l0_umb)
+
 
 if __name__ == "__main__":
     unittest.main()

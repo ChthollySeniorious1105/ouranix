@@ -13,13 +13,19 @@ description: >-
 
 # Ouranix Architect · Color Edition — 色彩流 · CIELAB 渐变 · 自由表现建筑指南
 
-面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，49 原生工具）的**创意色彩流与自由表现向建筑技能**。
+面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，51 原生工具）的**创意色彩流与自由表现向建筑技能**。
 
 > 与偏重生存可造性的姐妹技能 **`ouranix_architect_survival`** 不同，本技能将全套原版、高清资源包与模组方块视为**三维矿物质油画颜料盘**——用感知色空间（CIELAB / Hex / 明度 / 粗糙度）求解丝滑渐变、烘培光影、画意反重力植被与克制精雕的展示实体。
 
 ---
 
 ## 核心哲学与创作铁律
+
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格建议、比例参考、配色习惯、工具路线或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的“铁律”否决或擅自篡改用户的明确指令（仅系统安全与合法合规边界除外）。
+
+### 0. 主动上网查真实参考 + `v1.6.0` 精确契约
+- 遇到特定历史/地域建筑、艺术流派或真实色彩意象，**只要环境具备联网搜索/浏览能力，动工前应主动多上网查阅真实实景照片、配色实例与构造比例**再定色板与造型，下方比例与色带为实战参考而非死教条（离线环境按常识推进）。
+- 不确定工具参数先调 `ouranix_discover_tools(tool=..., kind|action=...)`（≤2KB 精确 schema + 示例）；每次建筑写入必传 `part_id`，写工具支持 `op_id` / `dry_run: true` / `expected_revision`。
 
 ### 1. 明度主导、饱和克制的 60/30/10 色彩秩序（Color-First, Fine-Art Harmony）
 - **方块是带肌理的油画颜料**：先定目标 Hex 色号、明度阶梯（暗→中→亮）与冷暖走向（暗部偏冷灰→亮部偏暖柔光），绝不因材质标签排斥 `terracotta` / `mud_bricks` / `tuff` / `calcite` / `wool` / `concrete_powder` / `oxidized_copper` / `prismarine` / `stripped_*_log` / `amethyst` / `pale_oak` 等任意方块。
@@ -45,11 +51,11 @@ description: >-
 - **AI 自绘材质包方块严格按需**：**未获用户明确许可“自绘材质包/方块贴图”时，严禁调用 `ouranix_import_mod(action="paint_resource_pack")`**！获准后可绘制 16×/32×/64× 无缝/多面/动画贴图并实时接入 CIELAB 渐变引擎。
 
 ### 5. 双引擎协同、中宏观大建筑编译、三级树共性学习与中式弹性比例
-（全部 49 工具参数详见 [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md)）
+（全部 51 工具参数详见 [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md)）
 - **大建筑三阶流（`>= 32` 格）**：`survey_map(include_constraints=true)` → `macro_massing(phase="greybox")` + `capture_camera(preset="multiscale")` 四尺度联审 → `phase="meso"|"detailed"`（或 `site_grounding` / `cga_facade` / `multi_wing_roof` / `urban_parcel_fabric`）→ `replace_blocks(macro_painting=true)` 18 格宽笔触涂装 → `inspect_region(mode="audit_macro")`。
 - **三级树「一对多共性学习」+ 无硬词池词块微扰（默认开启）**：开工前调 `ouranix_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`（或 `perturb_prompt` / `study_library_cluster`），抽取 `shared_invariants` + `variation_axes` 原创第 `N+1` 个作品（不照搬原样），并按无损开槽与纯物理坐标 `orthogonal_coords` 拓展创意；**要求严格字面执行时传 `perturb_prompt=false`**。一级 `list_mod_blocks` 支持 7 维树路径与 368 维语义检索并附 `family_cluster_summary`。
 - **中式/东亚古建弹性比例**：小体量（短跨 `≤14`）保 `0.5~1.5` 格轻盈薄檐（`double_rafter=false`、可关 `rafter_structure=false`），中体量（`15~26`）`1.5~2.5` 格单层檐椽，仅宏伟大殿（`≥28`）展开 `2.5~4` 格五层重椽；屋面大瓦忌高反差平瓦斑马噪点（CIELAB 渐变留给墙体/台基/山石）。
-- **微雕、模组预检与双路径审图**：精细拱券/线脚给 `eval_sculpt` / `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true`；用模组方块前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 验真图与 `MISSING` 标记；日常交替 `vanilla` / `cinematic`（导出前跑 `text_audit` 查漏；仅纯文本无视觉模型走 `preset="ascii_views"` + `text_audit` 分支）。
+- **微雕、模组预检与双路径审图**：精细拱券/线脚给 `eval_sculpt` / `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true`（单格单材质编译，1~2 格多材质薄飞檐尖请直写显式方块状态）；用模组方块前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 验真图与 `MISSING` 标记；日常交替 `vanilla` / `cinematic`（导出前跑 `text_audit` 查漏；仅纯文本无视觉模型走 `preset="ascii_views"` + `text_audit` 分支）。
 - **零光板平墙、真气密与大型建筑群强制旋转增熵**：
   - **严禁光板平墙**：即使走色彩流涂装，**也绝不允许用纯平单色大光板墙面（`≥ 6×6` 零凹凸）靠颜色渐变糊弄立体感**——任何可见外墙（含建筑群内侧配楼与主楼中段墙面）都必须配备外凸骨架/壁柱（`d=+1`）、腰线、深凹窗框或中心焦点；在半砖上放置蜡烛/花盆/灯笼时，半砖必须设为 `[type=top]` 防止悬空 `0.5` 格。
   - **大型建筑群必须旋转破正交增熵**：建造多栋建筑群、街区或复合圣殿时，禁止全图建筑 100% 锁死在 0°/90° 棋盘网格中死板堆砌（除非用户明确要求对称中轴）；必须混合使用 `ouranix_build_rotated(kind="rotate_bounds"|"pitched_hall", yaw=15..45)`、`macro_massing(wings=[{..., yaw: ...}])` 与曲线 `urban_parcel_fabric` 对次级体量做必要方向旋转与退线错位，提升空间熵；导出前必跑 `inspect_region(mode="text_audit"|"audit_macro")` 清零 `FLAT_BLANK_WALL_PANEL`、`RIGID_CLUSTER_GRID` 与 `ROOF_OPEN_HOLE` / 穹顶气密漏风。
@@ -64,7 +70,7 @@ description: >-
 | **色号渐变与绘画光影图谱** | 调配多段色彩渐变、跨材质混色、绘制烘培阴影与受光前（**必读**） | [references/color-gradient-atlas.md](./references/color-gradient-atlas.md) |
 | **反重力植被、微雕与展示实体** | 做浮空树冠、反重力花藤、按钮/吊灯微雕、Display Entities 与隐形展示框/盔甲架前（**必读**） | [references/creative-foliage-and-entities.md](./references/creative-foliage-and-entities.md) |
 | **立体层次与非规整造型** | 构思地貌高差、错层体块、深挑屋檐与镂空负空间前 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
-| **Ouranix 49 工具实战选型** | 查工具参数、版本差异、资产库与 Python OVOX 避坑前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
+| **Ouranix 51 工具实战选型** | 查工具参数、版本差异、资产库与 Python OVOX 避坑前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **参考图识图与校核** | 用户提供参考图/概念画/截图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
 | **主奇观与高阶构图** | 提升地标视觉张力与单镜头戏剧性时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
 | **Python OVOX 辅助库** | 编写高精度色阶渐变与程序化脚本时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

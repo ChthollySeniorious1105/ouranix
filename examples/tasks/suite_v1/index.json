@@ -1,0 +1,249 @@
+{
+  "schema": "ouranix.task_suite_index.v1",
+  "suite_id": "ouranix_arch_suite_v1",
+  "frozen_at": "2026-12-08",
+  "task_count": 20,
+  "external_holdout_note": "This 20-task suite is author-written and therefore open to review and replacement. Any third-party evaluator can drop independent private/holdout task JSONs using the same ouranix.task_rubric.v1 schema into any folder and run `python bench/eval_agents.py --suite <external_dir>` without modifying Ouranix or bench/verify.py.",
+  "tasks": [
+    {
+      "task_id": "T01_canal_station",
+      "file": "T01_canal_station.json",
+      "title": "Canal-Side Clocktower Station (临水钟楼驿站)",
+      "category": "civic_waterfront",
+      "difficulty": "hard",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "palette_shift"
+      ]
+    },
+    {
+      "task_id": "T02_jiangnan_teahouse",
+      "file": "T02_jiangnan_teahouse.json",
+      "title": "Jiangnan Waterfront Teahouse Courtyard (江南临水茶楼小院)",
+      "category": "east_asian",
+      "difficulty": "medium",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "eave_overhang"
+      ]
+    },
+    {
+      "task_id": "T03_gothic_chapel",
+      "file": "T03_gothic_chapel.json",
+      "title": "Stone Gothic Chapel (哥特石砌礼拜堂)",
+      "category": "european_medieval",
+      "difficulty": "hard",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "spire_shape"
+      ]
+    },
+    {
+      "task_id": "T04_mountain_watchtower",
+      "file": "T04_mountain_watchtower.json",
+      "title": "Highland Beacon Watchtower (山巅烽火瞭望塔)",
+      "category": "fortification",
+      "difficulty": "easy",
+      "requirement_count": 10,
+      "recommended_decision_axes": [
+        "plinth_height",
+        "spire_shape"
+      ]
+    },
+    {
+      "task_id": "T05_kyoto_machiya",
+      "file": "T05_kyoto_machiya.json",
+      "title": "Kyoto Lattice Machiya Townhouse (京都格子町家商铺)",
+      "category": "east_asian",
+      "difficulty": "medium",
+      "requirement_count": 11,
+      "recommended_decision_axes": [
+        "palette_shift",
+        "eave_overhang"
+      ]
+    },
+    {
+      "task_id": "T06_medieval_smithy_inn",
+      "file": "T06_medieval_smithy_inn.json",
+      "title": "Half-Timbered Smithy & Wayside Inn (中世纪铁匠铺与旅社)",
+      "category": "european_medieval",
+      "difficulty": "medium",
+      "requirement_count": 11,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "massing_setback"
+      ]
+    },
+    {
+      "task_id": "T07_modern_courtyard_villa",
+      "file": "T07_modern_courtyard_villa.json",
+      "title": "Modern Cantilevered Courtyard Villa (现代悬挑水院别墅)",
+      "category": "modern_minimalist",
+      "difficulty": "medium",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "massing_setback",
+        "palette_shift"
+      ]
+    },
+    {
+      "task_id": "T08_steampunk_boiler_hall",
+      "file": "T08_steampunk_boiler_hall.json",
+      "title": "Victorian Copper Boiler Hall (维多利亚蒸汽锅炉房)",
+      "category": "industrial_steampunk",
+      "difficulty": "hard",
+      "requirement_count": 11,
+      "recommended_decision_axes": [
+        "palette_shift",
+        "spire_shape"
+      ]
+    },
+    {
+      "task_id": "T09_desert_caravanserai",
+      "file": "T09_desert_caravanserai.json",
+      "title": "Silk Road Oasis Caravanserai (丝路绿洲商队驿馆)",
+      "category": "desert_byzantine",
+      "difficulty": "hard",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "palette_shift",
+        "plinth_height"
+      ]
+    },
+    {
+      "task_id": "T10_coastal_lighthouse_pier",
+      "file": "T10_coastal_lighthouse_pier.json",
+      "title": "Coastal Lighthouse & Timber Pier (海岸灯塔与木质栈桥)",
+      "category": "civic_waterfront",
+      "difficulty": "medium",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "spire_shape",
+        "palette_shift"
+      ]
+    },
+    {
+      "task_id": "T11_bamboo_hermitage",
+      "file": "T11_bamboo_hermitage.json",
+      "title": "Bamboo Grove Scholar Hermitage (竹林山居书斋)",
+      "category": "east_asian",
+      "difficulty": "easy",
+      "requirement_count": 10,
+      "recommended_decision_axes": [
+        "eave_overhang",
+        "roof_profile"
+      ]
+    },
+    {
+      "task_id": "T12_stone_arch_tollbridge",
+      "file": "T12_stone_arch_tollbridge.json",
+      "title": "Stone Arch Bridge & Toll Gatehouse (拱桥与桥头税卡楼)",
+      "category": "civic_waterfront",
+      "difficulty": "medium",
+      "requirement_count": 11,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "plinth_height"
+      ]
+    },
+    {
+      "task_id": "T13_abbey_cloister_library",
+      "file": "T13_abbey_cloister_library.json",
+      "title": "Abbey Cloister & Scriptorium Library (修道院回廊藏书楼)",
+      "category": "european_medieval",
+      "difficulty": "hard",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "palette_shift",
+        "roof_profile"
+      ]
+    },
+    {
+      "task_id": "T14_nordic_mead_hall",
+      "file": "T14_nordic_mead_hall.json",
+      "title": "Nordic Timber Longhouse Mead Hall (北欧木构长屋大厅)",
+      "category": "european_medieval",
+      "difficulty": "easy",
+      "requirement_count": 10,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "eave_overhang"
+      ]
+    },
+    {
+      "task_id": "T15_hillside_terraced_winery",
+      "file": "T15_hillside_terraced_winery.json",
+      "title": "Terraced Stone Winery & Cellar (坡地台地酒庄)",
+      "category": "european_medieval",
+      "difficulty": "medium",
+      "requirement_count": 11,
+      "recommended_decision_axes": [
+        "plinth_height",
+        "palette_shift"
+      ]
+    },
+    {
+      "task_id": "T16_cyberpunk_monorail_stop",
+      "file": "T16_cyberpunk_monorail_stop.json",
+      "title": "Elevated Cyberpunk Monorail Station (赛博高架单轨车站)",
+      "category": "scifi_cyberpunk",
+      "difficulty": "hard",
+      "requirement_count": 10,
+      "recommended_decision_axes": [
+        "palette_shift",
+        "massing_setback"
+      ]
+    },
+    {
+      "task_id": "T17_byzantine_bathhouse",
+      "file": "T17_byzantine_bathhouse.json",
+      "title": "Byzantine Domed Bathhouse (拜占庭穹顶浴场)",
+      "category": "desert_byzantine",
+      "difficulty": "hard",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "palette_shift"
+      ]
+    },
+    {
+      "task_id": "T18_alchemist_observatory",
+      "file": "T18_alchemist_observatory.json",
+      "title": "Scholar's Observatory & Alchemy Study (观星台与炼金工坊)",
+      "category": "fantasy_organic",
+      "difficulty": "medium",
+      "requirement_count": 11,
+      "recommended_decision_axes": [
+        "spire_shape",
+        "palette_shift"
+      ]
+    },
+    {
+      "task_id": "T19_covered_market_arcade",
+      "file": "T19_covered_market_arcade.json",
+      "title": "Covered Timber & Stone Market Hall (拱廊室内集市大厅)",
+      "category": "civic_waterfront",
+      "difficulty": "medium",
+      "requirement_count": 10,
+      "recommended_decision_axes": [
+        "roof_profile",
+        "eave_overhang"
+      ]
+    },
+    {
+      "task_id": "T20_fortified_gatehouse",
+      "file": "T20_fortified_gatehouse.json",
+      "title": "Twin-Tower Fortified City Gatehouse (双塔城门瓮城守卫楼)",
+      "category": "fortification",
+      "difficulty": "hard",
+      "requirement_count": 12,
+      "recommended_decision_axes": [
+        "massing_setback",
+        "spire_shape"
+      ]
+    }
+  ]
+}

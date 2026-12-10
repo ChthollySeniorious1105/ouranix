@@ -1,0 +1,28 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T20_fortified_gatehouse",
+  "run_id": 40,
+  "world_id": "bench_ds40_fortified_gatehouse",
+  "artifact": "T20_fortified_gatehouse.litematic",
+  "engine_audit_json": "engine_audits/T20_fortified_gatehouse.engine_audit.json",
+  "render_png": "renders/T20_fortified_gatehouse.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 10,
+  "wall_sec": 490,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Twin-Tower Fortified City Gatehouse (双塔城门瓮城守卫楼); 15610 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

@@ -15,6 +15,9 @@ description: >-
 
 ## 一、独立运行规范与双模式自适应
 
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格比例、配色习惯或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的建议否决或擅自改写用户的明确指令（仅系统安全与合法合规边界除外）。
+
+0. **主动上网查真实资料、以实图定比例（不死套数值）**：动工前只要环境具备联网搜索/浏览能力，先多上网查阅现代极简豪宅、清水混凝土美术馆、悬崖别墅与野兽派名作的实景照片、平立面比例与材质光影；下方尺寸与配方作为 MC 体素翻译参考而非死教条，应随真实参考与基地条件弹性调整；不确定参数先调 `ouranix_discover_tools(tool, kind)`，建筑写入必传 `part_id`。
 1. **双模式自动切换**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权特效）：大跨悬挑与无边泳池必锚入剪力墙/核心筒/斜柱、`replace_blocks` 传 `exclude_gravity=true`、**禁用 `ouranix_spawn_display_entities`**（改用原版 `tinted_glass`/`light_gray_stained_glass_pane` 与隐蔽灯槽），按需交付 BOM + 逐层说明书 `.html` + `.litematic`。
    - **色彩流艺术模式**（提摄影大片/水景倒影/混凝土微渐变/展示实体）：启用 CIELAB + `directional_light`/`baked_ao`，按 `tag` 主动用 `ouranix_spawn_display_entities` 打造超薄无框玻璃护栏、悬浮线性灯带、极细竖梃与极简铭牌。

@@ -1,0 +1,117 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "C00_example_mountain_inn",
+  "title": "Mountain Pass Timber Inn (山口木构客栈 — 社区题模板)",
+  "category": "hospitality_timber",
+  "difficulty": "medium",
+  "author": "@your-handle",
+  "license": "CC-BY-4.0",
+  "recommended_decision_axes": [
+    "roof_profile",
+    "palette_shift"
+  ],
+  "prompt": "Build a two-story timber-and-stone mountain pass inn: a sturdy stone plinth grounding the building, warm timber upper walls with framed windows and cantilevered eaves, a pitched overhanging roof, a walkable furnished common room and upper guest landing connected by stairs, warm lantern lighting, and a small pine/rock courtyard outside the entrance.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-10",
+  "evaluation_contract": "Community external holdout task evaluated solely on exported .litematic/.schem/.mca artifacts by bench/verify.py. Verifies structural and functional requirements (8-12 binary predicates), not subjective aesthetics.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Building footprint spans at least 14x10.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 14,
+        "min_minor_span": 10
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Two-story inn rises at least 11 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 11
+      }
+    },
+    {
+      "id": "R03_pitched_roof",
+      "category": "envelope",
+      "description": "Pitched roof spans >= 24 sloped blocks across >= 3 wide Y elevations.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 7,
+        "min_sloped_blocks": 24,
+        "min_distinct_y_levels": 3,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
+      }
+    },
+    {
+      "id": "R04_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated non-cube framing & eave detail ratio >= 8%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R05_coherent_palette",
+      "category": "palette",
+      "description": "At least 16 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 16,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R06_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 16 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 16
+      }
+    },
+    {
+      "id": "R07_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 2.8 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 2.8
+      }
+    },
+    {
+      "id": "R08_lighting",
+      "category": "interior_site",
+      "description": "At least 4 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 4
+      }
+    },
+    {
+      "id": "R09_furnishing",
+      "category": "interior_site",
+      "description": "At least 6 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 6,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R10_windows",
+      "category": "facade",
+      "description": "At least 8 glazing/window blocks on the facades.",
+      "predicate": "glazing_fenestration_blocks",
+      "params": {
+        "min_count": 8
+      }
+    }
+  ]
+}

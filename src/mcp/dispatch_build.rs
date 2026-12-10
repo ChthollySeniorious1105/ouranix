@@ -81,18 +81,36 @@ pub(super) async fn dispatch(
             Ok(text_ok(json!({ "ok": true, "saved": meta })))
         }
         "ouranix_load_world" => {
-            let wid = arg_world.ok_or("Missing required 'world_id'")?;
+            let wid = arg_world
+                .or_else(|| args.get("id").and_then(|v| v.as_str()))
+                .or_else(|| args.get("name").and_then(|v| v.as_str()))
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .ok_or("Missing required 'world_id'")?;
             let (wf, dirty) = state.workflows.load_workflow(wid)?;
             let _ = state.workflows.set_active(&wf.id);
-            let info = wf.world.read().info();
+            state.capture_dedup.clear_world(&wf.id);
+            state.weak_ledger.clear_world(&wf.id);
+            let (info, rev, uid, parts_count) = {
+                let w = wf.world.read();
+                state.tcp_part_ledger.clear_world_parts(&wf.id, w.uid);
+                let synced = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                (w.info(), w.revision, w.uid, w.parts.len().max(synced.len()))
+            };
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({ "type": "world_reset", "world_id": wf.id, "info": info, "activity": "已加载保存快照" })
                     .to_string(),
             ));
             broadcast_workflow_dirty(&state, &wf, dirty, "已加载保存快照");
-            Ok(text_ok(
-                json!({ "ok": true, "world_id": wf.id, "world": info }),
-            ))
+            Ok(text_ok(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "active_world_id": wf.id,
+                "world_rev": rev,
+                "world_uid": uid,
+                "parts_count": parts_count,
+                "world": info
+            })))
         }
         "ouranix_delete_world" => {
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
@@ -652,13 +670,89 @@ pub(super) async fn dispatch(
                 .trim()
                 .to_ascii_lowercase();
             if mode_lc == "audit_craft" {
+                let include_preview = args
+                    .get("include_preview")
+                    .or_else(|| args.get("see"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let preview_mode = args
+                    .get("preview_mode")
+                    .or_else(|| args.get("see_mode"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("vanilla")
+                    .to_string();
+                let preview_preset = args
+                    .get("preview_preset")
+                    .or_else(|| args.get("see_preset"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("front_right")
+                    .to_string();
+                let preview_w = args
+                    .get("preview_width")
+                    .or_else(|| args.get("width"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(640)
+                    .clamp(240, 1280) as u32;
+                let preview_h = args
+                    .get("preview_height")
+                    .or_else(|| args.get("height"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(360)
+                    .clamp(160, 720) as u32;
+                let active_wid = state.workflows.active_id.read().clone();
                 let wf_b = wf.clone();
+                let state_b = state.clone();
                 let args_b = args.clone();
-                let rep = run_blocking(move || {
-                    let w = wf_b.world.read();
-                    crate::weak_mode::run_craft_audit(&w, &args_b)
+                let (mut rep, png_opt) = run_blocking(move || {
+                    let (snap, parts, uid, rev, parts_count) = {
+                        let w = wf_b.world.read();
+                        let p = state_b.tcp_part_ledger.sync_from_world(&wf_b.id, &w);
+                        let pcnt = w.parts.len().max(p.len());
+                        (w.clone_for_studio(false), p, w.uid, w.revision, pcnt)
+                    };
+                    let mut audit_rep = crate::weak_mode::run_craft_audit(&snap, &args_b)?;
+                    audit_rep["world_id"] = json!(wf_b.id);
+                    audit_rep["active_world_id"] = json!(active_wid);
+                    audit_rep["world_rev"] = json!(rev);
+                    audit_rep["world_uid"] = json!(uid);
+                    audit_rep["parts_count"] = json!(parts_count);
+                    audit_rep["snapshot_consistent"] = json!(true);
+                    if !include_preview {
+                        return Ok((audit_rep, None));
+                    }
+                    let mut dummy_hash = None;
+                    let pv_meta = crate::tcp_weak::render_tcp_see_from_snapshot(
+                        &state_b,
+                        &wf_b.id,
+                        &snap,
+                        &parts,
+                        crate::tcp_weak::TcpSeeReq {
+                            mode: &preview_mode,
+                            preset: &preview_preset,
+                            size: [preview_w, preview_h],
+                            force: true,
+                        },
+                        &mut dummy_hash,
+                    )?;
+                    let png_bytes = pv_meta
+                        .get("path")
+                        .and_then(|v| v.as_str())
+                        .and_then(|p| std::fs::read(p).ok());
+                    audit_rep["preview"] = pv_meta;
+                    Ok((audit_rep, png_bytes))
                 })
                 .await?;
+                if let Some(png_bytes) = png_opt {
+                    use base64::Engine;
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                    rep["snapshot_consistent"] = json!(true);
+                    return Ok(json!({
+                        "content": [
+                            { "type": "image", "data": b64, "mimeType": "image/png" },
+                            { "type": "text", "text": serde_json::to_string_pretty(&rep).unwrap_or_default() }
+                        ]
+                    }));
+                }
                 return Ok(text_ok(rep));
             }
             if mode_lc == "set_intent" {
@@ -693,6 +787,85 @@ pub(super) async fn dispatch(
                     })
                 };
                 return Ok(text_ok(out));
+            }
+            if mode_lc == "set_refspec" {
+                let patch = args.get("refspec").unwrap_or(args);
+                let clear = args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false)
+                    || patch
+                        .get("clear")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                if clear {
+                    {
+                        let mut w = wf.world.write();
+                        w.refspec = None;
+                    }
+                    let rs_p =
+                        crate::refspec::refspec_disk_path(&state.workflows.projects_dir, &wf.id);
+                    let _ = std::fs::remove_file(&rs_p);
+                    return Ok(text_ok(json!({
+                        "ok": true,
+                        "mode": "set_refspec",
+                        "cleared": true,
+                        "world_id": wf.id,
+                        "refspec": Value::Null,
+                    })));
+                }
+                let lib_dir = state.library.read().library_dir.clone();
+                let resolve_ref = |raw: &str| {
+                    crate::io_guard::resolve_user_path_for_mode(
+                        state.allow_remote,
+                        &[&state.exports_dir, &state.workflows.projects_dir, &lib_dir],
+                        raw,
+                        false,
+                        true,
+                        "refspec reference_image",
+                    )
+                };
+                let updated = {
+                    let mut w = wf.world.write();
+                    let mut spec = w
+                        .refspec
+                        .clone()
+                        .unwrap_or_else(|| crate::refspec::RefSpec {
+                            world_id: wf.id.clone(),
+                            ..Default::default()
+                        });
+                    if spec.world_id.is_empty() {
+                        spec.world_id = wf.id.clone();
+                    }
+                    spec.apply_patch(patch, resolve_ref)?;
+                    w.refspec = Some(spec.clone());
+                    spec
+                };
+                let rs_path = crate::refspec::save_refspec_to_project(
+                    &state.workflows.projects_dir,
+                    &wf.id,
+                    &updated,
+                )?;
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "mode": "set_refspec",
+                    "world_id": wf.id,
+                    "refspec_path": rs_path.to_string_lossy(),
+                    "refspec_sha256": updated.refspec_sha256,
+                    "missing_fields": updated.missing_required_fields(),
+                    "refspec": updated,
+                })));
+            }
+            if mode_lc == "get_refspec" {
+                let spec_opt = wf.world.read().refspec.clone();
+                let rs_path =
+                    crate::refspec::refspec_disk_path(&state.workflows.projects_dir, &wf.id);
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "mode": "get_refspec",
+                    "world_id": wf.id,
+                    "refspec_path": rs_path.to_string_lossy(),
+                    "refspec_exists_on_disk": rs_path.is_file(),
+                    "refspec_sha256": spec_opt.as_ref().map(|s| s.refspec_sha256.clone()),
+                    "refspec": spec_opt,
+                })));
             }
             if mode_lc == "compare_variants" {
                 let rep = {
@@ -1077,18 +1250,18 @@ pub(super) async fn dispatch(
                     std::collections::HashSet::new();
                 let mut placed_summary: Vec<Value> = Vec::new();
                 if !placements.is_empty() {
+                    // Lock-order safe: acquire `mods.read()` BEFORE `world.write()`, then drop `mods` before mutating.
+                    let m = state.mods.read();
                     let mut w = wf.world.write();
                     // Ensure this world's palette has latest custom heads even if atlas wasn't modified this call
-                    {
-                        let m = state.mods.read();
-                        w.palette.sync_from_mods(&m);
-                        for pl in &placements {
-                            if let Some(rh) = m.custom_heads.get(&pl.head_id) {
-                                w.embedded_custom_heads
-                                    .insert(pl.head_id.clone(), rh.def.clone());
-                            }
+                    w.palette.sync_from_mods(&m);
+                    for pl in &placements {
+                        if let Some(rh) = m.custom_heads.get(&pl.head_id) {
+                            w.embedded_custom_heads
+                                .insert(pl.head_id.clone(), rh.def.clone());
                         }
                     }
+                    drop(m);
                     check_agent_region_for_args(&w, args)?;
                     w.begin_tx("custom_head", false);
                     for pl in &placements {
@@ -1118,6 +1291,7 @@ pub(super) async fn dispatch(
                             skull: Some(pl.profile.clone()),
                             align_items_to_bottom: false,
                             copycat: None,
+                            ..Default::default()
                         };
                         w.set_block_entity(pl.x, pl.y, pl.z, be);
                         if placed_summary.len() < 32 {
@@ -1554,8 +1728,10 @@ pub(super) async fn dispatch(
                     &wf,
                     dirty,
                     &format!(
-                        "智能修复 {} 项缺陷（{} -> {}）",
-                        report.fixed_count, report.before.craft_grade, report.after.craft_grade
+                        "智能修复 {} 项缺陷（阻断 {} -> {}）",
+                        report.fixed_count,
+                        report.before.blocking_defects,
+                        report.after.blocking_defects
                     ),
                 );
             }

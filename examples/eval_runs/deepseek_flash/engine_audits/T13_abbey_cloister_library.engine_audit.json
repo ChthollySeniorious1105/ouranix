@@ -1,0 +1,340 @@
+{
+  "auto_seal_result": null,
+  "marker_count": 1,
+  "markers": [
+    {
+      "auto_fixable": false,
+      "code": "LOCAL_MATERIAL_NOISE",
+      "fix_hint": "A 16x16 architectural patch mixes 26 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+      "id": 1,
+      "kind": "LOCAL_MATERIAL_NOISE",
+      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 26 distinct bl",
+      "pos": [
+        0,
+        78,
+        2
+      ],
+      "severity": "warn",
+      "size": [
+        2,
+        2,
+        2
+      ]
+    }
+  ],
+  "mode": "audit_craft",
+  "ok": true,
+  "report": {
+    "action_hints": [
+      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+    ],
+    "active_world_id": "bench_ds36_cyberpunk_monorail_stop",
+    "advisories": [
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 26,
+        "mean_materials_per_16x16": 17.0,
+        "message": "A 16x16 architectural patch mixes 26 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "arch_parts_count": 27,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [],
+    "bounds": [
+      -26,
+      64,
+      -27,
+      27,
+      92,
+      32
+    ],
+    "defect_budget": {
+      "advisory_count": 1,
+      "blocking_count": 0,
+      "items": [
+        {
+          "blocking": false,
+          "code": "LOCAL_MATERIAL_NOISE",
+          "label": "局部 16×16 材质混杂偏高",
+          "label_ascii": "16x16 MATERIAL MIX HIGH"
+        }
+      ],
+      "summary": "结构：0 项阻断 / 1 项建议",
+      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+    },
+    "defects": [
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 26,
+        "mean_materials_per_16x16": 17.0,
+        "message": "A 16x16 architectural patch mixes 26 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "export_allowed": true,
+    "geometry_audit": {
+      "bay_regularity": 0.485,
+      "column_symmetry": 0.022,
+      "detected_columns": 99,
+      "dominant_facade_symmetry": 0.991,
+      "eave_mean_projection": 1.61,
+      "eave_overhang_area_ratio": 0.166,
+      "eave_p90_projection": 3.0,
+      "evaluated_buildings_count": 1,
+      "grid_alignment": 0.917,
+      "load_path_alignment": 0.949,
+      "no_eave_style": true,
+      "non_botanical_context": false,
+      "roof_concavity_ratio": 0.48,
+      "roof_eave_y": 77.5,
+      "roof_kink_energy": 0.33,
+      "roof_mean_pitch_deg": 56.3,
+      "roof_profile": "dome",
+      "roof_reversal_rate": 0.048,
+      "roof_rise_blocks": 15.0,
+      "roof_symmetry": 0.206
+    },
+    "material_audit": {
+      "accent_area_pct": 6.5,
+      "anomalous_block_loss": 0.0,
+      "anomalous_blocks": [],
+      "chroma_outlier_loss": 0.0,
+      "chroma_outliers": [],
+      "dominant_register": "natural_mineral",
+      "lightness_range": 39.1,
+      "local_16x16_materials": {
+        "max": 26,
+        "mean": 17.0
+      },
+      "natural_share_pct": 94.0,
+      "register_intrusion_loss": 0.0,
+      "register_intrusions": [],
+      "share_balance": 0.87,
+      "total_material_loss": 0.0,
+      "value_histogram": {
+        "active_tiers": 2,
+        "dark_pct": 45.3,
+        "light_pct": 0.7,
+        "mid_pct": 54.0
+      },
+      "vertical_hierarchy": 0.86,
+      "weighted_median_chroma": 0.4
+    },
+    "metrics": {
+      "arch_parts_count": 27,
+      "attachment_violation_count": 14,
+      "chaotic_subblock_pct": 5.4,
+      "cluster_regularity": {
+        "allow_orthogonal_grid": false,
+        "building_count": 4,
+        "buildings_sample": [
+          {
+            "aabb_fill_pct": 53.0,
+            "area": 21,
+            "axis_dev_deg": 9.4,
+            "center_xz": [
+              -24,
+              -24
+            ],
+            "oblique_edge_pct": 77.4,
+            "rotated": true,
+            "size_wdh": [
+              5,
+              8,
+              9
+            ]
+          },
+          {
+            "aabb_fill_pct": 56.0,
+            "area": 1092,
+            "axis_dev_deg": 41.6,
+            "center_xz": [
+              -4,
+              -3
+            ],
+            "oblique_edge_pct": 30.0,
+            "rotated": true,
+            "size_wdh": [
+              44,
+              44,
+              29
+            ]
+          },
+          {
+            "aabb_fill_pct": 43.0,
+            "area": 34,
+            "axis_dev_deg": 20.1,
+            "center_xz": [
+              22,
+              11
+            ],
+            "oblique_edge_pct": 70.2,
+            "rotated": true,
+            "size_wdh": [
+              10,
+              8,
+              9
+            ]
+          },
+          {
+            "aabb_fill_pct": 48.0,
+            "area": 27,
+            "axis_dev_deg": 4.5,
+            "center_xz": [
+              -23,
+              24
+            ],
+            "oblique_edge_pct": 75.1,
+            "rotated": true,
+            "size_wdh": [
+              7,
+              8,
+              9
+            ]
+          }
+        ],
+        "clone_mass_pct": 0.0,
+        "cloned_cluster_masses": false,
+        "grid_aligned_pairs_pct": 16.7,
+        "height_cv": 0.62,
+        "is_large_cluster": true,
+        "oblique_edge_pct": 40.2,
+        "orientation_entropy": 0.803,
+        "rigid_cluster_grid": false,
+        "rotated_buildings_count": 4,
+        "rotated_buildings_pct": 100.0,
+        "spatial_entropy_score": 97
+      },
+      "dominant_arch_block": "deepslate_tiles",
+      "dominant_arch_pct": 16.0,
+      "dominant_ground_block": "grass_block",
+      "dominant_ground_pct": 94.0,
+      "eave_overhang_gaps": 0,
+      "enclosure_score": 100,
+      "facade_relief_score": 81,
+      "flat_wall_panels": {
+        "bounds_span_xz": [
+          54,
+          60
+        ],
+        "panel_count": 0,
+        "panels": [],
+        "sample_coords": [],
+        "total_flat_cells": 0
+      },
+      "floating_clusters": 0,
+      "floating_voxels": 0,
+      "foliage_blocks": 1559,
+      "footprint_boxiness_pct": 40.0,
+      "gravity_violations": 0,
+      "ground_y": 63,
+      "light_sources": 43,
+      "liveliness_score": 100,
+      "liveliness_spam_penalty": 0,
+      "material_continuity_pct": 97.3,
+      "non_air_blocks": 80182,
+      "overhang_and_void_pct": 39.2,
+      "palette_harmony": {
+        "clashing_hues_deg": 0.0,
+        "flat_tonal_range": false,
+        "harmony_clash": false,
+        "high_chroma_pct": 1.2999999523162842,
+        "lightness_range": 39.0,
+        "loud_blocks": [
+          {
+            "block": "yellow_stained_glass_pane",
+            "chroma": 81.0,
+            "hue_deg": 103.0,
+            "pct": 0.699999988079071
+          },
+          {
+            "block": "orange_stained_glass_pane",
+            "chroma": 61.0,
+            "hue_deg": 62.0,
+            "pct": 0.699999988079071
+          }
+        ]
+      },
+      "parts_count": 28,
+      "roof_open_holes": 0,
+      "roof_pinholes": 0,
+      "silhouette_tiers": 5,
+      "subblock_sculpt_pct": 24.6,
+      "surface_diversity_score": 100,
+      "terrain_rim_p90": 63,
+      "unique_arch_blocks": 34,
+      "wall_ceiling_seams": 0
+    },
+    "mode": "audit_craft",
+    "parts_count": 28,
+    "scoring_model": "structural_gate_only",
+    "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
+    "silhouette_ascii": {
+      "front_skyline": [
+        ".................##.......",
+        "................####......",
+        "...............######.....",
+        ".........############.....",
+        "........############......",
+        "....#..##############.....",
+        "tt^###^^#############ttt.t",
+        "#####################ttttt",
+        "^####################.###t",
+        "..####################t###",
+        ".#####################t###"
+      ],
+      "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
+      "side_skyline": [
+        "..##..........",
+        "..##..........",
+        ".###^.........",
+        ".####.........",
+        ".####^........",
+        ".########.....",
+        "t#########^tt.",
+        "^##########^#.",
+        "^############.",
+        "^############t",
+        "##############"
+      ],
+      "top_footprint": [
+        "tttt,,,,,,,,,,,,,,,,11,,,,",
+        "ttttt,,55555555777777t,,,,",
+        ",111,,,56666666789987,,,,,",
+        ",,,,,,,56677777789987,,ttt",
+        ",tttt,,566666666677,,,,ttt",
+        "ttt33335555555555553,,,ttt",
+        "t3345433ttt111t1t,33,,,111",
+        ",3345433111111111133,,,t11",
+        ",3345433111111111133tttttt",
+        ",3344433t,tt11,ttt33ttttt,",
+        "ttt11,33333333333333,ttt,,",
+        "ttttt,,,,,,1111,,,,,,,tttt",
+        "ttttt,,,,,,1111,,,,,,ttttt",
+        ",,,,,,,,,,,1111,,,,,,,,,tt"
+      ]
+    },
+    "snapshot_consistent": true,
+    "spatial_audit": {
+      "applicable": true,
+      "entry_connected": true,
+      "interior_cols": 662,
+      "interior_hollow_pct": 79.0,
+      "mean_headroom": 5.22,
+      "reachable_cells": 557,
+      "sealed_room_bounds": [],
+      "sealed_rooms_count": 0,
+      "walkable_cells": 637
+    },
+    "verdict": "PASS",
+    "world_id": "bench_ds33_abbey_cloister_library",
+    "world_rev": 64,
+    "world_uid": 495
+  },
+  "world_id": "bench_ds33_abbey_cloister_library"
+}

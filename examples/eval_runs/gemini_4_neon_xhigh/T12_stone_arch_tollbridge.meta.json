@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T12_stone_arch_tollbridge",
+  "world_id": "bench_t12_stone_arch_tollbridge",
+  "artifact": "T12_stone_arch_tollbridge.litematic",
+  "engine_audit_json": "engine_audits/T12_stone_arch_tollbridge.engine_audit.json",
+  "render_png": "renders/T12_stone_arch_tollbridge.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 77,
+  "wall_sec": 1127.66,
+  "fix_rounds": 6,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a triple-arch vaulted stone bridge with pointed cutwaters, corbelled cornices, smooth walkable cobbled roadway, and bridge lanterns spanning a wide river channel, guarded at the East bridgehead by a two-story medieval stone-and-half-timbered toll gatehouse topped by a steep pitched cross-gabled slate roof, bell cupola, and stone chimney. Both ground-floor guardrooms, the vaulted gate passage with raised portcullis, and the stair-connected upper watch/winch hall are fully walkable, lit with lanterns, and furnished with a toll desk, ledger lectern, hearth, and barrels, passing ouranix_inspect_region(mode='audit_craft') with verdict PASS and zero blocking defects.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}

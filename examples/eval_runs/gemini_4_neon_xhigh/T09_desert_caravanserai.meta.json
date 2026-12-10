@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T09_desert_caravanserai",
+  "world_id": "bench_t09_desert_caravanserai",
+  "artifact": "T09_desert_caravanserai.litematic",
+  "engine_audit_json": "engine_audits/T09_desert_caravanserai.engine_audit.json",
+  "render_png": "renders/T09_desert_caravanserai.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 69,
+  "wall_sec": 1718.63,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a sandstone-and-terracotta Silk Road Oasis Caravanserai (bench_t09_desert_caravanserai) enclosing a sunlit Chahar Bagh courtyard with an octagonal reflecting water basin, continuous shaded horseshoe-arched cloisters, furnished merchant chambers and lantern-lit caravan storage alcoves, a monumental recessed Iwan portal topped by a bulbous turquoise-copper onion dome, a domed North reception hall, four open-arched corner cupolas reachable via stone rooftop stairs, and lush courtyard and exterior oasis palm groves beside natural desert lagoons. Verified with audit_craft PASS (0 blocking defects, 100 enclosure score, 0 floating/gravity issues, walkable entry-connected interiors) and multi-angle vanilla visual inspection.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

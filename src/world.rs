@@ -170,12 +170,16 @@ fn compress_chunk_map(map: &HashMap<(i32, i32), Option<ChunkCol>>) -> Vec<u8> {
 }
 
 fn decompress_chunk_map(data: &[u8]) -> HashMap<(i32, i32), Option<ChunkCol>> {
-    let Ok(raw) = crate::io_guard::read_zlib_bounded(
+    let raw = match crate::io_guard::read_zlib_bounded(
         data,
         crate::io_guard::MAX_DECOMPRESSED_WORLD_SNAP_BYTES,
         "undo_chunk_map",
-    ) else {
-        return HashMap::new();
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("[Ouranix UNDO ERROR] Failed to decompress undo chunk snapshot: {e}");
+            return HashMap::new();
+        }
     };
     if raw.len() < 4 {
         return HashMap::new();
@@ -378,7 +382,26 @@ pub struct CopycatData {
     pub material_data: std::collections::BTreeMap<String, CopycatSubMaterial>,
 }
 
-/// Custom MC 1.21.11 Block Entity payload (signs, heraldry banners, chests, barrels, chiseled bookshelves, shelves, beacons, Create/Copycats+!)
+/// Lossless NBT value representation for preserving unknown/modded BlockEntity payloads
+/// across `.mca`, `.litematic`, `.schem`, `.ouranix` snapshots, and Undo/Redo transactions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum RawNbtValue {
+    Byte(i8),
+    Short(i16),
+    Int(i32),
+    Long(i64),
+    Float(f32),
+    Double(f64),
+    ByteArray(Vec<u8>),
+    String(String),
+    /// `(element_tag_id, elements)` so even empty typed NBT lists round-trip losslessly.
+    List(u8, Vec<RawNbtValue>),
+    Compound(BTreeMap<String, RawNbtValue>),
+    IntArray(Vec<i32>),
+    LongArray(Vec<i64>),
+}
+
+/// Custom MC 1.21.11 Block Entity payload (signs, heraldry banners, chests, barrels, chiseled bookshelves, shelves, beacons, Create/Copycats+, plus lossless raw NBT passthrough for unknown/modded BEs!)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockEntityData {
     pub kind: String,
@@ -402,6 +425,13 @@ pub struct BlockEntityData {
     pub align_items_to_bottom: bool,
     #[serde(default)]
     pub copycat: Option<CopycatData>,
+    /// Canonical namespaced BlockEntity ID preserved for unknown/modded BEs (e.g. `"create:mechanical_mixer"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_id: Option<String>,
+    /// Lossless raw NBT compound fields (excluding coordinate/envelope keys `x`/`y`/`z`/`id`/`Id`/`Pos`/`keepPacked`)
+    /// preserved for unknown or modded BlockEntities so imports never silently drop mod/vanilla BE data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_nbt: Option<BTreeMap<String, RawNbtValue>>,
 }
 
 /// User-placed 3D spatial pin or box annotation from Ouranix Studio viewport -> directly readable by AI via MCP!
@@ -575,6 +605,9 @@ pub struct WorldPartRecord {
     /// Exact pre-edit voxel specs `(pos, old_spec)` for zero-collateral local reset of this part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restore_deltas: Vec<([i32; 3], String)>,
+    /// Optional SHA-256 of the active `refspec.json` under which this part was built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refspec_sha256: Option<String>,
 }
 
 /// Result of resetting a single named part: `(removed_part, restored_voxel_count, dirty_chunks)`.
@@ -658,12 +691,17 @@ pub struct World {
     pub vanilla_entities: Vec<VanillaEntity>,
     pub annotations: Vec<SpatialAnnotation>,
     pub parts: BTreeMap<String, WorldPartRecord>,
+    /// True ONLY when this world was populated by importing an external schematic/save
+    /// (`.litematic`/`.schem`/`.schematic`/`.nbt`/Anvil `.mca`) which carries no Ouranix `parts` table.
+    pub imported_from_external_schematic: bool,
     pub variants: Vec<crate::variants::DesignVariant>,
     pub active_variant_id: Option<String>,
     pub intent_ledger: Option<crate::craft_eval::IntentLedger>,
+    pub refspec: Option<crate::refspec::RefSpec>,
     pub undo_stack: Vec<TxRecord>,
     pub redo_stack: Vec<TxRecord>,
     pub max_undo_depth: usize,
+    pub max_undo_bytes: usize,
     pub last_tx_bounds: Option<[i32; 6]>,
     pub last_tx_blocks: usize,
     pub last_tx_restore_deltas: Vec<([i32; 3], u16)>,
@@ -726,12 +764,15 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: MAX_UNDO_HISTORY,
+            max_undo_bytes: MAX_UNDO_BYTES,
             last_tx_bounds: None,
             last_tx_blocks: 0,
             last_tx_restore_deltas: Vec::new(),
@@ -805,12 +846,15 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
+            max_undo_bytes: self.max_undo_bytes,
             last_tx_bounds: None,
             last_tx_blocks: 0,
             last_tx_restore_deltas: Vec::new(),
@@ -860,9 +904,11 @@ impl World {
             vanilla_entities: self.vanilla_entities.clone(),
             annotations: Vec::new(),
             parts: self.parts.clone(),
+            imported_from_external_schematic: self.imported_from_external_schematic,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: self.intent_ledger.clone(),
+            refspec: self.refspec.clone(),
             undo_stack: if include_history {
                 self.undo_stack.clone()
             } else {
@@ -870,6 +916,7 @@ impl World {
             },
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
+            max_undo_bytes: self.max_undo_bytes,
             last_tx_bounds: self.last_tx_bounds,
             last_tx_blocks: self.last_tx_blocks,
             last_tx_restore_deltas: Vec::new(),
@@ -919,12 +966,15 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
+            max_undo_bytes: self.max_undo_bytes,
             last_tx_bounds: None,
             last_tx_blocks: 0,
             last_tx_restore_deltas: Vec::new(),
@@ -1047,9 +1097,12 @@ impl World {
         self.display_entities.clear();
         self.vanilla_entities.clear();
         self.annotations.clear();
+        self.parts.clear();
+        self.imported_from_external_schematic = false;
         self.variants.clear();
         self.active_variant_id = None;
         self.intent_ledger = None;
+        self.refspec = None;
         self.last_tx_bounds = None;
         self.last_tx_blocks = 0;
         self.arch_edit_bounds = None;
@@ -1086,6 +1139,11 @@ impl World {
 
     pub fn last_diff_summary(&self) -> Option<&TxDiffSummary> {
         self.last_diff_summary.as_ref()
+    }
+
+    pub fn restore_last_diff_summary(&mut self, summary: Option<TxDiffSummary>, rev: u64) {
+        self.last_diff_summary = summary;
+        self.last_diff_rev = rev;
     }
 
     /// Return `last_diff_summary` ONLY if this world advanced past `prev_rev` and the diff belongs
@@ -1337,15 +1395,18 @@ impl World {
         while self.undo_stack.len() > cap {
             self.undo_stack.remove(0);
         }
+        let byte_cap = self.max_undo_bytes.max(1);
         loop {
             let total: usize = self.undo_stack.iter().map(|r| r.byte_size()).sum::<usize>()
                 + self.redo_stack.iter().map(|r| r.byte_size()).sum::<usize>();
-            if total <= MAX_UNDO_BYTES {
+            if total <= byte_cap {
                 break;
             }
             if !self.redo_stack.is_empty() {
                 self.redo_stack.remove(0);
             } else if self.undo_stack.len() > 1 {
+                // Evict older entries first, NEVER evicting the single most-recent committed edit
+                // so a giant single edit can never push itself out of undo history!
                 self.undo_stack.remove(0);
             } else {
                 break;
@@ -2199,6 +2260,11 @@ impl World {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
+        let active_refspec_hash = self
+            .refspec
+            .as_ref()
+            .map(|r| r.refspec_sha256.clone())
+            .filter(|s| !s.is_empty());
         let rec = WorldPartRecord {
             part_id: pid.to_string(),
             op: op.to_string(),
@@ -2208,6 +2274,7 @@ impl World {
             revision: self.revision,
             updated_at: now,
             restore_deltas,
+            refspec_sha256: active_refspec_hash,
         };
         self.parts.insert(pid.to_string(), rec.clone());
         self.tag_last_tx_with_part(pid);
@@ -2693,6 +2760,7 @@ mod tests {
             skull: None,
             align_items_to_bottom: false,
             copycat: None,
+            ..Default::default()
         };
         w.set_block_entity(1, 64, 0, orig_be.clone());
 
@@ -2714,6 +2782,7 @@ mod tests {
             skull: None,
             align_items_to_bottom: false,
             copycat: None,
+            ..Default::default()
         };
         w.set_block_entity(2, 64, 0, new_be.clone());
 
@@ -2978,5 +3047,91 @@ mod tests {
             "15-layer subsurface stone slab (y=48..62) must be stripped while keeping y=63 surface"
         );
         assert_eq!(stripped[4], 66);
+    }
+
+    #[test]
+    fn test_giant_2m_block_fill_never_evicts_itself_and_undoes_cleanly() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let grass = w.palette.get_or_insert("grass_block");
+        let gold = w.palette.get_or_insert("gold_block");
+        let sign = w.palette.get_or_insert("oak_sign[rotation=0]");
+
+        // 1. Seed pre-existing blocks (both inside & outside the 2M fill region) + a BlockEntity inside it
+        w.begin_tx("seed_1", false);
+        for x in -4..=4 {
+            for z in -4..=4 {
+                w.set_id(x, 64, z, grass);
+            }
+        }
+        w.set_id(5, 70, 5, sign);
+        w.set_block_entity(
+            5,
+            70,
+            5,
+            BlockEntityData {
+                kind: "sign".into(),
+                front_lines: vec!["Pre-2M".into(), String::new(), String::new(), String::new()],
+                ..Default::default()
+            },
+        );
+        w.commit_tx();
+
+        w.begin_tx("seed_2", false);
+        w.set_id(-10, 64, -10, gold);
+        w.commit_tx();
+        assert_eq!(w.undo_stack.len(), 2);
+
+        let pre_fill_sha = crate::recipe::compute_world_voxel_sha256(&w);
+        let pre_fill_non_air = w.info().non_air_blocks;
+
+        // 2. Deliberately set a tiny undo byte cap (64 bytes, far smaller than the 2M fill snapshot!)
+        //    to verify older history may be trimmed WITHOUT ever evicting the 2M fill itself!
+        w.max_undo_bytes = 64;
+
+        // 3. Execute a real 2,000,000-block fill_box (200 x 50 x 200 = 2,000,000 blocks!)
+        let dirty = crate::ops::op_fill_box(
+            &mut w,
+            &serde_json::json!({
+                "x0": 0, "y0": 64, "z0": 0,
+                "x1": 199, "y1": 113, "z1": 199,
+                "block": "stone_bricks",
+                "label": "giant_2m_fill"
+            }),
+        )
+        .expect("2M fill_box must succeed");
+        assert!(!dirty.is_empty());
+        assert!(
+            w.info().non_air_blocks >= 2_000_000,
+            "Expected >= 2,000,000 non-air blocks, got {}",
+            w.info().non_air_blocks
+        );
+        assert_eq!(
+            w.undo_stack.len(),
+            1,
+            "Single giant edit must evict older history under tight budget while NEVER evicting itself"
+        );
+        assert_eq!(w.undo_stack[0].label(), "giant_2m_fill");
+
+        // 4. Undo MUST restore exact pre-fill world voxel SHA-256 + BlockEntity + outside landmarks
+        let (undone_lbl, undo_dirty) = w.undo().expect("2M fill must undo cleanly");
+        assert_eq!(undone_lbl, "giant_2m_fill");
+        assert!(!undo_dirty.is_empty());
+        assert_eq!(w.info().non_air_blocks, pre_fill_non_air);
+        assert_eq!(
+            crate::recipe::compute_world_voxel_sha256(&w),
+            pre_fill_sha,
+            "Undo after 2M-block fill must restore bit-identical world SHA-256"
+        );
+        assert_eq!(
+            w.block_entities.get(&(5, 70, 5)).unwrap().front_lines[0],
+            "Pre-2M"
+        );
+        assert_eq!(w.get_id(-10, 64, -10), gold);
+
+        // 5. Redo MUST cleanly re-apply all 2,000,000 blocks
+        let (redone_lbl, _) = w.redo().expect("2M fill must redo cleanly");
+        assert_eq!(redone_lbl, "giant_2m_fill");
+        assert!(w.info().non_air_blocks >= 2_000_000);
     }
 }

@@ -225,6 +225,7 @@ pub fn detect_flat_blank_wall_panels(world: &World, bounds: [i32; 6]) -> Value {
     }
     let mut found_panels: Vec<FlatPanel> = Vec::new();
     let mut total_flat_cells = 0usize;
+    let world_occ = world.occupied_bounds();
 
     for ((di, plane_c), cells) in planes {
         if cells.len() < 36 {
@@ -265,6 +266,24 @@ pub fn detect_flat_blank_wall_panels(world: &World, bounds: [i32; 6]) -> Value {
             let pw = u1 - u0 + 1;
             let ph = y1 - y0 + 1;
             let area = comp.len();
+            // Skip sliced vertical cross-sections sitting flush on the outer edge of a large
+            // diorama world plot (e.g., 96x96 cliff/mesa cutout at `x = -48` facing outward).
+            if let Some(occ) = world_occ {
+                let occ_w = (occ[3] - occ[0] + 1).max(1);
+                let occ_d = (occ[5] - occ[2] + 1).max(1);
+                let is_world_cutout_edge = occ_w >= 48
+                    && occ_d >= 48
+                    && match di {
+                        0 => plane_c == occ[5] && pw * 100 >= occ_w * 65,
+                        1 => plane_c == occ[2] && pw * 100 >= occ_w * 65,
+                        2 => plane_c == occ[3] && pw * 100 >= occ_d * 65,
+                        3 => plane_c == occ[0] && pw * 100 >= occ_d * 65,
+                        _ => false,
+                    };
+                if is_world_cutout_edge {
+                    continue;
+                }
+            }
             // Flag substantial coplanar blank wall slabs (>= 6 wide x >= 6 tall & >= 40 cells,
             // or wide blank bands >= 6 wide x >= 5 tall & >= 54 cells)
             let is_large_flat =

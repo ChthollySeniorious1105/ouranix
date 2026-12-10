@@ -1,0 +1,28 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T07_modern_courtyard_villa",
+  "run_id": 27,
+  "world_id": "bench_ds27_modern_courtyard_villa",
+  "artifact": "T07_modern_courtyard_villa.litematic",
+  "engine_audit_json": "engine_audits/T07_modern_courtyard_villa.engine_audit.json",
+  "render_png": "renders/T07_modern_courtyard_villa.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 28,
+  "wall_sec": 1181,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Modern Cantilevered Courtyard Villa (现代悬挑水院别墅); 140165 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

@@ -2030,6 +2030,7 @@ mod tests {
                 skull: Some(profile.clone()),
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
         world.set_block_entity(
@@ -2048,6 +2049,7 @@ mod tests {
                 skull: Some(profile.clone()),
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
 

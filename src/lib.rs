@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Ouranix Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Additional Permissions under GNU AGPL v3 Section 7 (User-Created Outputs Exception):
+// See the "Additional Permissions" addendum at the end of the root LICENSE file.
 
 #![recursion_limit = "512"]
 
 pub mod affordance;
 pub mod anim_tex;
 pub mod arch_geom;
-pub mod audit_log;
+pub use ouranix_core::audit_log;
 pub mod base_atlas;
 pub mod botanical;
 pub mod client_jar_download;
@@ -27,11 +29,12 @@ pub mod export_mca;
 pub mod gpu;
 pub mod import_world;
 pub mod interior;
-pub mod io_guard;
+pub use ouranix_io::io_guard;
 pub mod library;
+pub use ouranix_core::lock_order;
 pub mod macro_arch;
 pub mod mapart;
-pub mod mc_version;
+pub use ouranix_core::mc_version;
 pub mod mcp;
 pub mod mesher;
 pub mod micro_details;
@@ -45,6 +48,7 @@ pub mod plan_terrain;
 pub mod projects;
 pub mod raycast;
 pub mod recipe;
+pub mod refspec;
 pub mod resolve;
 pub mod resource_pack;
 pub mod runtime;

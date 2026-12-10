@@ -30,6 +30,13 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis().min(u64::MAX as u128) as u64)
+        .unwrap_or(0)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecisionOption {
     /// 1-based display & keyboard index (`1..=4`)
@@ -78,7 +85,17 @@ pub struct DecisionRecord {
     pub recommended_variant_id: Option<String>,
     #[serde(default)]
     pub allow_multi: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<u32>,
     pub created_at: u64,
+    #[serde(default)]
+    pub created_at_ms: u64,
     /// `"pending"` | `"answered"` | `"cancelled"`
     pub status: String,
     #[serde(default)]
@@ -92,6 +109,8 @@ pub struct DecisionRecord {
     pub reason: Option<String>,
     #[serde(default)]
     pub answered_at: Option<u64>,
+    #[serde(default)]
+    pub answered_at_ms: Option<u64>,
     #[serde(default)]
     pub audit_after: Option<Value>,
     #[serde(default)]
@@ -115,6 +134,10 @@ impl DecisionRecord {
             "studio_url": studio_url,
             "recommended_variant_id": self.recommended_variant_id,
             "allow_multi": self.allow_multi,
+            "task_id": self.task_id,
+            "agent_id": self.agent_id,
+            "model": self.model,
+            "round": self.round,
             "options": self.options.iter().map(|o| o.compact_json()).collect::<Vec<_>>(),
             "chosen_index": self.chosen_index,
             "chosen_variant_id": self.chosen_variant_id,
@@ -137,6 +160,10 @@ pub struct CreateDecisionSpec {
     pub options: Vec<DecisionOption>,
     pub recommended_variant_id: Option<String>,
     pub allow_multi: bool,
+    pub task_id: Option<String>,
+    pub agent_id: Option<String>,
+    pub model: Option<String>,
+    pub round: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -195,11 +222,16 @@ impl DecisionRegistry {
         }
     }
 
+    pub fn telemetry_path(&self) -> &std::path::Path {
+        &self.telemetry_path
+    }
+
     pub fn create(&self, spec: CreateDecisionSpec) -> Result<DecisionRecord, String> {
         if spec.options.is_empty() {
             return Err("Decision requires at least 1 variant option".to_string());
         }
         let ts = now_unix();
+        let ts_ms = now_unix_ms();
         let seq = NEXT_DECISION_SEQ.fetch_add(1, Ordering::Relaxed);
         let id = format!("dec-{:x}-{:x}", ts & 0xFFFFF, seq);
         let mut opts = spec.options;
@@ -219,13 +251,19 @@ impl DecisionRegistry {
             options: opts,
             recommended_variant_id: spec.recommended_variant_id,
             allow_multi: spec.allow_multi,
+            task_id: spec.task_id,
+            agent_id: spec.agent_id,
+            model: spec.model,
+            round: spec.round,
             created_at: ts,
+            created_at_ms: ts_ms,
             status: "pending".to_string(),
             chosen_index: None,
             chosen_variant_id: None,
             chosen_by: None,
             reason: None,
             answered_at: None,
+            answered_at_ms: None,
             audit_after: None,
             diverged_from_audit: None,
         };
@@ -337,6 +375,7 @@ impl DecisionRegistry {
         rec.chosen_by = Some(clean_by);
         rec.reason = clean_reason;
         rec.answered_at = Some(now_unix());
+        rec.answered_at_ms = Some(now_unix_ms());
         rec.diverged_from_audit = diverged;
 
         Ok((rec.world_id.clone(), opt, rec.clone()))
@@ -351,6 +390,7 @@ impl DecisionRegistry {
             rec.chosen_by = None;
             rec.reason = None;
             rec.answered_at = None;
+            rec.answered_at_ms = None;
             rec.audit_after = None;
             rec.diverged_from_audit = None;
         }
@@ -409,19 +449,66 @@ impl DecisionRegistry {
         if let Some(parent) = self.telemetry_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
+        let answered_ms = rec.answered_at_ms.unwrap_or_else(now_unix_ms);
+        let created_ms = if rec.created_at_ms > 0 {
+            rec.created_at_ms
+        } else {
+            rec.created_at.saturating_mul(1000)
+        };
+        let latency_ms = answered_ms.saturating_sub(created_ms);
+        let chosen_opt = rec
+            .chosen_variant_id
+            .as_deref()
+            .and_then(|cid| rec.options.iter().find(|o| o.variant_id == cid));
+        let compact_options: Vec<Value> = rec
+            .options
+            .iter()
+            .map(|o| {
+                json!({
+                    "index": o.index,
+                    "variant_id": o.variant_id,
+                    "label": o.label,
+                    "axis": o.axis,
+                    "axis_value": o.axis_value,
+                    "note": o.note,
+                    "audit": o.audit,
+                })
+            })
+            .collect();
+        let audit_after_verdict = rec
+            .audit_after
+            .as_ref()
+            .and_then(|v| v.get("verdict"))
+            .and_then(|v| v.as_str());
+
         let line = json!({
+            "schema_version": 2,
             "ts": rec.answered_at.unwrap_or_else(now_unix),
+            "created_at_ms": created_ms,
+            "answered_at_ms": answered_ms,
+            "latency_ms": latency_ms,
             "decision_id": rec.id,
             "world_id": rec.world_id,
             "group": rec.group,
+            "task_id": rec.task_id,
+            "agent_id": rec.agent_id,
+            "model": rec.model,
+            "round": rec.round,
             "prompt": rec.prompt,
             "option_count": rec.options.len(),
             "chosen_index": rec.chosen_index,
             "chosen_variant_id": rec.chosen_variant_id,
+            "chosen_label": chosen_opt.map(|o| o.label.as_str()),
+            "chosen_axis": chosen_opt.map(|o| o.axis.as_str()),
+            "chosen_axis_value": chosen_opt.map(|o| o.axis_value.as_str()),
+            "chosen_blocking_count": chosen_opt.and_then(|o| o.audit.as_ref()).map(|a| a.blocking_count),
+            "chosen_advisory_count": chosen_opt.and_then(|o| o.audit.as_ref()).map(|a| a.advisory_count),
             "recommended_variant_id": rec.recommended_variant_id,
             "diverged_from_audit": rec.diverged_from_audit,
             "chosen_by": rec.chosen_by,
             "reason": rec.reason,
+            "audit_after_verdict": audit_after_verdict,
+            "options": compact_options,
         });
         if let Ok(mut f) = OpenOptions::new()
             .create(true)
@@ -430,6 +517,121 @@ impl DecisionRegistry {
         {
             let _ = writeln!(f, "{}", line);
         }
+    }
+
+    /// Read and aggregate `decision_choices.jsonl` preference telemetry (backward compatible with v1 & v2 lines).
+    pub fn read_choice_telemetry(
+        &self,
+        task_id: Option<&str>,
+        agent_id: Option<&str>,
+        limit: usize,
+    ) -> (Value, Vec<Value>) {
+        let mut entries: Vec<Value> = Vec::new();
+        if let Ok(raw) = std::fs::read_to_string(&self.telemetry_path) {
+            for line in raw.lines() {
+                let t = line.trim();
+                if t.is_empty() {
+                    continue;
+                }
+                let Ok(val) = serde_json::from_str::<Value>(t) else {
+                    continue;
+                };
+                if let Some(tid) = task_id
+                    && val.get("task_id").and_then(|x| x.as_str()) != Some(tid)
+                {
+                    continue;
+                }
+                if let Some(aid) = agent_id
+                    && val.get("agent_id").and_then(|x| x.as_str()) != Some(aid)
+                {
+                    continue;
+                }
+                entries.push(val);
+            }
+        }
+
+        let mut total_decisions = 0usize;
+        let mut human_decisions = 0usize;
+        let mut pairwise_pairs = 0usize;
+        let mut audit_compared = 0usize;
+        let mut diverged_count = 0usize;
+        let mut by_axis: HashMap<String, (usize, usize)> = HashMap::new(); // (total, diverged)
+
+        for e in &entries {
+            total_decisions += 1;
+            let by = e.get("chosen_by").and_then(|v| v.as_str()).unwrap_or("");
+            if by.starts_with("human") {
+                human_decisions += 1;
+            }
+            let opt_cnt = e
+                .get("options")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .or_else(|| {
+                    e.get("option_count")
+                        .and_then(|v| v.as_u64())
+                        .map(|n| n as usize)
+                })
+                .unwrap_or(0);
+            if opt_cnt >= 2 {
+                pairwise_pairs += opt_cnt - 1;
+            }
+            let axis = e
+                .get("chosen_axis")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("unspecified")
+                .to_string();
+            let slot = by_axis.entry(axis).or_insert((0, 0));
+            slot.0 += 1;
+            if let Some(div) = e.get("diverged_from_audit").and_then(|v| v.as_bool()) {
+                audit_compared += 1;
+                if div {
+                    diverged_count += 1;
+                    slot.1 += 1;
+                }
+            }
+        }
+
+        let divergence_rate = if audit_compared > 0 {
+            Some(((diverged_count as f64 / audit_compared as f64) * 10000.0).round() / 10000.0)
+        } else {
+            None
+        };
+        let agreement_rate = divergence_rate.map(|d| ((1.0 - d) * 10000.0).round() / 10000.0);
+
+        let mut axis_map = serde_json::Map::new();
+        let mut axis_keys: Vec<String> = by_axis.keys().cloned().collect();
+        axis_keys.sort();
+        for k in axis_keys {
+            if let Some(&(tot, div)) = by_axis.get(&k) {
+                axis_map.insert(
+                    k,
+                    json!({
+                        "total": tot,
+                        "diverged": div,
+                        "divergence_rate": if tot > 0 { ((div as f64 / tot as f64) * 10000.0).round() / 10000.0 } else { 0.0 },
+                    }),
+                );
+            }
+        }
+
+        let cap = limit.clamp(1, 2000);
+        let tail_start = entries.len().saturating_sub(cap);
+        let returned_entries = entries[tail_start..].to_vec();
+
+        let summary = json!({
+            "total_decisions": total_decisions,
+            "human_decisions": human_decisions,
+            "pairwise_pairs": pairwise_pairs,
+            "audit_compared": audit_compared,
+            "diverged_count": diverged_count,
+            "divergence_rate": divergence_rate,
+            "agreement_rate": agreement_rate,
+            "by_axis": axis_map,
+            "returned_entries": returned_entries.len(),
+        });
+        (summary, returned_entries)
     }
 }
 
@@ -460,13 +662,18 @@ pub async fn run_draft_variants(
         .map(|v| (v.name.clone(), v.thumbnail.clone()))
         .collect();
 
+    let preview_id = drafted
+        .variants
+        .iter()
+        .find(|v| v.audit.as_ref().map(|a| a.blocking_count).unwrap_or(0) == 0)
+        .or_else(|| drafted.variants.first())
+        .map(|v| v.id.clone());
     let compact_list: Vec<Value> = drafted
         .variants
         .iter()
-        .map(|v| v.compact_json(drafted.recommended_variant_id.as_deref()))
+        .map(|v| v.compact_json(None))
         .collect();
 
-    let rec_id = drafted.recommended_variant_id.clone();
     let group = drafted.group.clone();
     let bounds = drafted.bounds;
     let elapsed_ms = drafted.elapsed_ms;
@@ -476,8 +683,8 @@ pub async fn run_draft_variants(
         let mut w = wf.world.write();
         let _ = crate::variants::insert_drafted_variants(&mut w, drafted.variants);
         let dirty = if apply_rec
-            && let Some(ref rid) = rec_id
-            && let Ok((_, d)) = crate::variants::apply_variant(&mut w, rid)
+            && let Some(ref pid) = preview_id
+            && let Ok((_, d)) = crate::variants::apply_variant(&mut w, pid)
         {
             d
         } else {
@@ -491,7 +698,7 @@ pub async fn run_draft_variants(
             &state,
             &wf,
             applied_dirty,
-            &format!("预览推荐设计分支 ({})", group),
+            &format!("预览设计分支 ({})", group),
         );
     }
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
@@ -511,7 +718,6 @@ pub async fn run_draft_variants(
         "bounds": bounds,
         "count": compact_list.len(),
         "elapsed_ms": elapsed_ms,
-        "recommended_variant_id": rec_id,
         "variants": compact_list,
     });
     Ok((payload, thumbs))
@@ -613,16 +819,28 @@ pub fn run_ask_decision(
         });
     }
 
-    let recommended_variant_id = chosen_vars
-        .iter()
-        .min_by(|a, b| {
-            let ab = a.audit.as_ref().map(|x| x.blocking_count).unwrap_or(99);
-            let bb = b.audit.as_ref().map(|x| x.blocking_count).unwrap_or(99);
-            let ascore = a.audit.as_ref().map(|x| x.craft_score).unwrap_or(0);
-            let bscore = b.audit.as_ref().map(|x| x.craft_score).unwrap_or(0);
-            ab.cmp(&bb).then_with(|| bscore.cmp(&ascore))
-        })
-        .map(|v| v.id.clone());
+    // Neutral side-by-side presentation: omit opaque audit recommendation so humans pick visually.
+    let recommended_variant_id = None;
+
+    let task_id = args
+        .get("task_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let agent_id = args
+        .get("agent_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let model = args
+        .get("model")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let round = args
+        .get("round")
+        .and_then(|v| v.as_u64())
+        .map(|n| n.min(u32::MAX as u64) as u32);
 
     let rec = state.workflows.decisions.create(CreateDecisionSpec {
         world_id: wf.id.clone(),
@@ -632,6 +850,10 @@ pub fn run_ask_decision(
         options,
         recommended_variant_id,
         allow_multi,
+        task_id,
+        agent_id,
+        model,
+        round,
     })?;
 
     let ws_clients = wf
@@ -703,16 +925,16 @@ pub async fn run_answer_decision(
         id: opt.variant_id.clone(),
         prune_others,
     };
+    // Phase 1: Hold `world.write()` ONLY for the fast (~5-15ms) voxel commit and release it
+    // immediately so Studio & MCP readers never stall waiting on the post-merge craft audit!
     let wf_b = wf.clone();
     let commit_res = tokio::task::spawn_blocking(move || {
         let mut w = wf_b.world.write();
-        let (summary, dirty, pruned, audit_after) =
-            crate::variants::commit_variant_with_audit(&mut w, &commit_req)?;
+        let (summary, dirty, pruned) = crate::variants::commit_variant(&mut w, &commit_req)?;
         Ok::<_, String>((
             summary,
             dirty,
             pruned,
-            audit_after,
             w.info(),
             w.display_entities.clone(),
             crate::variants::list_variants(&w),
@@ -724,7 +946,7 @@ pub async fn run_answer_decision(
         DecisionError::InvalidOption(format!("Commit worker error: {}", e))
     })?;
 
-    let (summary, dirty, pruned, audit_after, info, displays, list) = match commit_res {
+    let (summary, dirty, pruned, info, displays, list) = match commit_res {
         Ok(ok) => ok,
         Err(e) => {
             state.workflows.decisions.rollback_to_pending(decision_id);
@@ -732,6 +954,7 @@ pub async fn run_answer_decision(
         }
     };
 
+    // Phase 2: Immediately push committed voxels & variant list to Studio 3D viewport!
     if !dirty.is_empty() {
         crate::server::broadcast_workflow_dirty(
             &state,
@@ -740,13 +963,6 @@ pub async fn run_answer_decision(
             &format!("敲定设计决策方案: {}", summary.name),
         );
     }
-
-    let final_rec = state
-        .workflows
-        .decisions
-        .finalize_answer(decision_id, audit_after.clone())
-        .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
-
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
         json!({
             "type": "display_entities_updated",
@@ -759,6 +975,23 @@ pub async fn run_answer_decision(
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
         json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
     ));
+
+    // Phase 3: Run post-merge `audit_craft` under a shared READ lock (zero reader blocking).
+    let wf_audit = wf.clone();
+    let audit_after = tokio::task::spawn_blocking(move || {
+        let w = wf_audit.world.read();
+        crate::weak_mode::run_craft_audit(&w, &json!({}))
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
+
+    let final_rec = state
+        .workflows
+        .decisions
+        .finalize_answer(decision_id, audit_after.clone())
+        .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
+
     let committed_msg = json!({
         "type": "variant_committed",
         "world_id": wf.id,
@@ -857,6 +1090,10 @@ mod tests {
             ],
             recommended_variant_id: Some("var-a".into()),
             allow_multi: false,
+            task_id: Some("T01_canal_station".into()),
+            agent_id: Some("agent_test".into()),
+            model: Some("test-model-1".into()),
+            round: Some(1),
         }
     }
 
@@ -903,6 +1140,24 @@ mod tests {
 
         let tel = std::fs::read_to_string(tmp.join("decision_choices.jsonl")).unwrap();
         assert!(tel.contains("\"diverged_from_audit\":true"));
+        assert!(tel.contains("\"schema_version\":2"));
+        assert!(tel.contains("\"task_id\":\"T01_canal_station\""));
+        assert!(tel.contains("\"chosen_axis\":\"roof_profile\""));
+        assert!(tel.contains("\"options\":["));
+        assert!(
+            !tel.contains("data:image/jpeg"),
+            "Telemetry must never embed raw base64 thumbnails"
+        );
+
+        let (summary, entries) =
+            reg.read_choice_telemetry(Some("T01_canal_station"), Some("agent_test"), 50);
+        assert_eq!(summary["total_decisions"], json!(1));
+        assert_eq!(summary["human_decisions"], json!(1));
+        assert_eq!(summary["pairwise_pairs"], json!(1));
+        assert_eq!(summary["diverged_count"], json!(1));
+        assert_eq!(summary["divergence_rate"], json!(1.0));
+        assert_eq!(summary["by_axis"]["roof_profile"]["diverged"], json!(1));
+        assert_eq!(entries.len(), 1);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

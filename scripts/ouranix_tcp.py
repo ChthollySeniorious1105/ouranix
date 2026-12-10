@@ -378,6 +378,60 @@ class OuranixTCP:
         """Declare verifiable architectural commitments (Intent Ledger) for the active world."""
         return self.call("inspect_region", {"mode": "set_intent", "intent": intent})
 
+    def set_refspec(self, **refspec: Any) -> Dict[str, Any]:
+        """Lock/calibrate persisted reference specification (`projects/<world_id>/refspec.json`)."""
+        return self.call("inspect_region", {"mode": "set_refspec", "refspec": refspec})
+
+    def get_refspec(self) -> Dict[str, Any]:
+        """Read active persisted reference specification (`refspec.json`) for the active world."""
+        return self.call("inspect_region", {"mode": "get_refspec"})
+
+    def analyze_ref(
+        self,
+        reference_image: str,
+        *,
+        ref_view: str = "all",
+        images: str = "paths",
+        width: int = 1280,
+        height: int = 840,
+        pose: Optional[str] = None,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """Analyze a reference image, write `refspec.json`, and return image paths + clean JSON (zero base64 bloat)."""
+        args: Dict[str, Any] = {
+            "preset": "analyze_ref",
+            "reference_image": reference_image,
+            "ref_view": ref_view,
+            "images": images,
+            "width": width,
+            "height": height,
+            **kw,
+        }
+        if pose:
+            args["pose"] = pose
+        return self.call("capture_camera", args)
+
+    def visual_hull(
+        self,
+        views: List[Dict[str, Any]],
+        *,
+        target_width: int = 24,
+        images: str = "paths",
+        pose: Optional[str] = None,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """Compute orthographic visual hull (refuses unknown/3-4 poses and degrades cleanly to structure-only)."""
+        args: Dict[str, Any] = {
+            "preset": "visual_hull",
+            "views": views,
+            "target_width": target_width,
+            "images": images,
+            **kw,
+        }
+        if pose:
+            args["pose"] = pose
+        return self.call("capture_camera", args)
+
     def compare_variants(self, variant_a: str = "current", variant_b: str = "", **kw: Any) -> Dict[str, Any]:
         """Pairwise A/B evaluation comparing two saved DesignVariants (or 'current' vs a variant)."""
         return self.call("inspect_region", {"mode": "compare_variants", "variant_a": variant_a, "variant_b": variant_b, **kw})
@@ -396,9 +450,10 @@ class OuranixTCP:
                 if isinstance(d, dict)
             )
             detail = defs or str(resp.get("summary") or data.get("message") or resp)
-            score = data.get("craft_score", "?")
-            grade = data.get("craft_grade", "?")
-            raise OuranixTCPError(f"audit_craft verdict={verdict_raw} ({score}/{grade}): {detail}")
+            budget = data.get("defect_budget") if isinstance(data.get("defect_budget"), dict) else {}
+            budget_txt = budget.get("summary_ascii") or budget.get("summary") or ""
+            suffix = f" [{budget_txt}]" if budget_txt else ""
+            raise OuranixTCPError(f"audit_craft verdict={verdict_raw}{suffix}: {detail}")
         return data or resp
 
     def see(

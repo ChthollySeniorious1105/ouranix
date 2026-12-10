@@ -154,16 +154,11 @@ pub(super) async fn mcp_http_handler(
 
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    let eff_profile =
-        crate::weak_mode::McpProfile::parse(q.profile.as_deref()).unwrap_or_else(|| {
-            if !domain_filter.include_domains.is_empty()
-                || !domain_filter.exclude_domains.is_empty()
-            {
-                crate::weak_mode::McpProfile::Full
-            } else {
-                crate::weak_mode::default_profile()
-            }
-        });
+    // Never silently escalate from `default_profile()` (e.g. `Progressive` or `--profile weak`)
+    // to `Full` merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
+    // slices of the full 51-tool catalog must explicitly pass `?profile=full`.
+    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
+        .unwrap_or_else(crate::weak_mode::default_profile);
     match crate::mcp::handle_mcp_payload_with_options(
         st,
         req,
@@ -276,16 +271,11 @@ pub(super) async fn mcp_messages_handler(
     let sid = q.session_id.clone();
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    let eff_profile =
-        crate::weak_mode::McpProfile::parse(q.profile.as_deref()).unwrap_or_else(|| {
-            if !domain_filter.include_domains.is_empty()
-                || !domain_filter.exclude_domains.is_empty()
-            {
-                crate::weak_mode::McpProfile::Full
-            } else {
-                crate::weak_mode::default_profile()
-            }
-        });
+    // Never silently escalate from `default_profile()` (e.g. `Progressive` or `--profile weak`)
+    // to `Full` merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
+    // slices of the full 51-tool catalog must explicitly pass `?profile=full`.
+    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
+        .unwrap_or_else(crate::weak_mode::default_profile);
     let resp_opt = crate::mcp::handle_mcp_payload_with_options(
         st.clone(),
         req,
@@ -939,12 +929,20 @@ pub(super) async fn api_set_config(
         if let Some(w) = req.last_world_id {
             uc.last_world_id = if w.trim().is_empty() { None } else { Some(w) };
         }
-        let _ = uc.save_atomic(&st.config_path);
-        uc.clone()
+        let save_err = uc.save_atomic(&st.config_path).err();
+        if let Some(ref err) = save_err {
+            eprintln!(
+                "[Ouranix] Failed to persist user config {:?}: {}",
+                st.config_path, err
+            );
+        }
+        (uc.clone(), save_err)
     };
+    let (uc_snap, persist_err) = uc_snap;
     Json(json!({
-        "ok": true,
-        "persisted": true,
+        "ok": persist_err.is_none(),
+        "persisted": persist_err.is_none(),
+        "persist_error": persist_err,
         "prompt_perturbation": pp_snap.to_json(),
         "default_mc_version": uc_snap.default_mc_version,
         "time_of_day": uc_snap.time_of_day,
@@ -1490,8 +1488,10 @@ pub(super) async fn api_audit_fix(
                     &wf,
                     dirty,
                     &format!(
-                        "一键修复 {} 项缺陷（{} -> {}）",
-                        report.fixed_count, report.before.craft_grade, report.after.craft_grade
+                        "一键修复 {} 项缺陷（阻断 {} -> {}）",
+                        report.fixed_count,
+                        report.before.blocking_defects,
+                        report.after.blocking_defects
                     ),
                 );
             }

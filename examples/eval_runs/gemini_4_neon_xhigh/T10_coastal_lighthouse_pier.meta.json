@@ -1,0 +1,29 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T10_coastal_lighthouse_pier",
+  "world_id": "bench_t10_coastal_lighthouse_pier",
+  "artifact": "T10_coastal_lighthouse_pier.litematic",
+  "engine_audit_json": "engine_audits/T10_coastal_lighthouse_pier.engine_audit.json",
+  "render_png": "renders/T10_coastal_lighthouse_pier.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 52,
+  "wall_sec": 974.1,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a grounded 42-block-tall tapered coastal stone lighthouse with an interior walkable spiral staircase ascending to a brightly lit 360-degree glazed Fresnel lantern room and ribbed oxidized-copper cupola, structurally attached to a furnished stone-and-timber keeper's cottage on a terraced stone seawall headland. Bordered the headland with deep contiguous coastal harbor water crossed by a walkable piling-supported timber pier, cargo boat-dock arm with hoist davit, moored supply sailboat, breakwater beacon landing, coastal boulders, and windswept pines, achieving a zero-blocking-defect PASS craft audit.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 12,
+    "failed_requirements": [
+      "R04_coherent_palette"
+    ]
+  }
+}

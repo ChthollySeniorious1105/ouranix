@@ -1,0 +1,28 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T18_alchemist_observatory",
+  "run_id": 38,
+  "world_id": "bench_ds38_alchemist_observatory",
+  "artifact": "T18_alchemist_observatory.litematic",
+  "engine_audit_json": "engine_audits/T18_alchemist_observatory.engine_audit.json",
+  "render_png": "renders/T18_alchemist_observatory.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 53,
+  "wall_sec": 913,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Scholar's Observatory & Alchemy Study (观星台与炼金工坊); 10015 blocks; engine audit PASS; independent L1 11/11.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}

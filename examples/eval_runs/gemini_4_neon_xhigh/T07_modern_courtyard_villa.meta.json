@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T07_modern_courtyard_villa",
+  "world_id": "bench_t07_modern_courtyard_villa",
+  "artifact": "T07_modern_courtyard_villa.litematic",
+  "engine_audit_json": "engine_audits/T07_modern_courtyard_villa.engine_audit.json",
+  "render_png": "renders/T07_modern_courtyard_villa.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 58,
+  "wall_sec": 737.73,
+  "fix_rounds": 4,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a two-story minimalist concrete-and-timber cantilevered courtyard villa on a grounded hillside estate featuring expansive recessed floor-to-ceiling glazing, vertical spruce sun louvers, a sculptural board-formed concrete stair and hearth core, a dramatic 8-block cantilevered upper master suite, and a rooftop glass solarium. Completed fully walkable, warmly lit furnished interiors across both floors alongside a dark-slate reflective lap pool with floating stepping stones, a secondary under-cantilever reflecting court, a sunken firepit lounge, Zen raked-stone and moss gardens, bamboo screens, and curated specimen trees, passing all craft, enclosure, interior, and micro-detail audits.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

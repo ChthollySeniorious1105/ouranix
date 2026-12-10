@@ -29,18 +29,20 @@
     {
       "id": "R03_pitched_or_curved_roof",
       "category": "envelope",
-      "description": "Upper roofline (y >= ground_y + 10) uses at least 24 sloped roof blocks (stairs/slabs) across at least 3 distinct Y elevations.",
+      "description": "Upper roofline (y >= ground_y + 10) uses at least 24 sloped roof blocks (stairs/slabs) across at least 3 distinct wide roof elevations (each >= 6 blocks wide & >= 6 sloped blocks).",
       "predicate": "pitched_roof_profile",
       "params": {
         "min_y_above_ground": 10,
         "min_sloped_blocks": 24,
-        "min_distinct_y_levels": 3
+        "min_distinct_y_levels": 3,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
       }
     },
     {
       "id": "R04_architectural_detail_ratio",
       "category": "detail",
-      "description": "Non-full-cube architectural blocks (stairs, slabs, walls, fences, doors, trapdoors, glass panes, iron bars, lanterns) account for at least 8.0% of architectural blocks.",
+      "description": "Elevated tectonic non-full-cube blocks (stairs, slabs, walls, fences, doors, trapdoors, panes, bars, lanterns at y >= ground_y + 2; excluding floor carpets/beds/banners) account for at least 8.0% of architectural blocks.",
       "predicate": "non_cube_arch_ratio",
       "params": {
         "min_ratio": 0.08
@@ -49,10 +51,11 @@
     {
       "id": "R05_material_state_variety",
       "category": "palette",
-      "description": "Exported artifact contains at least 20 distinct block states (block name + properties), avoiding monochrome single-block boxes.",
+      "description": "Exported artifact contains at least 20 distinct block states while maintaining >= 55% horizontal material-family neighbor coherence (defeats random multi-block noise spam).",
       "predicate": "unique_block_states",
       "params": {
-        "min_states": 20
+        "min_states": 20,
+        "min_neighbor_coherence": 0.55
       }
     },
     {
@@ -85,10 +88,12 @@
     {
       "id": "R09_interior_furnishings",
       "category": "interior_site",
-      "description": "At least 6 functional/furnishing blocks (bookshelves, carpets, lecterns, crafting tables, barrels, chests, beds, pots, benches/tables, etc.) exist in the build.",
+      "description": "At least 6 functional/furnishing blocks (bookshelves, lecterns, crafting tables, barrels, chests, beds, benches/tables, etc., excluding floor carpets) sit inside roof-sheltered interior space.",
       "predicate": "furnishing_blocks",
       "params": {
-        "min_count": 6
+        "min_count": 6,
+        "exclude_carpets": true,
+        "require_interior": true
       }
     },
     {
@@ -113,12 +118,14 @@
     {
       "id": "R12_clocktower_landmark",
       "category": "site_prompt",
-      "description": "A distinct tall tower/spire rises at least 26 blocks above ground with a slender crown (top 8 blocks footprint <= 14x14).",
+      "description": "A distinct tall tower/spire rises at least 26 blocks above ground with an articulated crown (top 8 blocks footprint 3..=14 and >= 4 tectonic/fenestration/light detail blocks, rejecting bare 2x2 sticks).",
       "predicate": "vertical_tower_landmark",
       "params": {
         "min_height_above_ground": 26,
         "crown_band_height": 8,
-        "max_crown_span": 14
+        "min_crown_span": 3,
+        "max_crown_span": 14,
+        "min_crown_detail_blocks": 4
       }
     }
   ]

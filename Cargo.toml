@@ -1,10 +1,20 @@
+[workspace]
+members = [
+    ".",
+    "crates/ouranix-core",
+    "crates/ouranix-io",
+    "crates/ouranix-mcp",
+]
+exclude = ["fuzz"]
+resolver = "2"
+
 [package]
 name = "ouranix"
-version = "1.5.7"
+version = "1.6.6"
 edition = "2024"
 rust-version = "1.89"
 license = "AGPL-3.0-or-later"
-description = "Native Rust + wgpu Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7) 3D architectural studio, 50-tool MCP server, Pure-TCP weak-model engine, and local offline renderer"
+description = "Native Rust + wgpu Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7) 3D architectural studio, 51-tool MCP server, Pure-TCP weak-model engine, and local offline renderer"
 
 [lib]
 name = "ouranix"
@@ -21,8 +31,12 @@ harness = false
 [features]
 default = ["embed-web"]
 embed-web = []
+lock-debug = ["ouranix-core/lock-debug", "parking_lot/deadlock_detection"]
 
 [dependencies]
+ouranix-core = { path = "crates/ouranix-core" }
+ouranix-io = { path = "crates/ouranix-io" }
+ouranix-mcp = { path = "crates/ouranix-mcp" }
 axum = { version = "0.8", features = ["ws", "json"] }
 base64 = "0.22"
 bytemuck = { version = "1", features = ["derive"] }
@@ -42,6 +56,10 @@ ureq = { version = "3", default-features = false, features = ["rustls-no-provide
 # Note: wgpu 24 unconditionally enables `wgc/vulkan` on Windows & Linux via target-cfg dependencies.
 wgpu = { version = "24", default-features = false, features = ["dx12", "metal", "wgsl"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+parking_lot = { version = "0.12", features = ["deadlock_detection"] }
+proptest = "1"
 
 [profile.release]
 opt-level = 3

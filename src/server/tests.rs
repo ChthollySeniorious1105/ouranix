@@ -172,11 +172,10 @@ mod brush_tests {
     ) -> Arc<AppState> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
-            assets.clone(),
-            tmp.join("mods"),
-        )));
-        let lib = Arc::new(parking_lot::RwLock::new(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods")),
+        ));
+        let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
             crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
         ));
         let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
@@ -207,6 +206,8 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(AuthExchangeStore::new())),
         })
     }
 
@@ -362,29 +363,161 @@ mod brush_tests {
             r_auth
         );
 
-        // 3. Static `/` with `?token=` immediately redirects (303 See Other -> `/`) with HttpOnly cookie & no-store
-        //    so `?token=` never persists in the URL bar, browser history, or Referer header!
-        let r_ui = send_raw_http(addr, "GET /?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
-        let r_ui_lc = r_ui.to_lowercase();
+        // 2b. Query `?token=` MUST be REJECTED (401 + QUERY_TOKEN_REMOVED) on ALL endpoints (header/cookie-only!)
+        let r_q_mcp = send_raw_http(addr, "GET /mcp?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        let r_q_mcp_lc = r_q_mcp.to_lowercase();
         assert!(
-            r_ui.starts_with("HTTP/1.1 303"),
-            "Static /?token= must 303-redirect to strip token from URL: {}",
-            r_ui
+            r_q_mcp.starts_with("HTTP/1.1 401"),
+            "Query ?token= on /mcp must be rejected with 401 (header-only): {}",
+            r_q_mcp
         );
         assert!(
-            r_ui_lc.contains("location: /"),
-            "Must redirect to clean /: {}",
-            r_ui
+            r_q_mcp_lc.contains("deprecation: true") && r_q_mcp.contains("QUERY_TOKEN_REMOVED"),
+            "Query ?token= rejection must carry Deprecation header & QUERY_TOKEN_REMOVED code: {}",
+            r_q_mcp
+        );
+        let r_q_api = send_raw_http(addr, "GET /api/worlds?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(
+            r_q_api.starts_with("HTTP/1.1 401"),
+            "Query ?token= on /api/worlds must be rejected with 401: {}",
+            r_q_api
+        );
+
+        // 3. Removed legacy `GET /?token=` & `GET /manual?token=` MUST be rejected with 401 (NO Set-Cookie!)
+        let r_ui_tok = send_raw_http(addr, "GET /?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        let r_ui_tok_lc = r_ui_tok.to_lowercase();
+        assert!(
+            r_ui_tok.starts_with("HTTP/1.1 401"),
+            "Removed GET /?token= must return 401 Unauthorized: {}",
+            r_ui_tok
         );
         assert!(
-            r_ui_lc.contains("set-cookie: ouranix_token=s3cr3t-tok"),
-            "Must set auth cookie: {}",
-            r_ui
+            r_ui_tok.contains("QUERY_TOKEN_REMOVED") && !r_ui_tok_lc.contains("set-cookie:"),
+            "Removed GET /?token= must emit QUERY_TOKEN_REMOVED and NEVER set a cookie: {}",
+            r_ui_tok
+        );
+        let r_man_tok = send_raw_http(addr, "GET /manual?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(
+            r_man_tok.starts_with("HTTP/1.1 401")
+                && !r_man_tok.to_lowercase().contains("set-cookie:"),
+            "Removed GET /manual?token= must return 401 and NEVER set a cookie: {}",
+            r_man_tok
+        );
+
+        // 3b. One-time short-TTL exchange code flow (`POST /api/auth/exchange` -> `GET /?code=<nonce>`)
+        // Unauthenticated mint MUST fail with 401
+        let r_ex_unauth = send_raw_http(
+            addr,
+            "POST /api/auth/exchange HTTP/1.1\r\nHost: lan-box.internal:7860\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+        )
+        .await;
+        assert!(
+            r_ex_unauth.starts_with("HTTP/1.1 401"),
+            "Unauthenticated POST /api/auth/exchange must be 401: {}",
+            r_ex_unauth
+        );
+        // Authenticated mint via Bearer header succeeds and returns a 48-char one-time code
+        let r_ex = send_raw_http(
+            addr,
+            "POST /api/auth/exchange HTTP/1.1\r\nHost: lan-box.internal:7860\r\nAuthorization: Bearer s3cr3t-tok\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"ttl_secs\":30}",
+        )
+        .await;
+        assert!(
+            r_ex.starts_with("HTTP/1.1 200")
+                && r_ex.to_lowercase().contains("cache-control: no-store"),
+            "Authenticated POST /api/auth/exchange must return 200 no-store: {}",
+            r_ex
+        );
+        let ex_body = r_ex.split("\r\n\r\n").nth(1).unwrap_or("");
+        let ex_json: Value = serde_json::from_str(ex_body).expect("parse exchange json");
+        let code1 = ex_json["code"].as_str().expect("exchange code").to_string();
+        assert_eq!(code1.len(), 48);
+        assert_eq!(ex_json["expires_in_secs"].as_u64(), Some(30));
+
+        // First redemption via `GET /?code=<nonce>` -> 303 See Other to `/` + HttpOnly cookie + no-store
+        let r_ui_code = send_raw_http(
+            addr,
+            &format!(
+                "GET /?code={} HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n",
+                code1
+            ),
+        )
+        .await;
+        let r_ui_code_lc = r_ui_code.to_lowercase();
+        assert!(
+            r_ui_code.starts_with("HTTP/1.1 303"),
+            "Valid GET /?code= must 303-redirect to /: {}",
+            r_ui_code
         );
         assert!(
-            r_ui_lc.contains("cache-control: no-store"),
-            "Must disable caching on token redirect: {}",
-            r_ui
+            r_ui_code_lc.contains("location: /")
+                && r_ui_code_lc.contains(
+                    "set-cookie: ouranix_token=s3cr3t-tok; path=/; httponly; samesite=lax"
+                )
+                && r_ui_code_lc.contains("cache-control: no-store"),
+            "GET /?code= must set HttpOnly cookie, no-store, and strip query via 303: {}",
+            r_ui_code
+        );
+
+        // Second redemption (replay!) MUST fail with 401 INVALID_OR_EXPIRED_EXCHANGE_CODE
+        let r_replay = send_raw_http(
+            addr,
+            &format!(
+                "GET /?code={} HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n",
+                code1
+            ),
+        )
+        .await;
+        assert!(
+            r_replay.starts_with("HTTP/1.1 401")
+                && r_replay.contains("INVALID_OR_EXPIRED_EXCHANGE_CODE")
+                && !r_replay.to_lowercase().contains("set-cookie:"),
+            "Replayed one-time code must be rejected with 401: {}",
+            r_replay
+        );
+
+        // Mint a second code and redeem it via `POST /api/auth/session` with `{"code":"..."}`
+        let r_ex2 = send_raw_http(
+            addr,
+            "POST /api/auth/exchange HTTP/1.1\r\nHost: lan-box.internal:7860\r\nAuthorization: Bearer s3cr3t-tok\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let ex2_json: Value =
+            serde_json::from_str(r_ex2.split("\r\n\r\n").nth(1).unwrap_or("")).unwrap();
+        let code2 = ex2_json["code"].as_str().unwrap().to_string();
+        let sess_code_body = format!(r#"{{"code":"{}"}}"#, code2);
+        let r_sess_code = send_raw_http(
+            addr,
+            &format!(
+                "POST /api/auth/session HTTP/1.1\r\nHost: lan-box.internal:7860\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                sess_code_body.len(),
+                sess_code_body
+            ),
+        )
+        .await;
+        assert!(
+            r_sess_code.starts_with("HTTP/1.1 200")
+                && r_sess_code
+                    .to_lowercase()
+                    .contains("set-cookie: ouranix_token=s3cr3t-tok"),
+            "POST /api/auth/session with valid one-time code must set HttpOnly cookie: {}",
+            r_sess_code
+        );
+        // Replay code2 via POST /api/auth/session must also fail with 401
+        let r_sess_code_replay = send_raw_http(
+            addr,
+            &format!(
+                "POST /api/auth/session HTTP/1.1\r\nHost: lan-box.internal:7860\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                sess_code_body.len(),
+                sess_code_body
+            ),
+        )
+        .await;
+        assert!(
+            r_sess_code_replay.starts_with("HTTP/1.1 401")
+                && r_sess_code_replay.contains("INVALID_OR_EXPIRED_EXCHANGE_CODE"),
+            "Replayed code on POST /api/auth/session must be rejected: {}",
+            r_sess_code_replay
         );
 
         // 4. POST /api/auth/session sets HttpOnly cookie cleanly without putting token in any URL
@@ -446,6 +579,32 @@ mod brush_tests {
 
         srv2.abort();
         let _ = fs::remove_dir_all(&tmp2);
+    }
+
+    #[test]
+    fn test_auth_exchange_store_expiry_single_use_and_bound() {
+        let mut store = AuthExchangeStore::new();
+        // Expired entry is never accepted
+        let past = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(5))
+            .unwrap_or_else(std::time::Instant::now);
+        store.insert_with_expiry_for_test("expired-nonce-123".to_string(), past);
+        assert!(!store.consume("expired-nonce-123"));
+
+        // Minted code succeeds exactly once, TTL is clamped to [5, 300]
+        let (c_min, ttl_min) = store.mint(1);
+        assert_eq!(ttl_min, 5);
+        assert_eq!(c_min.len(), 48);
+        assert!(store.consume(&c_min));
+        assert!(
+            !store.consume(&c_min),
+            "second consume must fail (single-use)"
+        );
+
+        let (c_max, ttl_max) = store.mint(9999);
+        assert_eq!(ttl_max, 300);
+        assert!(store.consume(&c_max));
+        assert!(!store.consume(""));
     }
 
     #[test]
@@ -554,14 +713,14 @@ mod brush_tests {
         .unwrap();
 
         // Build an isolated ModRegistry backed ONLY by tmp/assets + tmp/client_jars (empty, OS auto-scan off!)
-        let mods = Arc::new(parking_lot::RwLock::new(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
             crate::mods::ModRegistry::init_with_auto_mc_jar(
                 tmp_assets.clone(),
                 tmp.join("mods"),
                 false,
             ),
         ));
-        let lib = Arc::new(parking_lot::RwLock::new(
+        let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
             crate::library::AssetLibrary::init(tmp.join("library"), tmp_assets.clone(), None),
         ));
         let wf = WorkflowManager::init(tmp_assets.clone(), tmp.join("projects"), mods.clone());
@@ -590,6 +749,8 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(AuthExchangeStore::new())),
         });
         let app = build_router(st.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -795,14 +956,14 @@ mod brush_tests {
         let _ = fs::remove_dir_all(&tmp);
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let mods = Arc::new(parking_lot::RwLock::new(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
             crate::mods::ModRegistry::init_with_auto_mc_jar(
                 assets.clone(),
                 tmp.join("mods"),
                 false,
             ),
         ));
-        let lib = Arc::new(parking_lot::RwLock::new(
+        let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
             crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
         ));
         let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
@@ -835,6 +996,8 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(AuthExchangeStore::new())),
         });
 
         let app = build_router(st.clone());
@@ -979,14 +1142,14 @@ mod brush_tests {
         let _ = fs::remove_dir_all(&tmp);
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let mods = Arc::new(parking_lot::RwLock::new(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
             crate::mods::ModRegistry::init_with_auto_mc_jar(
                 assets.clone(),
                 tmp.join("mods"),
                 false,
             ),
         ));
-        let lib = Arc::new(parking_lot::RwLock::new(
+        let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
             crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
         ));
 
@@ -1016,6 +1179,8 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(AuthExchangeStore::new())),
         });
         let listener_a = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr_a = listener_a.local_addr().unwrap();
@@ -1081,6 +1246,8 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(AuthExchangeStore::new())),
         });
         let listener_b = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr_b = listener_b.local_addr().unwrap();

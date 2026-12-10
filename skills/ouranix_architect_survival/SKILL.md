@@ -13,7 +13,7 @@ description: >-
 
 # Ouranix Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看建筑指南
 
-面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，Windows & macOS，49 原生工具）的**生存写实向建筑与造景工作流**。
+面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，Windows & macOS，51 原生工具）的**生存写实向建筑与造景工作流**。
 
 > 如需**纯色彩油画渐变、反重力浮空植被与主动使用展示实体/隐形展示框/盔甲架**，请切至姐妹技能 **`ouranix_architect_color`**。本技能专注**真实重力落地、生存可手撸（配潜影盒 BOM + 乐高逐层建造说明书 `.html` + Litematica v7）、`0.6×1.8` 室内可游览动线与严格按需特效红线**。
 
@@ -21,12 +21,18 @@ description: >-
 
 ## 铁律红线（绝对优先）
 
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格建议、比例参考、配色习惯、工具路线或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的“铁律”否决或擅自篡改用户的明确指令（仅系统安全与合法合规边界除外）。
+
+0. **主动上网查真实资料 + `v1.6.0` 精确参数查证**：
+   - 遇到具体历史/地域建筑流派、真实地标或陌生题材，**只要环境具备联网搜索/浏览能力，动工前应主动多上网查阅真实建筑资料、立面比例、平面格局、构造细节与实景参考图**，以真实视觉比例为准、不死套硬编码数值（离线环境按建筑常识推进）。
+   - 不确定结构参数时先调 `ouranix_discover_tools(tool=..., kind|action=...)` 获取 ≤2KB 单 kind 精确 schema 与示例；每次建筑写入必传 `part_id`（便于局部返修与隔离），写操作支持 `op_id`（幂等防重做）、`dry_run: true`（预演）与 `expected_revision`。
+
 1. **双引擎各展所长（Pragmatic Hybrid Craft）**（完整工具参数路由见 [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md)）：
    - **地形、坡地 18 手法接地与水力侵蚀**：落建筑前先 `ouranix_survey_map(include_constraints=true)` 读坡度/排水/台地，再用 `ouranix_build_structure(kind="site_grounding", technique="auto"|"plinth"|"terrace"|"drop_floor"|"stilts"|"cantilever")` 依山接地；宏观山川/浮岛用 `sculpt_terrain` / `erode_terrain` / `terrain_brush` / `sky_island`。
    - **大建筑（`>= 32` 格）三阶流**：① `macro_massing(phase="greybox", wings=[...])` + `capture_camera(preset="multiscale")` 审远景剪影、第五立面、中观立面与 1.62m 人视四联图；② 切 `phase="meso"|"detailed"`（或 `cga_facade` / `multi_wing_roof` / `urban_parcel_fabric`）；③ 大墙用 `replace_blocks(macro_painting=true, exclude_gravity=true)` 刷宽笔触风化；④ 终审跑 `inspect_region(mode="audit_macro"|"text_audit")`。
    - **中式/东亚古建弹性比例与零漏风审计**：飞檐厚度必须随柱高/短跨缩放——小体量（柱高 `4~6`、短跨 `≤14`）保 `0.5~1.5` 格轻薄檐（`double_rafter=false`、可关 `rafter_structure=false`、剪边 `0~1`）；中体量（`15~26`）用 `1.5~2.5` 格单层檐椽；仅宏伟大殿（柱高 `≥11`、短跨 `≥28`）展开完整五层重椽（`2.5~4` 格）。规整殿堂用 `chinese_column_grid(clear_stale_columns=true)` + `east_asian_roof`（同窑口 3D 凹凸瓦垄、忌平瓦斑马噪点）；`audit_chinese` / `audit_enclosure` 作诊断助手（视觉比例高于刷分），封闭漏风可用 `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` 局部补封。
    - **通用几何、室内软装与真骨架园林**：曲面顶/拱顶/穹顶/玫瑰窗用 `parametric_roof` / `parametric_vault`；室内楼板/柱网/防碰头楼梯/语义软装用 `interior_structure(furnish=true, room_type|story_rooms=...)`；斜向无破洞构筑用 `build_rotated`；自定义截面沿 3D 曲线放样用 `sculpt_curve(loft_bounds=...)`；自然造景用 `tree` / `garden_rock` / `waterfall` / `garden_path` / `garden_bridge` 与 `scatter_forest`（告别棒棒糖球树）。
-   - **微雕与批量流式写入**：细节拱券/倒角/线脚给 `eval_sculpt` 或 `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true` 自动编译楼梯/半砖/活板门/栅栏；表层风化用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`；复杂程序化群落搭配 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py)（`OuranixCanvas(world_id=...)`）分段 `flush`。
+   - **微雕与批量流式写入**：细节拱券/倒角/线脚给 `eval_sculpt` 或 `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true` 自动编译单格单材质楼梯/半砖/活板门/栅栏（**勿用于 1~2 格多材质薄飞檐尖，此类直写显式方块状态**）；表层风化用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`；复杂程序化群落搭配 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py)（`OuranixCanvas(world_id=...)`）分段 `flush`。
    - **三级树「一对多共性学习」+ 无硬词池词块微扰（默认开启）**：
      - 开工前优先调 `ouranix_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`（或单调 `action="perturb_prompt"` / `study_library_cluster`）：引擎按熵种子抽 2~8 个差异范例（省略原始体素），输出 **`shared_invariants` + `variation_axes`** 供原创第 `N+1` 个设计（禁止 1:1 照抄）；同步无损拆块概率开槽并抽取未锁定物理坐标 `orthogonal_coords`（地势/朝向/体量/时节），由模型自主扩充不设硬编码词池。**若用户要求严格字面执行，传 `perturb_prompt=false`（或关 Ouranix Studio `🎲` 开关）即可直通**。一级 `list_mod_blocks` 自动返回 `family_cluster_summary`；格式塔四律仅作启发，允许可控随机混搭。
 
@@ -66,7 +72,7 @@ description: >-
 | **微型建筑精雕（`<= 28×28`）** | 建造小屋、茶室、商铺、铁匠铺、凉亭、庭院微宅前（必读） | [references/micro-architecture-craft.md](./references/micro-architecture-craft.md) |
 | **室内精装、动线与审计** | 规划室内分区、净空、叙事家具与跑 `audit_interior` / `interior_rooms` / `underside` 前 | [references/interior-craft-and-audit.md](./references/interior-craft-and-audit.md) |
 | **参考图识图与并排校核** | 用户提供参考照片/截图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
-| **双引擎 49 工具选型** | 查原生工具与 Python OVOX 详细参数、版本差异与避坑清单前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
+| **双引擎 51 工具选型** | 查原生工具与 Python OVOX 详细参数、版本差异与避坑清单前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **配色审美与看图门控** | 定材料表 `PAL`、布光、快检镜头与终审规范前 | [references/palettes-and-taste-gate.md](./references/palettes-and-taste-gate.md) |
 | **主奇观与高阶构图** | 大型城池/地标拔高视觉戏剧性时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
 | **Python OVOX 辅助库** | 用 Python 生成批量体块时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

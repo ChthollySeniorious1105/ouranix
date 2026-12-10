@@ -1,0 +1,138 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T01_canal_station",
+  "title": "Canal-Side Clocktower Station (临水钟楼驿站)",
+  "category": "civic_waterfront",
+  "difficulty": "hard",
+  "recommended_decision_axes": [
+    "roof_profile",
+    "palette_shift"
+  ],
+  "prompt": "Build a canal-side clocktower station: a multi-story walkable brick/stone station hall with a pitched or curved roof and framed architectural detail, furnished and lit interior, a rising clocktower landmark above the main roofline, a waterway canal along the quay, and a walkable bridge spanning the canal.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 16x12.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 16,
+        "min_minor_span": 12
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 15 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 15
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 8.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 20 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 20,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 12 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 12
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.0 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.0
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 4 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 4
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 6 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 6,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_pitched_roof",
+      "category": "envelope",
+      "description": "Pitched roof spans >= 24 sloped blocks across >= 3 wide Y elevations.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 10,
+        "min_sloped_blocks": 24,
+        "min_distinct_y_levels": 3,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
+      }
+    },
+    {
+      "id": "R10_canal_water",
+      "category": "site_prompt",
+      "description": "Contiguous canal water body >= 60 water blocks.",
+      "predicate": "contiguous_water_body",
+      "params": {
+        "min_water_blocks": 60
+      }
+    },
+    {
+      "id": "R11_canal_bridge",
+      "category": "site_prompt",
+      "description": "Walkable bridge deck >= 8 columns over water with >= 2 headroom.",
+      "predicate": "bridge_over_water",
+      "params": {
+        "min_deck_columns": 8,
+        "min_headroom": 2
+      }
+    },
+    {
+      "id": "R12_clocktower",
+      "category": "site_prompt",
+      "description": "Articulated clocktower landmark rising >= 26 blocks above ground.",
+      "predicate": "vertical_tower_landmark",
+      "params": {
+        "min_height_above_ground": 26,
+        "crown_band_height": 8,
+        "min_crown_span": 3,
+        "max_crown_span": 14,
+        "min_crown_detail_blocks": 4
+      }
+    }
+  ]
+}

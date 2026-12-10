@@ -79,11 +79,11 @@ fn test_mcp_batch_and_standard_probe_methods() {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_mcp_universal");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -112,6 +112,10 @@ fn test_mcp_batch_and_standard_probe_methods() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -234,11 +238,11 @@ fn test_v114_self_healing_error_hints_and_capture_dedup() {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_v114_dx_upgrades");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -267,6 +271,10 @@ fn test_v114_self_healing_error_hints_and_capture_dedup() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -360,11 +368,11 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_v120_weak_profile");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -393,6 +401,10 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Flagship Full profile still returns exact 51 tools & zero _weak_coach!
@@ -494,7 +506,7 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             let _ = execute_tool_with_profile(
                 st.clone(),
                 "ouranix_build_structure",
-                &json!({ "world_id": "wk2", "kind": "hall_box", "style": "medieval", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks" }),
+                &json!({ "world_id": "wk2", "part_id": "main_hall", "kind": "hall_box", "style": "medieval", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
             )
@@ -578,11 +590,11 @@ fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
                 crate::projects::now_unix()
             ));
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -611,6 +623,10 @@ fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // Seed world with a small solid block and save initial asset so paste/scatter has a real target
@@ -678,14 +694,14 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
                 std::process::id()
             ));
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(
                 crate::mods::ModRegistry::init_with_auto_mc_jar(
                     assets.clone(),
                     tmp.join("mods"),
                     false,
                 ),
             ));
-            let lib = Arc::new(parking_lot::RwLock::new(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
                 crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
             ));
             let workflows =
@@ -715,6 +731,10 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
                 tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
                 capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
                 weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Missing required param -> structured {code, message, fix}
@@ -925,6 +945,144 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
             .unwrap();
             assert_eq!(r_dup["result"]["isError"], true);
             assert_eq!(r_dup["result"]["error"]["code"], "DECISION_ALREADY_ANSWERED");
+
+            let _ = std::fs::remove_dir_all(&tmp);
+        });
+}
+
+#[test]
+fn test_mcp_atomic_audit_include_preview_and_unnamed_write_warning() {
+    tokio::runtime::Runtime::new()
+        .expect("tokio runtime")
+        .block_on(async {
+            let (st, tmp) = crate::server::make_test_app_state("mcp_atomic_audit_warn");
+
+            // 1. Writing >= 64 architectural blocks WITHOUT `part_id` must emit `unnamed_write_warning`!
+            let r_fill = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 60, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_fill_box",
+                        "arguments": {
+                            "world_id": "atomic_w",
+                            "x0": 0, "y0": 64, "z0": 0,
+                            "x1": 4, "y1": 68, "z1": 4,
+                            "block": "stone_bricks"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            let fill_json: Value =
+                serde_json::from_str(r_fill["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert!(
+                fill_json["unnamed_write_warning"]
+                    .as_str()
+                    .map(|s| s.contains("part_id"))
+                    .unwrap_or(false),
+                "Large unnamed write must warn about part_id: {}",
+                fill_json
+            );
+
+            // 2. Named write registers part_id cleanly without warning
+            let r_named = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 61, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_fill_box",
+                        "arguments": {
+                            "world_id": "atomic_w",
+                            "part_id": "tower_base",
+                            "x0": 6, "y0": 64, "z0": 0,
+                            "x1": 10, "y1": 68, "z1": 4,
+                            "block": "deepslate_bricks"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            let named_json: Value =
+                serde_json::from_str(r_named["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert!(
+                named_json.get("unnamed_write_warning").is_none(),
+                "Named write must not emit unnamed_write_warning: {}",
+                named_json
+            );
+
+            // 3. Atomic `ouranix_inspect_region(mode="audit_craft", include_preview=true)` returns [image, text]
+            //    with identical world_id/world_rev/parts_count across audit and preview!
+            let r_aud = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 62, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_inspect_region",
+                        "arguments": {
+                            "world_id": "atomic_w",
+                            "mode": "audit_craft",
+                            "include_preview": true,
+                            "preview_mode": "parts_color",
+                            "preview_preset": "front_right"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            let aud_content = r_aud["result"]["content"].as_array().unwrap();
+            assert_eq!(
+                aud_content.len(),
+                2,
+                "include_preview=true must return [image, text]"
+            );
+            assert_eq!(aud_content[0]["type"], "image");
+            let aud_json: Value =
+                serde_json::from_str(aud_content[1]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(aud_json["world_id"], "atomic_w");
+            assert_eq!(aud_json["snapshot_consistent"], true);
+            assert_eq!(aud_json["parts_count"], 1);
+            assert_eq!(aud_json["preview"]["world_id"], "atomic_w");
+            assert_eq!(aud_json["preview"]["world_rev"], aud_json["world_rev"]);
+
+            // 4. Atomic `ouranix_capture_camera(include_audit=true)` returns [image, text] with embedded matching audit_craft!
+            let r_cam = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 63, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_capture_camera",
+                        "arguments": {
+                            "world_id": "atomic_w",
+                            "preset": "front_right",
+                            "width": 320,
+                            "height": 180,
+                            "include_audit": true
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            let cam_content = r_cam["result"]["content"].as_array().unwrap();
+            assert_eq!(cam_content.len(), 2);
+            assert_eq!(cam_content[0]["type"], "image");
+            let cam_json: Value =
+                serde_json::from_str(cam_content[1]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(cam_json["world_id"], "atomic_w");
+            assert_eq!(cam_json["snapshot_consistent"], true);
+            assert_eq!(cam_json["audit_craft"]["world_id"], "atomic_w");
+            assert_eq!(cam_json["audit_craft"]["world_rev"], cam_json["world_rev"]);
+            assert_eq!(cam_json["audit_craft"]["parts_count"], 1);
 
             let _ = std::fs::remove_dir_all(&tmp);
         });

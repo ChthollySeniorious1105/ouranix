@@ -26,17 +26,17 @@ description: >-
    - `1.21.11/26.3`：`pale_oak_planks`/`stripped_pale_oak_log`/`pale_oak_trapdoor`、`tuff_bricks`/`polished_tuff`、`iron_chain`/`copper_grate`；
    - `1.21.1`：`birch_planks`/`stripped_birch_log`/`chain` 替代苍白木与铁链；
    - `1.20.1`：再以 `polished_andesite`/`stone_bricks`/`smooth_stone` 替代凝灰岩系。
-3. **收口与停机**：导出前必 `ouranix_resolve_world` → `ouranix_save_world`；**Stop Means Stop**。
+3. **收口与停止规则**：导出前必 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
 ## 二、现代极简与野兽派解剖与体素比例
 
-| 建筑维度 | 推荐体素比例 / 尺度 | 美学原理 |
+| 建筑维度 | 推荐体素比例 / 尺度 | 构造效果 |
 | :--- | :--- | :--- |
 | **水平楼板 : 落地幕墙** | **`1 : 3.5`**（板厚 `1–2` : 玻璃高 `4–7` 格） | 压薄飘板、拉高玻璃通透度，出轻盈漂浮感 |
 | **深凹幕墙退进** | **`d = -1` 至 `-2`**（内缩于挑檐与侧墙后） | 利用挑檐咬出强烈水平阴影，绝不把玻璃齐平贴外皮 |
-| **悬挑 : 锚固核心** | **悬挑 `4–12` 格 : 核心筒/剪力墙 `>= 1:1.5`** | 一端戏剧悬空，另一端厚重剪力墙稳固咬地 |
+| **悬挑 : 锚固核心** | **悬挑 `4–12` 格 : 核心筒/剪力墙 `>= 1:1.5`** | 一端大跨度悬空，另一端厚重剪力墙锚入地基 |
 | **无边泳池刀锋堰** | **外溢壁厚 `1–2` 格（顶用半砖收 `0.5` 格刀锋）** | 水面齐平池缘、下设 `1` 格退进集水槽 |
 | **光影遮阳百叶** | **格栅宽 `1` : 缝宽 `1–2`** | `dusk/day` 斜阳在室内清水墙投出锐利斑马光条 |
 | **下沉庭院与镜面池** | **下沉 `3–5` 格；镜面水深 `1–2` 格（深板岩/黑池底）** | 浅水配暗底最大化建筑倒影 |
@@ -45,7 +45,7 @@ description: >-
 
 ---
 
-## 三、四大原生子风格与 CIELAB 色板（零禁色）
+## 三、四大原生子风格与 CIELAB 色板
 
 1. **极简暖木清水豪宅**：`["#1F2124","#5C6168","#A9AEB5","#D8D6D0","#F0EFEA"]` — `white_concrete`/`smooth_quartz`/`calcite`/`light_gray_concrete`/`polished_andesite`/`gray_concrete` + 暖木水景 `stripped_oak_log`/`stripped_spruce_log`/`oak_slab`/`spruce_trapdoor`/`tinted_glass`/`black_stained_glass_pane`/`ochre_froglight`/`sea_lantern`。
 2. **粗野派巨量清水混凝土**：`["#26282B","#4B4F55","#767B82","#9DA2A8","#C2C5C9"]` — `gray_concrete`/`tuff`/`polished_tuff`/`tuff_bricks`/`andesite`/`polished_andesite`/`stone`/`light_gray_concrete`/`smooth_stone_slab` + `deepslate_tiles`/`polished_basalt`/`iron_bars`/`tinted_glass`/`pearlescent_froglight`/`end_rod`。

@@ -26,7 +26,7 @@ description: >-
    - `1.21.11/26.3`：`iron_chain`/`copper_chain`/`copper_bars`/`copper_lantern`、`tuff_bricks`/`copper_grate`/`copper_bulb[lit=true]`/`heavy_core`；
    - `1.21.1`：`chain`、`iron_bars`/`lantern`；
    - `1.20.1`：`chain` + `polished_andesite`/`stone_bricks`/`ochre_froglight` 替代凝灰岩砖/铜格栅/铜灯。
-3. **收口与停机**：导出前必 `ouranix_resolve_world` → `ouranix_save_world`；**Stop Means Stop**。
+3. **收口与停止规则**：导出前必 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
@@ -46,7 +46,7 @@ description: >-
 
 ---
 
-## 三、四大子风格与 CIELAB 色板（零禁色）
+## 三、四大子风格与 CIELAB 色板
 
 1. **雨夜九龙霓虹城寨**：`["#0D1017","#1F2633","#364152","#526072","#00E5FF","#FF2A85"]` — `black_concrete`/`deepslate_tiles`/`deepslate_bricks`/`polished_basalt`/`cyan_terracotta`/`tuff_bricks` + `tinted_glass`/`black_stained_glass`/`copper_grate`/`iron_bars`/`sea_lantern`/`pearlescent_froglight`/`cyan_stained_glass_pane`/`magenta_stained_glass_pane`。
 2. **重工业废土巨构**：`["#1A1615","#3E2F2A","#6F4632","#A8633B","#D98A42","#F4C25B"]` — `polished_blackstone`/`deepslate_bricks`/`brown_terracotta`/`mud_bricks`/`exposed_cut_copper`/`cut_copper`/`resin_bricks` + `copper_grate`/`copper_chain`/`copper_bulb[lit=true]`/`ochre_froglight`/`shroomlight`/`orange_stained_glass`/`yellow_concrete`。

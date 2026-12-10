@@ -1,44 +1,44 @@
 ---
 name: ouranix_architect_color
 description: >-
-  Ouranix Pro Creative & Color-Artistry Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) architectural & voxel-painting skill.
-  Uses Perceptual CIELAB Hex color-gradient solving from live vanilla/HD-RP/Mod textures, 60/30/10 fine-art value hierarchy,
-  mask-protected `baked_ao` / `directional_light` / `macro_tripartite` painting (zero material snobbery), painterly shaded anti-gravity foliage,
-  restraint-guided Display Entities, macro-to-meso compilation, scale-proportional East-Asian roofs, seeded `study_cluster` with default-ON
-  zero-word-pool `perturb_prompt` (`perturb_prompt=false` to disable), authentic vanilla shader inspection, and strictly opt-in Custom Player Heads /
-  AI-Paintable Resource Packs.
-  Use for artistic, painterly, gradient-rich, fantasy, colorful, showcase, or display-entity-enhanced MC builds via Ouranix MCP
-  (色彩流建筑、CIELAB色号渐变、大尺幅宏观绘画、烘培AO上色、混色渐变、艺术向造景、反重力浮空植被、展示实体微雕、创意建筑).
+  Ouranix Creative & Color-Gradient Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) architectural & voxel-painting skill.
+  Solves CIELAB Hex color ramps from live vanilla/HD-RP/Mod textures across any block category (stone, terracotta, wool, concrete_powder, logs, copper),
+  applies 60/30/10 wall/trim/accent area budgets, mask-protected `baked_ao` / `directional_light` / `macro_tripartite` painting,
+  multi-tone shaded foliage with vines/detached leaf clusters, angled `block_display`/`text_display`/`item_display` accents, macro-to-meso compilation,
+  scale-proportional East-Asian roofs, seeded `study_cluster` with default-ON `perturb_prompt` (`perturb_prompt=false` to disable),
+  vanilla shader checks, and opt-in Custom Player Heads / AI-Paintable Resource Packs.
+  Use for artistic, gradient-rich, fantasy, colorful, showcase, or display-entity-enhanced MC builds via Ouranix MCP
+  (色彩流建筑、CIELAB色号渐变、大尺幅宏观绘画、烘培AO上色、混色渐变、艺术向造景、浮空植被、展示实体微雕、创意建筑).
 ---
 
 # Ouranix Architect · Color Edition — 色彩流 · CIELAB 渐变 · 自由表现建筑指南
 
 面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，51 原生工具）的**创意色彩流与自由表现向建筑技能**。
 
-> 与偏重生存可造性的姐妹技能 **`ouranix_architect_survival`** 不同，本技能将全套原版、高清资源包与模组方块视为**三维矿物质油画颜料盘**——用感知色空间（CIELAB / Hex / 明度 / 粗糙度）求解丝滑渐变、烘培光影、画意反重力植被与克制精雕的展示实体。
+> 与偏重生存可造性的 **`ouranix_architect_survival`** 不同，本技能按实时图集的 CIELAB / Hex 明度与粗糙度跨材质混配原版、资源包与模组方块，用于多段渐变涂装、烘培 AO/光照上色、分层植被与克制的展示实体微雕。
 
 ---
 
-## 核心哲学与创作铁律
+## 核心规则
 
-> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格建议、比例参考、配色习惯、工具路线或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的“铁律”否决或擅自篡改用户的明确指令（仅系统安全与合法合规边界除外）。
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格建议、比例参考、配色习惯、工具路线或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——不得用 Skill 默认规则否决或改动用户明确指令（系统安全与合法合规边界除外）。
 
 ### 0. 主动上网查真实参考 + `v1.6.0` 精确契约
-- 遇到特定历史/地域建筑、艺术流派或真实色彩意象，**只要环境具备联网搜索/浏览能力，动工前应主动多上网查阅真实实景照片、配色实例与构造比例**再定色板与造型，下方比例与色带为实战参考而非死教条（离线环境按常识推进）。
+- 遇到特定历史/地域建筑、艺术流派或真实色彩意象，**只要环境具备联网搜索/浏览能力，动工前先上网查阅真实照片、配色实例与构造比例**再定色板与造型，下方比例与色带仅作参考（离线环境按常识推进）。
 - 不确定工具参数先调 `ouranix_discover_tools(tool=..., kind|action=...)`（≤2KB 精确 schema + 示例）；每次建筑写入必传 `part_id`，写工具支持 `op_id` / `dry_run: true` / `expected_revision`。
 
-### 1. 明度主导、饱和克制的 60/30/10 色彩秩序（Color-First, Fine-Art Harmony）
-- **方块是带肌理的油画颜料**：先定目标 Hex 色号、明度阶梯（暗→中→亮）与冷暖走向（暗部偏冷灰→亮部偏暖柔光），绝不因材质标签排斥 `terracotta` / `mud_bricks` / `tuff` / `calcite` / `wool` / `concrete_powder` / `oxidized_copper` / `prismarine` / `stripped_*_log` / `amethyst` / `pale_oak` 等任意方块。
-- **零禁色 ≠ 廉价彩虹撞色**：
-  - **60% 低饱和主调渐变面**：同一主色相 + 邻近冷暖偏移（色相跨度 `≤ 50°`）拉出 40~65 阶明度纵深（例：`deepslate_bricks → cyan_terracotta → tuff → dripstone_block → smooth_sandstone → calcite`）；
-  - **30% 统一干净的结构骨架**：柱列、檐口、窗框、扶壁与基座保持克制收边，**绝不让全局渐变糊烂结构线**；
-  - **≤ 10% 克制提亮/撞色点缀**：仅用于窗光、灯笼、檐尖与焦点饰物，严禁大面积铺高饱和纯色混凝土/羊毛杂烩。
-- **原生 CIELAB 求解器**：调 `ouranix_replace_blocks(solve_palette_only=true, gradient_stops=["#2A3042","#6A687A","#C4B4A3","#EAE3D7"], gradient_steps=6, exclude_gravity=false, max_roughness=0.26, face="side")` 直接读取当前实时图集（含 HD 资源包与模组 `.jar`）解出无断层色带，详见 [references/color-gradient-atlas.md](./references/color-gradient-atlas.md)。
+### 1. 明度主导的 60/30/10 面积预算与跨材质选块
+- **按 Hex/明度选块，不按方块类别排除候选**：先定目标 Hex 色带、明度阶梯（暗→中→亮）和冷暖方向（暗部偏冷灰、亮部偏暖），可自由混用 `terracotta` / `mud_bricks` / `tuff` / `calcite` / `wool` / `concrete_powder` / `oxidized_copper` / `prismarine` / `stripped_*_log` / `amethyst` / `pale_oak` 等任意同色带方块。
+- **60/30/10 面积分配（防多色花屏）**：
+  - **60% 低饱和主调渐变面**：单一主色相 + 邻近冷暖偏移（色相跨度 `ΔHue ≤ 50°`）拉出 `ΔL* = 40~65` 明度纵深（例：`deepslate_bricks → cyan_terracotta → tuff → dripstone_block → smooth_sandstone → calcite`）；
+  - **30% 统一干净的结构骨架**：柱列、檐口、窗框、扶壁与基座保持单独色值，**用 `mask.exclude_blocks` 防止渐变覆盖结构线**；
+  - **≤ 10% 提亮/撞色点缀**：仅用于窗光、灯笼、檐尖与局部焦点，不大面积铺高饱和纯色混凝土/羊毛杂烩。
+- **原生 CIELAB 求解器**：调 `ouranix_replace_blocks(solve_palette_only=true, gradient_stops=["#2A3042","#6A687A","#C4B4A3","#EAE3D7"], gradient_steps=6, exclude_gravity=false, max_roughness=0.26, face="side")` 读取当前实时图集（含 HD 资源包与模组 `.jar`）解出连续色带，详见 [references/color-gradient-atlas.md](./references/color-gradient-atlas.md)。
 
-### 2. 分部位遮罩羽化渐变与绘画式烘培光影
-- **拒绝“千层糕横条纹”与“单色光板墙”**：用 `ouranix_replace_blocks(bounds=[...], gradient_stops=[...], gradient_steps=6, gradient_mode="baked_ao"|"directional_light"|"vertical", only_exposed=true, gradient_jitter=0.28, mask={include_blocks:[...], exclude_blocks:[...]})` 给屋面、墙面、崖壁独立上色，同时 `exclude_blocks` 保护柱子、楼梯檐口与窗框。
-- **`vertical` / `radial` 务必高羽化**：`gradient_jitter` 取 **`0.26~0.38`** 消除水平硬条带；大面首选 `baked_ao` 与 `directional_light`，在檐底/拱内压入冷灰暗部、屋脊/阳坡提亮暖米高光。
-- **原版着色器验色（`quality="vanilla"`）**：每完成一个渐变立面/屋顶先拍 `capture_camera(quality="vanilla", time_of_day="day")` 审无滤镜色阶，确认高级通透后再拍 `quality="cinematic"`。
+### 2. 分部位遮罩羽化渐变与烘培光影
+- **避免“横条纹”与“单色平墙”**：用 `ouranix_replace_blocks(bounds=[...], gradient_stops=[...], gradient_steps=6, gradient_mode="baked_ao"|"directional_light"|"vertical", only_exposed=true, gradient_jitter=0.28, mask={include_blocks:[...], exclude_blocks:[...]})` 给屋面、墙面、崖壁分别上色，并用 `exclude_blocks` 保护柱子、楼梯檐口和窗框。
+- **`vertical` / `radial` 传高羽化**：`gradient_jitter` 取 **`0.26~0.38`** 消除水平硬条带；大面优先用 `baked_ao` 与 `directional_light`，在檐底/拱内压暗冷灰、屋脊/阳坡提亮暖色。
+- **原版着色器验色（`quality="vanilla"`）**：每完成一个渐变立面/屋顶先拍 `capture_camera(quality="vanilla", time_of_day="day")` 检查无滤镜色阶是否连续、边界无杂点，确认后再拍 `quality="cinematic"`。
 
 ### 3. 「受光分层」画意植被与精致微雕
 （详见 [references/creative-foliage-and-entities.md](./references/creative-foliage-and-entities.md)）
@@ -59,7 +59,7 @@ description: >-
 - **零光板平墙、真气密与大型建筑群强制旋转增熵**：
   - **严禁光板平墙**：即使走色彩流涂装，**也绝不允许用纯平单色大光板墙面（`≥ 6×6` 零凹凸）靠颜色渐变糊弄立体感**——任何可见外墙（含建筑群内侧配楼与主楼中段墙面）都必须配备外凸骨架/壁柱（`d=+1`）、腰线、深凹窗框或中心焦点；在半砖上放置蜡烛/花盆/灯笼时，半砖必须设为 `[type=top]` 防止悬空 `0.5` 格。
   - **大型建筑群必须旋转破正交增熵**：建造多栋建筑群、街区或复合圣殿时，禁止全图建筑 100% 锁死在 0°/90° 棋盘网格中死板堆砌（除非用户明确要求对称中轴）；必须混合使用 `ouranix_build_rotated(kind="rotate_bounds"|"pitched_hall", yaw=15..45)`、`macro_massing(wings=[{..., yaw: ...}])` 与曲线 `urban_parcel_fabric` 对次级体量做必要方向旋转与退线错位，提升空间熵；导出前必跑 `inspect_region(mode="text_audit"|"audit_macro")` 清零 `FLAT_BLANK_WALL_PANEL`、`RIGID_CLUSTER_GRID` 与 `ROOF_OPEN_HOLE` / 穹顶气密漏风。
-- **版本与停机红线**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），严禁臆造不存在的原版方块 ID；**Stop Means Stop**。
+- **版本与停止规则**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），不臆造不存在的原版方块 ID；用户要求停止或直接导出时，立刻结束迭代并保存/导出。
 
 ---
 
@@ -67,21 +67,21 @@ description: >-
 
 | 阶段 | 何时阅读 | 手册路径 |
 | :--- | :--- | :--- |
-| **色号渐变与绘画光影图谱** | 调配多段色彩渐变、跨材质混色、绘制烘培阴影与受光前（**必读**） | [references/color-gradient-atlas.md](./references/color-gradient-atlas.md) |
-| **反重力植被、微雕与展示实体** | 做浮空树冠、反重力花藤、按钮/吊灯微雕、Display Entities 与隐形展示框/盔甲架前（**必读**） | [references/creative-foliage-and-entities.md](./references/creative-foliage-and-entities.md) |
+| **色号渐变与烘培光影图谱** | 调配多段色彩渐变、跨材质混色、绘制烘培阴影与受光前（**必读**） | [references/color-gradient-atlas.md](./references/color-gradient-atlas.md) |
+| **分层植被、细部构件与展示实体** | 做分层树冠、垂藤浮叶、按钮/吊灯微件、Display Entities 与隐形展示框/盔甲架前（**必读**） | [references/creative-foliage-and-entities.md](./references/creative-foliage-and-entities.md) |
 | **立体层次与非规整造型** | 构思地貌高差、错层体块、深挑屋檐与镂空负空间前 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
 | **Ouranix 51 工具实战选型** | 查工具参数、版本差异、资产库与 Python OVOX 避坑前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **参考图识图与校核** | 用户提供参考图/概念画/截图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
-| **主奇观与高阶构图** | 提升地标视觉张力与单镜头戏剧性时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
+| **主地标构图与视廊规则** | 规划主焦点、视廊净宽、发光源占比与按需展示实体时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
 | **Python OVOX 辅助库** | 编写高精度色阶渐变与程序化脚本时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
 
 ---
 
 ## 色彩流创作 5 步工作流
 
-1. **Step 0 · 色彩剧本与情绪氛围**：先定主色相流向、明度分布（60/30/10）与体块剪影；新建独立 `world_id`。
-2. **Step 1 · 体块、曲线骨架与默认分支拍板**：用 `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve(loft_bounds=...)` / `eval_sculpt` 或 `OuranixCanvas` 搭出错落张力骨架，**立刻拍 `quality="vanilla"` 验剪影**；除非用户明确要求「全自动一次性完成」，在关键轮廓与配色轴默认调用 `ouranix_design_choice`（`draft` → `ask` → `await` / 离线 `fallback` 聊天问人 + `answer`）让人在 Studio 对比选稿后再精修，轮次由用户决定。
-3. **Step 2 · 多段混色与烘培光影**：用 `replace_blocks(gradient_mode="baked_ao"|"directional_light"|"vertical", gradient_jitter=0.28, mask=...)` 或 Rhai/Python 为墙面/屋顶/山石涂装 4~7 阶连续色带，**用 `quality="vanilla"` 验色阶是否干净高级**。
+1. **Step 0 · 色板与体量规划**：先定主色相范围（`ΔHue ≤ 50°`）、60/30/10 面积分配与体块轮廓；新建独立 `world_id`。
+2. **Step 1 · 体块、曲线骨架与默认分支拍板**：用 `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve(loft_bounds=...)` / `eval_sculpt` 或 `OuranixCanvas` 搭出错落骨架，**立刻拍 `quality="vanilla"` 验剪影**；除非用户明确要求「全自动一次性完成」，在关键轮廓与配色轴默认调用 `ouranix_design_choice`（`draft` → `ask` → `await` / 离线 `fallback` 聊天问人 + `answer`）让人在 Studio 对比选稿后再精修，轮次由用户决定。
+3. **Step 2 · 多段混色与烘培光影**：用 `replace_blocks(gradient_mode="baked_ao"|"directional_light"|"vertical", gradient_jitter=0.28, mask=...)` 或 Rhai/Python 为墙面/屋顶/山石涂装 4~7 阶连续色带，**用 `quality="vanilla"` 检查色阶过渡与结构线是否清晰**。
 4. **Step 3 · 画意植被、微雕与克制展示实体**：种下受光分层树冠、反重力草花垂藤与锁链/灯笼/按钮微雕，在视觉焦点按 `tag` 添置 `ouranix_spawn_display_entities`（按需附隐形展示框/盔甲架 `.mcfunction`）。
 5. **Step 4 · 双模式验收、异步出片与交付**：
    - `quality="vanilla"` + `quality="cinematic"`（或 `transparent=true` 透明底立绘）终审；

@@ -8,7 +8,7 @@
 
 ### 1. 高哥特陡坡屋顶与八角镂空尖塔（Spire & Pinnacles）
 - **中殿 Steep Roof（坡度 60°–65°）**：
-  - 截面按「**1 格全块 + 1 格楼梯**」交替爬升，形成约 `63°` 锐利坡面，彻底告别 `45°` 矮胖民居比例。
+  - 截面按「**1 格全块 + 1 格楼梯**」交替爬升，形成约 `63°` 陡坡，避免 `45°` 矮胖民居比例。
   - 檐口向外挑出 `2` 格，底层用倒置 `deepslate_tile_stairs[half=top]` + `tuff_brick_wall` 做滴水檐口托脚。
   - 屋脊顶以 `oxidized_cut_copper_slab` + `iron_bars` + `lightning_rod` 组成通长青铜氧化脊冠（Roof Cresting），在天际线形成细腻剪影齿痕。
 - **西立面双塔 & 交叉尖塔（Crossing Spire）四段阶梯退台**：

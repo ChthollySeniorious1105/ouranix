@@ -28,7 +28,7 @@ description: Standalone Ouranix Pro architectural specialization for <Style Name
 - **次材（30%）**：<结构框架/屋面/基座对比材质方向>
 - **点缀（10%）**：<灯具/金属/彩饰/植被收口，避免矿石块等违和材质>
 
-## 4. 场地、植被与环境叙事
+## 4. 场地、植被与周边小品
 
 - 与该风格相匹配的周边场地元素（铺装、水景、围墙、原生植被、小品）。
 

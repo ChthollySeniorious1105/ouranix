@@ -20,13 +20,13 @@ description: >-
 0. **主动上网查真实自然/奇幻参考（不死套数值）**：动工前只要环境具备联网搜索/浏览能力，先多上网查阅精灵流线建筑、古树板根生态、童话村落与有机曲线构筑的实景/概念参考、曲线比例与材质渐变；下方尺寸与配方作为 MC 体素翻译参考而非死教条，应随题材与体量弹性调整；不确定参数先调 `ouranix_discover_tools(tool, kind)`，建筑写入必传 `part_id`。
 1. **双模式自动切换**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权特效）：实体重力方块、`replace_blocks` 强制 `exclude_gravity=true`、**禁用 `ouranix_spawn_display_entities`**、藤叶吊灯物理挂接、室内 `0.6×1.8` 可达 + `audit_floating`，按需交付 BOM + 逐层说明书 `.html` + `.litematic`。
-   - **色彩流艺术模式**（提色彩流/梦幻渐变/反重力植被/魔法微雕）：启用 CIELAB + `baked_ao`/`directional_light`、鼓励混色浮空树冠/反重力花草紫晶簇与发光垂藤，按 `tag` 添置 `ouranix_spawn_display_entities`（符文/光环/悬浮法器）。
+   - **色彩流艺术模式**（提色彩流/渐变/浮空植被/展示微雕）：启用 CIELAB + `baked_ao`/`directional_light`、允许混色分层树冠/浮空花草紫晶簇与发光垂藤，按 `tag` 添置 `ouranix_spawn_display_entities`（符文/光环/悬浮法器）。
    - **按需红线**：未获明确许可严禁放自定义头颅（`player_head`）或自绘材质包（`paint_resource_pack`）。
 2. **渐进审图与版本纪律**：每完成浮岛/板根/Ogee 顶/植被即拍 `capture_camera(quality="vanilla"|"cinematic")` 用 `read_file` 验图。默认 **`1.21.11`**（兼容 `1.20.1/1.21.1/26.3`），树叶必加 `[persistent=true]`；**严禁臆造非法 ID**（无 `polished_andesite_wall`/`smooth_stone_stairs`/`oak_wall`/`marble_block`/`stained_glass_stairs`/`amethyst_stairs`/`calcite_stairs`）：
    - `1.21.11/26.3`：`iron_chain`/`copper_chain`、`pale_oak_*`/`pale_hanging_moss`/`resin_bricks`、`short_grass`；
    - `1.21.1`：`chain`、`birch_*`/`white_terracotta`/`bricks`、`short_grass`；
    - `1.20.1`：`chain`、`birch_*`/`diorite`/`terracotta`、`grass`（三版均有 `spore_blossom`/`cave_vines[berries=true]`/`amethyst_cluster`/`cherry_leaves[persistent=true]`）。
-3. **收口与停机**：终审后 `ouranix_resolve_world` → `ouranix_save_world`；**Stop Means Stop**。
+3. **收口与停止规则**：终审后 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
@@ -42,11 +42,11 @@ description: >-
 
 ---
 
-## 三、四大奇幻氛围色板（CIELAB Hex × MC 1.21.11，零禁色）
+## 三、四大奇幻色板（CIELAB Hex × MC 1.21.11）
 
 | 主题 | CIELAB Hex（暗 → 中 → 亮） | MC 1.21.11 合法实材 |
 | :--- | :--- | :--- |
-| **1. 晨曦金林高等精灵城** | `["#2B4A3E","#4A8271","#C6B692","#EDE4CE","#F2C96B"]` | 屋顶 `dark_prismarine`→`oxidized_cut_copper`→`weathered_cut_copper`；墙 `pale_oak_planks`/`calcite`/`smooth_sandstone`/`diorite`；金饰 `gold_block`/`raw_gold_block`；花叶 `flowering_azalea_leaves[persistent=true]`/`cave_vines[berries=true]` |
+| **1. 晨曦金林高等精灵城** | `["#2B4A3E","#4A8271","#C6B692","#EDE4CE","#F2C96B"]` | 屋顶 `dark_prismarine`→`oxidized_cut_copper`→`weathered_cut_copper`；墙 `pale_oak_planks`/`calcite`/`smooth_sandstone`/`diorite`；金饰 `gold_block`/`honeycomb_block`/`ochre_froglight`；花叶 `flowering_azalea_leaves[persistent=true]`/`cave_vines[berries=true]` |
 | **2. 月光水晶精灵圣所** | `["#1C1736","#3E2F6B","#7B5BA6","#C49EE0","#ECE8F6"]` | 基岩 `crying_obsidian`/`deepslate_bricks`；墙穹 `purple_terracotta`/`amethyst_block`/`purpur_block`/`calcite`；晶饰 `amethyst_cluster`/`pearlescent_froglight`/`soul_lantern`；花冠 `cherry_leaves[persistent=true]`/`pink_wool` |
 | **3. 童话歪屋与蘑菇镇** | `["#3F2B1D","#6F4E35","#A63B32","#DFCBB2","#759E49"]` | 根干 `stripped_spruce_log`/`mangrove_roots`/`mud_bricks`；粉墙 `white_terracotta`/`packed_mud`/`mushroom_stem`；红伞 `red_mushroom_block`/`bricks`/`resin_bricks`/`moss_block`；微光 `shroomlight`/`sweet_berry_bush[age=3]` |
 | **4. 浮空星穹奥术塔岛** | `["#1E2E3B","#2C5E6B","#4AA399","#9DD4C4","#F4C97A"]` | 悬岩 `deepslate_tiles`/`tuff`/`mossy_cobblestone`；塔顶 `dark_prismarine`/`warped_planks`/`prismarine_bricks`/`oxidized_cut_copper`；锚链光核 `copper_chain`/`copper_lantern`/`sea_lantern`/`ochre_froglight`/`spore_blossom` |
@@ -62,7 +62,7 @@ description: >-
 - CIELAB 受光涂装：`replace_blocks(solve_palette_only=true)` → `gradient_mode="directional_light"|"baked_ao", only_exposed=true`；活树根塔与晶簇用 `eval_sculpt`（Rhai）或 `scripts/ouranix_canvas.py`。
 
 **6 大致命反模式**：
-1. ❌ 正交方盒与笔直三角板顶充当精灵/童话屋（灵魂在 S 曲线、反曲翘檐与偏轴穿插）；
+1. ❌ 正交方盒与笔直三角板顶充当精灵/童话屋（须用 `ogee` S 曲线、反曲翘檐与偏轴穿插）；
 2. ❌ 直柱树干 + 扁圆饼棒棒糖树冠（必雕扭曲板根、弯干与 4–7 团错落透光叶云）；
 3. ❌ 对称网格方窗（童话窗须错位、大小不一、不对称椭圆/尖弧）；
 4. ❌ 倒圆锥甜筒浮空岛（必雕多瓣裂隙岩体、参差钟乳、垂根与瀑布水帘）；

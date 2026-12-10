@@ -1,10 +1,10 @@
-# 单图与多视角无盲区识图、正交锁型与并排误差校核协议（v0.9.1 Master Vision Protocol）
+# 单图与多视角参考图校核协议（Reference Vision Protocol）
 
-**核心理念**：大模型“扫一眼照片就直接堆方块”必然导致**轮廓歪斜、尺度硬塞糊掉细节、脑内转置立面错位、改正面崩侧面**。无论用户提供的是 **单张参考图** 还是 **2–6 张多视角图（正/背/左/右/顶/斜视）**，一律严格使用 Ouranix 原生零依赖视觉引擎执行**“主动切片/轮廓拆解 → 共享标高与体素尺度锁定 → 垂直立面直绘 → 轮廓叠图与定量色差闭环”**！
+**核心规则**：不要看一眼照片就直接堆方块。无论用户提供 **1 张参考图** 还是 **2–6 张多视角图（正/背/左/右/顶/斜视）**，先用 Ouranix 视觉工具按 **“切片与结构测算 → 锁定 Y 标高与尺度 → 垂直立面直绘 → 轮廓叠图与坐标级修差”** 执行。
 
 ---
 
-## 一、单图参考强化闭环（Single-Image High-Fidelity Flow）
+## 一、单图参考流程（Single-Image Flow）
 
 当用户只给 **1 张参考图** 时，严禁只看压缩原图就猜尺寸和材质：
 
@@ -40,7 +40,7 @@
 2. 直接锁定 `architectural_structure` 给出的 **开间数、对称轴、屋顶阶梯比、Y 标高表** 与 `depth_layers` 景深层次；
 3. **合理体素尺度规则**：除非用户明确限定微缩尺寸（如 `≤16³`），否则参考图只要含拱门、弧顶、老虎窗、多窗棂或雕花线脚，优先采用 `recommended_scale_blocks`（通常宽 `24–48` 格，门 `2×3` 或 `3×4`），保证几何有足够体素表达真实曲线与层次；
 4. 明确写出**参考图未拍到的背面、侧面与室内**如何延续同一套开间与材质语汇；
-5. **垂直立面直绘**：优先用 `ouranix_set_blocks` 的 **`plane: "xy"`（前后立面）** 和 **`plane: "zy"`（左右立面）**，按照片自上而下直接竖画立面字符图（按景深 `dz`/`dx` 从外饰 `d=+2` 贴到墙芯 `d=0`），彻底消灭脑内转置错位！
+5. **垂直立面直绘**：优先用 `ouranix_set_blocks` 的 **`plane: "xy"`（前后立面）** 和 **`plane: "zy"`（左右立面）**，按照片自上而下直接竖画立面字符图（按景深 `dz`/`dx` 从外饰 `d=+2` 贴到墙芯 `d=0`），避免脑内坐标转置出错。
 
 ### 3. 单图并排语义热图 + 自动机位拟合 + 3D 坐标级修复雷达（`compare_image`）
 ```json
@@ -128,7 +128,7 @@
 - 对左/右立面直接用 **`ouranix_set_blocks(plane="zy", origin=..., legend=..., layers=[{dx: 0, rows: [...]}, {dx: 1, rows: [...]}])`**；
 - 水平楼板、屋顶细节与室内家具继续用 **`plane="xz"`**，外墙用 `ouranix_replace_blocks(y_gradient=true)` 做定向肌理渐变。
 
-### Pass 3 · 多视角定量找茬终审闭环
+### Pass 3 · 多视角定量复核与终审
 1. 再次运行 **`preset="multiview_diff"`（`diff_mode="edge_overlay"`, `overlay_grid=true`）**；
 2. 对照每行的 `worst_cells`、`silhouette_iou_pct`、`aspect_verdict` 与 `actionable_hints` 逐格销项精修（改完一面立刻四面同屏复查，确保不顾此失彼）；
 3. 跑 **`ouranix_inspect_region(mode="audit_micro")`** 确保 `issue_count == 0` + **`preset="turnaround"`** 检查室内剖面与黄昏灯光 → `ouranix_resolve_world` → `ouranix_save_world` → 导出交付！

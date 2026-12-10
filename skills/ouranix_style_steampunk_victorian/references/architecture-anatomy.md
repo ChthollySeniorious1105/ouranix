@@ -1,6 +1,6 @@
-# 蒸汽朋克与维多利亚工业建筑解剖大师手册（Architecture Anatomy）
+# 蒸汽朋克与维多利亚工业建筑解剖手册（Architecture Anatomy）
 
-本手册逐块拆解蒸汽朋克与维多利亚工业建筑的核心构法、立体工业港区规划与 100% 合法 MC `1.21.11` 室内机械/家具配方，确保建筑既具备远观剪影张力，又经得起 1.62 格第一人称贴面检视。
+本手册逐块拆解蒸汽朋克与维多利亚工业建筑的构造做法、立体工业港区规划与 MC `1.21.11` 合法室内机械/家具配方，兼顾远景轮廓与 `1.62` 格人视近景细节。
 
 ---
 
@@ -56,7 +56,7 @@ D . . . . . D                D B C C C B D (窗台石)    . . . . . . .
 D T T T T T D (外挑格栅栈道) D D D D D D D             . . . . . . .
 ```
 
-> 在相邻两个开间之间交替布置「高拱工业窗」与「外露铜管/啮合齿轮壁龛」，立面立刻呈现层次分明的重工业律动，彻底告别平贴墙面！
+> 在相邻两个开间之间交替布置「高拱工业窗」与「外露铜管/啮合齿轮壁龛」，立面凹凸进深会明显高于平贴墙面。
 
 ---
 
@@ -66,7 +66,7 @@ D T T T T T D (外挑格栅栈道) D D D D D D D             . . . . . . .
 | 管级 | 截面规格 | 合法 MC 1.21.11 构造与法兰细节 | 典型场景 |
 | :--- | :--- | :--- | :--- |
 | **一级高压主管** | `3×3` 切角圆管 | `copper_block` → `exposed_copper` → `weathered_copper` 氧化渐变；每 `5` 格套一圈外凸 `polished_deepslate` / `chiseled_copper` 法兰环，配 `grindstone` 手轮 | 锅炉总站通往厂房与船坞的架空主干管 |
-| **二级中压分管** | `2×2` 实心管 | `cut_copper` / `raw_gold_block` 水平或 45° 爬升；转弯处用 `cut_copper_stairs` 倒圆角，下接 `deepslate_brick_wall` + `anvil` 落地支架 | 沿红砖立面盘绕、跨街天桥伴行管 |
+| **二级中压分管** | `2×2` 实心管 | `cut_copper` / `honeycomb_block` 水平或 45° 爬升；转弯处用 `cut_copper_stairs` 倒圆角，下接 `deepslate_brick_wall` + `anvil` 落地支架 | 沿红砖立面盘绕、跨街天桥伴行管 |
 | **三级仪表支管** | `1×1` 铜方管 | `copper_block` / `exposed_copper` 直走，节点嵌 `copper_bulb`（压力指示灯）或 `observer`（仪表盒）与 `lever`（截断阀） | 接入工作台、蒸汽锤与气压分配箱 |
 | **四级毛细细管** | 亚格精细连接件 | `lightning_rod[facing=...]` 首尾直连 + `copper_chain[axis=x/y/z]` + `iron_bars` + `tripwire_hook`（水龙头/压力喷嘴） | 锅炉表头、泄压哨管与墙面装饰细管 |
 
@@ -98,7 +98,7 @@ Y+0   . D D . D D .      <- deepslate_tiles 承重墩 + 排灰管沟
 绝不把齿轮拍成贴墙 1 格薄片！立面外挂大齿轮必须具备 **3 层纵深**：
 1. **凸出中心轴毂（Hub，厚 `3~5` 格）**：`polished_deepslate` + `chiseled_tuff_bricks` 围绕中央 `iron_block` 轴芯，后端延伸一根粗铜/玄武岩传动轴深深插入砖墙孔洞。
 2. **凹陷镂空辐条（Spokes，厚 `1` 格居中）**：半径 `R >= 7` 的大齿轮轮芯务必镂空！以 `4` 或 `6` 根 `exposed_copper` / `dark_oak_fence` 放射辐条连接轮缘，让背后红砖墙与暖窗若隐若现。
-3. **厚重铆钉齿圈（Rim & Teeth，厚 `2~3` 格）**：轮缘用 `copper_block` + `chiseled_copper` 混拼，外圈每隔等角步长凸出 `2` 格 `raw_gold_block` 轮齿（辅以 `cut_copper_stairs` 削出梯形齿角），正面点缀 `polished_blackstone_button` 铆钉。
+3. **厚重铆钉齿圈（Rim & Teeth，厚 `2~3` 格）**：轮缘用 `copper_block` + `chiseled_copper` 混拼，外圈每隔等角步长凸出 `2` 格 `honeycomb_block` / `gold_block` 轮齿（辅以 `cut_copper_stairs` 削出梯形齿角），正面点缀 `polished_blackstone_button` 铆钉。
 
 | 齿轮级别 | 外半径 `R` | 推荐齿数 `N` | 辐条数 | 轮缘厚 | 双轮啮合中心距与相位法则 |
 | :--- | :---: | :---: | :---: | :---: | :--- |

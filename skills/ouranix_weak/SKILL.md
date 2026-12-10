@@ -1,9 +1,9 @@
 ---
 name: ouranix_weak
-description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines web reference research, Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
+description: Ouranix v1.6.0 Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes; combines web reference research, Pure-TCP parametric Python, CIELAB `palette_harmony`, curved roofs/vaults, porches/jetties/balconies (`overhang_and_void_pct >= 6%`), `sculpt_stream`, `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models pass structural gates in any style.
 ---
 
-# Ouranix v1.6.0 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
+# Ouranix v1.6.0 Weak-Model Protocol (Pure-TCP First · Zero Hardcoded Samples)
 
 > **Hard Priority Rule (User Requirements Always Win)**: Whenever ANY default rule, style suggestion, layout guideline, palette heuristic, or workflow step in this skill conflicts with the **user's explicit request**, **ALWAYS follow the user's request** (except system security boundaries). Never override or ignore explicit user instructions to satisfy a skill default.
 
@@ -13,10 +13,10 @@ description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 
 ---
 
-## 1. The 5 Universal Laws of Alive Architecture (Zero Preset Styles!)
-**Research real references first**: whenever web search or browsing is available, actively search online for real-world architectural proportions, roof silhouettes, structural details, plans, and material palettes for the requested culture, era, or landmark before laying down blocks. Over HTTP MCP, use `ouranix_discover_tools(tool, kind)` to inspect exact sub-schemas (<=2KB) and pass `part_id` on every architectural write.
+## 1. Five Measurable Geometry & Palette Rules (Zero Preset Styles)
+**Research real references first**: whenever web search or browsing is available, search online for real-world architectural proportions, roof silhouettes, structural details, plans, and material palettes for the requested culture, era, or landmark before placing blocks. Over HTTP MCP, use `ouranix_discover_tools(tool, kind)` to inspect exact sub-schemas (<=2KB) and pass `part_id` on every architectural write.
 
-**NEVER stop at a single rectangular box with a flat triangle roof!** Master builds look *alive* because of 5 measurable geometric & perceptual laws (valid across EVERY culture, era, and genre — you invent the theme, palette anchor, and spatial layout yourself):
+Do not stop at a single rectangular box with a flat triangle roof. Every build must satisfy 5 measurable geometric and palette checks across any theme or culture:
 
 1. **Law 1 · Color Science First (`c.palette_harmony` / `ouranix_replace_blocks(solve_palette_only=true)` / `c.blocks`)**:
    - Pick **YOUR OWN** thematic anchor color (Hex or real MC block) + harmony mode (`analogous` | `complementary_muted` | `split_complementary` | `earth_tonal`) + `roof_tone` (`darker` | `lighter` | `accent_hue`).
@@ -29,10 +29,10 @@ description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
    - Use `c.catalog("structure")` and `c.catalog("roof")` to inspect all available pure-geometry primitives (`hall`, `tower`, `colonnade`, `facade`, `roof_curved`, `roof_multi_wing`, `roof_east_asian`, `vault`, `rotated`, `curve`).
    - Break 100% axis-alignment with at least one curved or angled feature. For **multi-building clusters (`>= 3` buildings)**, rotate secondary/accent buildings by varied oblique yaw angles (`±15°/22.5°/30°/45°` via `ouranix_build_rotated` / `macro_massing(yaw=...)`) and stagger setbacks/heights so you pass `RIGID_CLUSTER_GRID` with healthy spatial entropy.
    - **Never leave `>= 6×6` dead-flat unadorned exterior walls (`FLAT_BLANK_WALL_PANEL`)**, and ALWAYS use `[type=top]` slabs (never default `[type=bottom]`) when placing candles, flower pots, or lanterns on top!
-4. **Law 4 · Breathable Grey-Space**:
-   - Carve deep shadow pockets so buildings breathe: use `porch_side`, `jetty=True`, `balcony_side`, `c.colonnade(...)`, `c.vault(...)`, and generous roof overhangs (`overhang >= 2`).
+4. **Rule 4 · Overhangs, Porches & Sub-Block Trim**:
+   - Add recessed entries and shaded transition voids using `porch_side`, `jetty=True`, `balcony_side`, `c.colonnade(...)`, `c.vault(...)`, and roof overhangs (`overhang >= 2`).
    - Target `audit_craft` metrics: **`overhang_and_void_pct >= 6%`** and **`subblock_sculpt_pct >= 10%`**.
-5. **Law 5 · Open Grounding, Living Landscape & Edge-Softening**:
+5. **Rule 5 · Plateau Grounding, Landscaping & Edge-Softening**:
    - Sculpt natural ground (`c.terrain(profile="hill", ..., peak_height=8)` or `profile="flat"`), place your architecture cleanly on the plateau (`y0 = site["part"]["top_y"]`) so surrounding terrain never buries/occludes your build, add climate-fitting `c.tree(...)` / `c.rock(...)` / `c.stream(...)` / `c.path(...)`, and finish with `c.soften_edges(...)` + `c.replace(..., gradient_mode="baked_ao", only_exposed=True, exclude_gravity=True)`.
 
 ---

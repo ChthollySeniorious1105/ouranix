@@ -34,7 +34,7 @@
 ## 二、斜交大跨度悬挑翼与旋转展馆（`ouranix_build_rotated`）
 
 ```json
-// 1. 28° 斜向悬挑悬崖观景盒体（水密抗锯齿，与正交底层形成戏剧性咬合）
+// 1. 28° 斜向悬挑悬崖观景盒体（水密抗锯齿，与正交底层错角穿插）
 {
   "world_id": "cliff_villa_01", "kind": "hollow_box",
   "cx": 8, "y": 76, "cz": -4, "width": 24, "height": 7, "depth": 11,

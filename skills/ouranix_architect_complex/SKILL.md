@@ -1,15 +1,13 @@
 ---
 name: ouranix_architect_complex
 description: >-
-  Ouranix Pro Master Building-Complex & Urban-District Specialization Skill for Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7, default 1.21.11).
-  Covers multi-building masterplanning across all major architectural complex archetypes (Imperial palaces & courtyard compounds, Medieval castle-towns & cathedral precincts,
-  Victorian/Steampunk station & canal industrial quarters, Jiangnan water-towns & mountain temples, hillside/cliffside terraced citadels, campuses/abbeys/civic forums,
-  and Cyberpunk/Sci-Fi vertical megablocks). Enforces anti-pancake figure-ground ratios (55%-75% built/landscape mass, <=14x14 open plaza bays),
-  3-tier massing & skyline hierarchy (Hero 100% / Secondary 65% / Modular L3 Infill 40% with zero flat shoebox background houses),
-  true street-section anatomy (curbs, sidewalks, drainage/canals, aligned lighting), district 60/30/10 palette cohesion,
-  mod-block structural safety (`shape="full_cube"`, `render_block_states` visual inspection, `resolve_world` auto-connection),
-  coherent streetscape vignettes (zero random ground clutter or jagged 45-degree vehicles), and mandatory eye-level 1.62m vanilla visual gates.
-  Use whenever building towns, cities, quarters, compounds, palaces, campuses, fortresses, ports, industrial districts, or multi-building clusters via Ouranix MCP
+  Ouranix Building-Complex & Urban-District Skill for Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7, default 1.21.11).
+  Covers multi-building masterplanning (palaces & courtyards, medieval castle-towns, Victorian/Steampunk canal & industrial quarters,
+  Jiangnan water-towns & mountain temples, terraced hillside citadels, campuses/abbeys, and Cyberpunk vertical megablocks).
+  Enforces 55%-75% built/landscape figure-ground ratio (<=14x14 open plaza bays), 3-tier massing (Hero 100% / Secondary 65% / Modular L3 Infill 40%),
+  street sections (curbs, sidewalks, drainage/canals, 8-10 block lamp spacing), district 60/30/10 palette cohesion,
+  mod-block safety (`shape="full_cube"`, `render_block_states`, `resolve_world`), grouped streetscape props, and 1.62m eye-level vanilla checks.
+  Use for towns, cities, quarters, compounds, palaces, campuses, fortresses, ports, industrial districts, or multi-building clusters via Ouranix MCP
   (建筑群、城镇、城邦、街区、宫殿群、城堡城镇、教堂院落、维多利亚街区、蒸汽工业区、江南水乡、山寺群、悬崖堡垒、校园院落、科幻巨构群、反摊大饼、反火柴盒、街道断面、模块化配楼、多建筑协同、城市规划).
 ---
 
@@ -31,7 +29,7 @@ description: >-
 
 1. **反“摊大饼”图底密度预算（Anti-Pancake Figure-Ground Budget）**：
    - 建筑占地 + 围合庭院 + 水系/运河 + 乔木绿地必须占全区总面积的 **`55% ~ 75%`**；硬质铺装广场总占比**严禁超过 `22%`**。
-   - **单一无遮挡硬质空地跨度严禁超过 `14×14` 格**！超过即必须插入视觉锚点（喷泉/钟塔/雕像基座/带棚集市亭/下沉台阶/列植花坛）或收窄为有围合感的街道与桥面，彻底杜绝一眼望穿的灰圆石水泥操场。
+   - **单一无遮挡硬质空地跨度不得超过 `14×14` 格**：超过时插入喷泉、钟塔、雕像基座、带棚集市亭、下沉台阶或列植花坛，或收窄为带路缘的街道和桥面，避免出现大片空白灰石广场。
    - 地面必须做**肌理分区**：车道、人行道、台阶踏步、排水沟/河岸与广场纹样严禁全铺同一块灰色圆石或安山岩。
 
 2. **三阶体量分级与零“火柴盒配楼”（3-Tier Massing Hierarchy & Zero Shoeboxes）**：
@@ -53,11 +51,11 @@ description: >-
 
 6. **禁止“地面垃圾堆式”伪细节（Zero Street-Clutter Vomit）**：
    - 严禁在广场或路中央随机散放粗铜矿块、煤炭块、孤立单根铁栅栏柱、两格高土块/木头方块充当“街景装饰”！
-   - 所有街景道具必须成组构成**具象可读的微型叙事场景（Vignette）**并贴靠路缘、墙脚或码头：遮阳棚货摊（棚顶+木箱+桶+告示牌）、砌体花池与灌木、成对铸铁灯柱、码头吊机与绑扎货垛、车站长椅与站牌。
+   - 所有街景道具按 `3~7` 格成组布置并贴靠路缘、墙脚或码头：遮阳棚货摊（棚顶+木箱+桶+告示牌）、砌体花池与灌木、成对铸铁灯柱、码头吊机与货垛、车站长椅与站牌。
 
 7. **模组方块「三步防翻车协议」（Mod-Block Safety Protocol）**：
-   - 建筑群启用 Create / Yuushya / Macaw 等模组时，必须严格遵守：
-     1. **严禁盲搜盲铺**：墙体/地面只从 `list_mod_blocks(shape="full_cube")` 挑选真正完整的实心砌体方块；`solve_gradient` / `replace_blocks` 刷大墙必须保持 `full_cubes_only=true`，彻底防止椅子、凳子、音响、细柱子混入墙面！
+   - 建筑群启用 Create / Yuushya / Macaw 等模组时，必须遵守：
+     1. **先过滤实心块**：墙体/地面只从 `list_mod_blocks(shape="full_cube")` 挑选实心砌体方块；`solve_gradient` / `replace_blocks` 刷大墙保持 `full_cubes_only=true`，避免椅子、凳子、音响、细柱子混入墙面。
      2. **先看贴图再施工**：凡拟大面积使用的模组方块与连接件，开工前必调 `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 逐个验明几何体与材质，见 `MISSING` 或异常矮小模型立即剔除。
      3. **连贯件必解算 + 近拍核验**：铺设管道（`create:fluid_pipe`）、桁架（`create:metal_girder`）、栏杆（`create:brass_bars`）、Yuushya 栅栏/幕墙（`pos=left/middle/right` / `xpos+zpos`）后，必调 `ouranix_resolve_world` 并以 10~18 格近景图核验无缝衔接。
 
@@ -72,9 +70,9 @@ description: >-
 
 ## 生存 / 艺术双模式兼容与三大按需红线
 
-- **默认模式（生存写实建筑群）**：100% 重力落地、真室内可步行（`0.6×1.8` 净空）或完整闭环外立面、支持 BOM 潜影盒总账 + 乐高说明书 + Litematica v7；**默认禁止**调用 `spawn_display_entities`、自定义 `player_head` 及 `paint_resource_pack`（除非用户明确许可）。
-- **艺术色彩模式（当用户明确要求油画渐变/奇观艺术展示时）**：可叠加 CIELAB 宏观三段上色（`macro_tripartite` / `baked_ao` / `directional_light`）与克制的展示实体点缀，但上述**图底密度、街道断面、三阶体量、零火柴盒配楼与街景近拍门控**同样 100% 强制生效。
-- **默认单 Agent 渐进施工**：未经用户明确要求多代理并行，不擅自拆分多子代理。**Stop Means Stop**：用户喊停或要求直接导出时立即收口交付。
+- **默认模式（生存写实建筑群）**：重力落地、室内可步行（`0.6×1.8` 净空）或完整水密外立面、支持 BOM 潜影盒总账 + 乐高说明书 + Litematica v7；**默认禁止**调用 `spawn_display_entities`、自定义 `player_head` 及 `paint_resource_pack`（除非用户明确许可）。
+- **艺术色彩模式（当用户明确要求渐变涂装或展示实体时）**：可叠加 CIELAB 宏观三段上色（`macro_tripartite` / `baked_ao` / `directional_light`）与展示实体点缀，但上述**图底密度、街道断面、三阶体量、零火柴盒配楼与街景近拍门控**同样生效。
+- **默认单 Agent 顺序施工**：未经用户明确要求多代理并行，不擅自拆分多子代理；用户要求停止或直接导出时，立刻收口保存并导出。
 
 ---
 
@@ -83,9 +81,9 @@ description: >-
 | 阶段 | 何时阅读 | 手册路径 |
 | :--- | :--- | :--- |
 | **七大建筑群原型图谱** | 规划宫殿群、中世纪城、维多利亚蒸汽街区、江南水乡、山城堡垒、校园院落或科幻巨构前（**必读**） | [references/complex-archetypes-atlas.md](./references/complex-archetypes-atlas.md) |
-| **街道断面、L3配楼套件与排雷清单** | 设计道路/运河/广场断面、编写模块化配楼生成器、排布街景小品与排查八大致命雷区前（**必读**） | [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md) |
+| **街道断面、L3 配楼套件与排雷清单** | 设计道路/运河/广场断面、编写模块化配楼生成器、排布成组街景道具与排查八类问题前（**必读**） | [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md) |
 | **立面进深与反光板平墙** | 做厚墙浮雕、屋顶破形、退台接地与消除 `FLAT_BLANK_WALL_PANEL` 时 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
-| **主奇观与高阶构图** | 拔高核心地标天际线戏剧性与视觉焦点时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
+| **主地标构图与视廊规则** | 规划主焦点、视廊净宽、发光源占比与按需展示实体时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
 | **双引擎 51 工具选型** | 查 `macro_massing` / `urban_parcel_fabric` / `cga_facade` / `build_rotated` / `resolve_world` 详细参数时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **参考图并排校核** | 用户提供城市/街区参考图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
 | **Python 批量编排库** | 编写模块化建筑群 Python 脚本时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
@@ -111,9 +109,9 @@ description: >-
    - 优先完成 1~2 栋 Hero 地标与跨河拱桥/门楼/拱廊：深进深柱廊、多层屋顶/穹顶/塔尖、可步行主大厅或门厅。**除非用户明确要求「全自动一次性完成」，在地标屋顶、立面材质或天际线取舍点默认调用 `ouranix_design_choice`（引擎侧 `draft` → `ask` → `await`，Studio 离线时降级聊天选项 + `answer`），让人选定方向后再批量展开配楼，轮次由用户决定。**
    - 立刻拍 **2 张近景原版图**（主立面 + 桥面/入口）+ `audit_enclosure` / `audit_macro`，核验零光板墙、零漏风、零断杆。
 
-5. **Step 4 · L3 模块化肌理配楼（Infill）与街景叙事小品（Vignettes）**：
-   - 读 [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md)，用 Python `OuranixCanvas` 或 `cga_facade` / `urban_parcel_fabric` 批量生成 **4~6 种母板变体**的 Tier-3 配楼（全部带石勒脚、凹窗框、腰线、挑檐、屋顶烟囱/老虎窗、同色系微调），严禁出现任何火柴盒。
-   - 按街区功能布置成组街景 Vignette（集市棚摊、路灯、花池、乔木/行道树、货栈码头、正交对齐的轨道载具），清除一切孤立散乱方块。
+5. **Step 4 · L3 模块化肌理配楼（Infill）与成组街景道具（Vignettes）**：
+   - 读 [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md)，用 Python `OuranixCanvas` 或 `cga_facade` / `urban_parcel_fabric` 批量生成 **4~6 种母板变体**的 Tier-3 配楼（全部带石勒脚、凹窗框、腰线、挑檐、屋顶烟囱/老虎窗、同色系微调），严禁出现火柴盒。
+   - 按街区功能布置成组街景道具（集市棚摊、路灯、花池、乔木/行道树、货栈码头、正交对齐的轨道载具），清除孤立散乱方块。
 
 6. **Step 5 · 统一风化、自动解算、1.62m 街景终审与交付**：
    - 用 `replace_blocks(macro_painting=true, exclude_gravity=true, full_cubes_only=true)` 对石墙/砖墙/屋顶做大笔触自然风化与底脚 AO 压暗；调用 `ouranix_resolve_world` 一次性对齐全部楼梯、栏杆、桁架、管道、墙体与模组连接件。

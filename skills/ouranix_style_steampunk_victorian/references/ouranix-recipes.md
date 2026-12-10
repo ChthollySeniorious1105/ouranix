@@ -102,7 +102,7 @@ for dx in -ir..=ir {
             let zh = if in_hub { depth / 2 + 1 } else if in_spoke { 0 } else { depth / 2 };
             for dz in -zh..=zh {
                 let blk = if in_hub { if r < 1.1 { "iron_block" } else { "polished_deepslate" } }
-                    else if in_tooth { "raw_gold_block" } else if in_spoke { "exposed_copper" }
+                    else if in_tooth { "honeycomb_block" } else if in_spoke { "exposed_copper" }
                     else if (dz == zh || dz == -zh) && (hash2(dx * 7, dy * 11, 31) > 0.72) { "chiseled_copper" }
                     else { "copper_block" };
                 set(cx + dx, cy + dy, cz + dz, blk);

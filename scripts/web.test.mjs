@@ -180,11 +180,12 @@ test('file:// manual: sound icon has an accessible name and toggles both ways of
 });
 
 test('Studio language toggle switches UI between Chinese and English', async t => {
-  const page = await fixture.open(t);
+  const page = await fixture.open(t, { locale: 'zh-CN' });
   const langBtn = page.locator('#btnLangToggle');
   const langTxt = page.locator('#btnLangToggleText');
   const wizardBtn = page.locator('#btnTaskWizard');
   assert.equal((await langTxt.innerText()).trim(), 'EN');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-CN');
   await langBtn.click();
   assert.equal((await langTxt.innerText()).trim(), '中文');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
@@ -194,12 +195,32 @@ test('Studio language toggle switches UI between Chinese and English', async t =
   assert.match(await wizardBtn.innerText(), /任务向导/);
 });
 
+test('Studio defaults to English under an en-US browser locale and toggles back to Chinese', async t => {
+  const page = await fixture.open(t, { locale: 'en-US' });
+  const langBtn = page.locator('#btnLangToggle');
+  const langTxt = page.locator('#btnLangToggleText');
+  const wizardBtn = page.locator('#btnTaskWizard');
+  assert.equal((await langTxt.innerText()).trim(), '中文');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  assert.match(await wizardBtn.innerText(), /Wizard/i);
+  await langBtn.click();
+  assert.equal((await langTxt.innerText()).trim(), 'EN');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-CN');
+  assert.match(await wizardBtn.innerText(), /任务向导/);
+});
+
 test('tutorial_5min wizard template loads project and runs interactive step', async t => {
-  const page = await fixture.open(t);
+  const page = await fixture.open(t, { locale: 'zh-CN', reducedMotion: 'reduce' });
   await page.locator('#btnTaskWizard').click();
   await page.locator('#taskWizardCards button[data-template="tutorial_5min"]').click();
   await page.locator('#taskWizardDetail .tw-local-gen button.primary').click();
-  await page.locator('#taskWizardDetail .tw-step-list button').first().click();
+  // Wait for the async load and second renderWizard() pass to finish before clicking a step.
+  await page.locator('#taskWizardDetail .tw-local-gen-stat').waitFor({ state: 'visible' });
+  const firstStepBtn = page.locator('#taskWizardDetail .tw-step-list button:not([disabled])').first();
+  await firstStepBtn.waitFor({ state: 'visible' });
+  await firstStepBtn.click();
+  await page.locator('#taskWizardDetail .tw-step-list input[type="checkbox"]:checked').first().waitFor({ state: 'attached' });
+  await page.locator('#taskWizardDetail .tw-step-list button:not([disabled])').first().waitFor({ state: 'visible' });
   const layer = page.locator('#taskWizardBackdrop');
   await layer.click({ position: { x: 2, y: 2 } });
   await layer.waitFor({ state: 'hidden' });

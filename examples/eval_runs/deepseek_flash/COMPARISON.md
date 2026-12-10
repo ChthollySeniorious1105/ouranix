@@ -22,7 +22,8 @@
 | Total non-air blocks | 1,269,966 | **1,351,535** | Decoded independently from `.litematic` |
 | Median non-air blocks | 56,331 | **61,671.5** | Per-task median |
 | Builds `< 25k` blocks | 7 | **1** | Scale consistency across 20 tasks |
-| Tokens (`in` / `out`) | `uninstrumented` | `uninstrumented` | Not recorded (`0` in manifest means uninstrumented) |
+| Tokens (`in` / `out`) | `uninstrumented` | `uninstrumented` | Per-task tokens not recorded (`0` in manifest means uninstrumented) |
+| Total 20-task cost | `~5 CNY (peak)` | `~1% Ultra 20x weekly quota` | Aggregate 20-task billing / subscription quota observed by author |
 | Median `tool_calls` | `32.0` *(estimated)* | `56.0` *(measured)* | DS: regex count of `c.<method>(` in scripts; Neon: `audit.jsonl` |
 | Median `wall_sec` | `1,177.0 s` *(estimated)* | `1,043.76 s` *(measured)* | DS: directory file `mtime` span; Neon: workflow stopwatch |
 | L3 Human Preference (`decision_choices.jsonl`) | `PENDING` | `PENDING` | Zero fabricated votes |

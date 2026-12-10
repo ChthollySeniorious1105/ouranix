@@ -69,7 +69,7 @@ python bench/eval_agents.py \
 > **四项透明边界声明**：
 > 1. **“零谓词泄露自跑” ≠ “第三方盲测”**：以下两套结果均属于 **`rubric_blind_author_run`**（建造 Agent 仅接收中性委托 `prompt`、不看 L1 谓词与 `verify.py`，但题库、技能包与运行环境均由作者提供），**只证明「合同可复现」，不证明「审美优劣」或「独立第三方盲测」**。
 > 2. **产品配置对照，非裸模型评测（This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.）**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是各档位模型搭配推荐栈的 **`Model + Interface + Skill Stack`** 组合交付表现（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
-> 3. **成本遥测为半成品（明确标出口径）**：两套运行的 `tokens_in/out` **均未埋点**（manifest 中 `0` 表示 `uninstrumented`，非零消耗）；`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
+> 3. **成本与遥测口径（如实标注）**：单题级 `tokens_in/out` 未埋点（manifest 中 `0` 表示 `uninstrumented`）；表内「成本」栏为 20 题整批实际账单/订阅额度口径汇总——`DeepSeek Flash` 20 题合计 `~5 元（峰）`，`Gemini 4 Neon Xhigh` 20 题合计消耗 `Ultra 20x 周额度 ~1%`。工具调用与耗时口径：`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
 > 4. **自动对账**：`bench/eval_agents.py` 已拆分 **`l0_and_l1_full_pass_count`**（严格 L0+L1 双满）与 **`l1_all_passed_count` / `l1_full_pass_count`**（纯 L1 满格），并在汇总时校验与 `cells[]` 逐格一致，避免文档与 JSON 统计不一致。
 
 ```bash
@@ -79,12 +79,12 @@ python bench/eval_agents.py \
     --runs examples/eval_runs/combined_suite_v1_manifest.json
 ```
 
-| Agent（`one_shot`） | 接口 / Profile / 技能栈 | 校验器 | 覆盖 | L0 物理通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位方块数 (`<25k` 题数) | 中位 Token | 中位工具调用 | 中位耗时(s) | L3 人类盲选 |
+| Agent（`one_shot`） | 接口 / Profile / 技能栈 | 校验器 | 覆盖 | L0 物理通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位方块数 (`<25k` 题数) | 成本 | 中位工具调用 | 中位耗时(s) | L3 人类盲选 |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`DeepSeek Flash`** | `pure_tcp_weak_14` / `weak` / `ouranix_weak` | **`v1.2`** | 20/20 | **20/20** (`100.0%`, `84–100%`) | **99.5%** (`223/224`) | **19 / 19** | `56,331` (`7`) | 未埋点 | `32.0` *(脚本估算)* | `1177.0` *(mtime 推算)* | `PENDING` |
-| **`Gemini 4 Neon Xhigh`** | `mcp_http_progressive_15_51` / `flagship_progressive` / `survival + complex + style_*` | **`v1.2`** | 20/20 | 19/20 (`95.0%`, `76–99%`) | 98.6% (`221/224`) | 16 / 17 | **`61,671.5`** (**`1`**) | 未埋点 | `56.0` *(audit.jsonl 实测)* | `1043.76` *(秒表实测)* | `PENDING` |
-| *DeepSeek Flash（历史对照）* | *同上* | *`v1.1`* | *20/20* | *19/20 (`95.0%`)* | *84.0% (`189/224`)* | *5 / 5* | *`56,331` (`7`)* | *未埋点* | *`32.0` (估)* | *`1177.0` (估)* | *`PENDING`* |
-| *Gemini 4 Neon Xhigh（历史对照）* | *同上* | *`v1.1`* | *20/20* | *16/20 (`80.0%`)* | *84.8% (`190/224`)* | *5 / 7* | *`61,671.5` (`1`)* | *未埋点* | *`56.0` (实测)* | *`1043.76` (实测)* | *`PENDING`* |
+| **`DeepSeek Flash`** | `pure_tcp_weak_14` / `weak` / `ouranix_weak` | **`v1.2`** | 20/20 | **20/20** (`100.0%`, `84–100%`) | **99.5%** (`223/224`) | **19 / 19** | `56,331` (`7`) | 合计 ~5 元（峰） | `32.0` *(脚本估算)* | `1177.0` *(mtime 推算)* | `PENDING` |
+| **`Gemini 4 Neon Xhigh`** | `mcp_http_progressive_15_51` / `flagship_progressive` / `survival + complex + style_*` | **`v1.2`** | 20/20 | 19/20 (`95.0%`, `76–99%`) | 98.6% (`221/224`) | 16 / 17 | **`61,671.5`** (**`1`**) | 合计 Ultra 20x 周额度 ~1% | `56.0` *(audit.jsonl 实测)* | `1043.76` *(秒表实测)* | `PENDING` |
+| *DeepSeek Flash（历史对照）* | *同上* | *`v1.1`* | *20/20* | *19/20 (`95.0%`)* | *84.0% (`189/224`)* | *5 / 5* | *`56,331` (`7`)* | *合计 ~5 元（峰）* | *`32.0` (估)* | *`1177.0` (估)* | *`PENDING`* |
+| *Gemini 4 Neon Xhigh（历史对照）* | *同上* | *`v1.1`* | *20/20* | *16/20 (`80.0%`)* | *84.8% (`190/224`)* | *5 / 7* | *`61,671.5` (`1`)* | *合计 Ultra 20x 周额度 ~1%* | *`56.0` (实测)* | *`1043.76` (实测)* | *`PENDING`* |
 
 - **原始产物与自动生成报告**：
   - 合并对账：[`combined_suite_v1_manifest.json`](examples/eval_runs/combined_suite_v1_manifest.json) ｜ [`combined_report.md`](examples/eval_runs/combined_report.md) ｜ [`combined_report.json`](examples/eval_runs/combined_report.json)

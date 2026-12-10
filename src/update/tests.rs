@@ -99,7 +99,7 @@ fn installs_only_the_expected_executable_from_each_portable_format() {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("renamed ouranix");
         let config = dir.path().join("ouranix_config.json");
-        fs::write(&exe, b"old").unwrap();
+        fs::write(&exe, stamp::RUNNING).unwrap();
         fs::write(&config, b"user config").unwrap();
         #[cfg(unix)]
         {
@@ -169,7 +169,7 @@ fn rejected_downloads_leave_the_installed_executable_and_directory_untouched() {
 fn a_slower_update_cannot_overwrite_a_newer_installation() {
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("ouranix");
-    fs::write(&exe, b"v1").unwrap();
+    fs::write(&exe, stamp::RUNNING).unwrap();
     let slow = install::Target::open(&exe).unwrap();
     let fast = install::Target::open(&exe).unwrap();
     let update = |version, data: &[u8], target| {
@@ -184,7 +184,19 @@ fn a_slower_update_cannot_overwrite_a_newer_installation() {
     };
     update(3, b"v3", fast).unwrap();
     assert!(update(2, b"v2", slow).is_err());
+    // An old process can first open this path only after the new image is already installed.
+    let late = install::Target::open(&exe).unwrap();
+    assert!(update(2, b"v2", late).is_err());
     assert_eq!(fs::read(exe).unwrap(), b"v3");
+}
+
+#[test]
+fn the_running_binary_contains_its_own_update_stamp() {
+    let exe = fs::File::open(std::env::current_exe().unwrap()).unwrap();
+    assert!(stamp::matches_running_version(exe).unwrap());
+    let mut split = vec![0; 64 * 1024 - 1];
+    split.extend_from_slice(stamp::RUNNING);
+    assert!(stamp::matches_running_version(&split[..]).unwrap());
 }
 
 #[test]

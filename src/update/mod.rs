@@ -3,6 +3,7 @@
 
 mod bundle;
 mod install;
+mod stamp;
 
 use semver::Version;
 use std::error::Error;

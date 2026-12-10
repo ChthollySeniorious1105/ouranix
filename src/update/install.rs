@@ -5,7 +5,7 @@ use super::{Result, bundle::Bundle};
 use flate2::read::GzDecoder;
 use same_file::Handle;
 use std::fs;
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor, Read, Seek, Write};
 use std::path::Path;
 use tempfile::NamedTempFile;
 
@@ -31,7 +31,12 @@ impl<'a> Target<'a> {
         self.original.as_file().try_lock().map_err(|e| {
             format!("Cannot lock the executable for update: {e}. Retry from the installed version.")
         })?;
-        if self.original != Handle::from_path(self.path)? {
+        // A replacement before Target::open can have the right file ID but the wrong version.
+        let mut image = self.original.as_file();
+        image.rewind()?;
+        if self.original != Handle::from_path(self.path)?
+            || !super::stamp::matches_running_version(image)?
+        {
             return Err(
                 "The installed executable changed during this update; run update again".into(),
             );

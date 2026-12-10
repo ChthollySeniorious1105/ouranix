@@ -1,0 +1,73 @@
+name: Ouranix Nightly Fuzzing (libFuzzer Corpus Sweep)
+
+on:
+  schedule:
+    # Daily at 03:15 UTC (11:15 UTC+8)
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+    inputs:
+      seconds_per_target:
+        description: 'Fuzzing time budget per target (seconds)'
+        required: false
+        default: '120'
+
+jobs:
+  fuzz:
+    name: Nightly cargo-fuzz (fuzz_nbt, fuzz_schem, fuzz_zip)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust nightly toolchain
+        run: |
+          rustup toolchain install nightly --profile minimal
+          rustup default nightly
+          rustc --version
+
+      - name: Install cargo-fuzz
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+
+      - name: Restore & cache minimized fuzz corpus
+        uses: actions/cache@v4
+        with:
+          path: |
+            fuzz/corpus
+            fuzz/target
+          key: nightly-fuzz-corpus-${{ hashFiles('fuzz/Cargo.toml', 'fuzz/src/**', 'fuzz/fuzz_targets/**') }}-${{ github.run_id }}
+          restore-keys: |
+            nightly-fuzz-corpus-${{ hashFiles('fuzz/Cargo.toml', 'fuzz/src/**', 'fuzz/fuzz_targets/**') }}-
+            nightly-fuzz-corpus-
+
+      - name: Run all 3 libFuzzer targets with fixed budget and corpus minimization
+        shell: bash
+        run: |
+          set +e
+          BUDGET="${{ github.event.inputs.seconds_per_target || '120' }}"
+          FAILED=0
+          for TARGET in fuzz_nbt fuzz_schem fuzz_zip; do
+            echo "=== Fuzzing ${TARGET} for ${BUDGET}s ==="
+            mkdir -p "fuzz/corpus/${TARGET}"
+            cargo fuzz run --features libfuzzer "${TARGET}" -- \
+              -max_total_time="${BUDGET}" \
+              -max_len=65536 \
+              -rss_limit_mb=2048
+            RC=$?
+            if [ "${RC}" -ne 0 ]; then
+              echo "::error::Fuzz target ${TARGET} crashed or timed out (exit=${RC})"
+              FAILED=1
+            else
+              cargo fuzz cmin --features libfuzzer "${TARGET}" || true
+            fi
+          done
+          exit "${FAILED}"
+
+      - name: Upload fuzz crash/OOM/timeout reproducer artifacts on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-crash-artifacts-${{ github.run_id }}
+          path: fuzz/artifacts/
+          retention-days: 30

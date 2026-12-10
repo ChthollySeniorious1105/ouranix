@@ -42,18 +42,18 @@ jobs:
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --all -- --check
 
-      - name: Cargo check (bin + tests + benches + no-default-features)
+      - name: Cargo check (workspace bin + tests + benches + no-default-features)
         run: |
-          cargo check --tests --benches
+          cargo check --workspace --tests --benches
           cargo check --no-default-features --tests
 
-      - name: Cargo clippy (full default lints, deny warnings)
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Cargo clippy (workspace full default lints, deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run full Rust unit & integration test suite (zero-Mojang clean-room mode)
+      - name: Run full Rust unit & integration test suite (workspace, zero-Mojang clean-room mode)
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
-        run: cargo test -- --nocapture
+        run: cargo test --workspace -- --nocapture
 
       - name: Run fuzz crate unit & adversarial smoke tests (libFuzzer targets run via cargo-fuzz)
         run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
@@ -67,6 +67,7 @@ jobs:
           python3 bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict || python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict
           python3 scripts/check_docs_sync.py || python scripts/check_docs_sync.py
           python3 scripts/test_packaging.py -v || python scripts/test_packaging.py -v
+          node scripts/test_web_studio.mjs
 
       - name: Run live-binary HTTP / MCP / Pure-TCP / strict-CSP E2E smoke test
         env:
@@ -74,3 +75,45 @@ jobs:
         run: |
           cargo build --bin ouranix
           python3 scripts/ci_e2e_smoke.py || python scripts/ci_e2e_smoke.py
+
+  supply-chain-and-release-invariants:
+    name: Supply-Chain Audit & Release-Mode Core Invariants (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Cargo registry & build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: Linux-cargo-release-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            Linux-cargo-release-
+
+      - name: Install cargo-deny and cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: Run cargo deny (licenses, advisories, bans, sources)
+        run: cargo deny check
+
+      - name: Run cargo audit (RustSec advisory scan)
+        run: cargo audit
+
+      - name: Run core numeric, migration & parallel determinism suites in Release mode (no debug overflow checks)
+        env:
+          OURANIX_NO_AUTO_MC_JAR: "1"
+        run: |
+          cargo test --release --locked --test determinism_parallel --test property_invariants --test ouranix_format_migration -- --nocapture
+
+      - name: Run exhaustive --cfg loom concurrency model-checking suite (ouranix-core)
+        env:
+          RUSTFLAGS: "--cfg loom"
+        run: cargo test --locked -p ouranix-core --test loom_concurrency -- --nocapture

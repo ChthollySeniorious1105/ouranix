@@ -1,11 +1,12 @@
 # Ouranix 评测体系与独立校验报告（Agent Preference & Artifact Benchmark）
 
-> **合同下限 ≠ 审美质量。** 独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁**、**L1 冻结验收谓词** 以及引擎自带的 `audit_craft` 结构缺陷预算只证明“物理合法、无阻断缺陷、委托要素齐全”（必要条件），**绝不回答“这个建筑好不好看”**。生产环境默认**关闭**一切启发式打分与 `S/A/B/C/D` 字母评级，审美判断始终交给实时渲染图与人类选择。
+> **合同下限 ≠ 审美质量。** 独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁**、**L1 冻结验收谓词** 以及引擎自带的 `audit_craft` 结构缺陷预算只证明“物理合法、无阻断缺陷、委托要素齐全”（必要条件），**不回答“这个建筑好不好看”**。生产环境默认**关闭**一切启发式打分与 `S/A/B/C/D` 字母评级，审美判断始终交给实时渲染图与人类选择。
 >
-> **其余三条边界声明**：
-> 1. **编译器回归 ≠ 智能体评测**：本报告严格拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，绝不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
-> 2. **不强迫相信作者自写题库**：仓库内置 20 题冻结题库 [`examples/tasks/suite_v1/`](examples/tasks/suite_v1/)，同时支持任何第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
-> 3. **零伪造数据**：所有尚未完成多 Agent 实跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
+> **其余四条边界声明**：
+> 1. **编译器回归 ≠ 智能体评测**：本报告拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
+> 2. **当前全部为作者实跑基线，尚无外部第三方独立复跑**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚未收集独立第三方复跑与真实人类 L3 盲选样本。仓库完整公开题库、产物、原始 JSON 与一键复现命令，同时支持任意第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
+> 3. **净室独立校验 ≠ 自动化真实游戏客户端 E2E**：[`bench/verify.py`](bench/verify.py) 证明的是“独立于 Ouranix 引擎的第三方 NBT/位压缩解码器能够解析产物并通过物理/空间门禁”，**并非**自动化启动 Mojang 官方 Minecraft Java 客户端 + Litematica 模组的端到端加载测试（官方客户端/服务端 JAR 受 Mojang EULA 约束，不纳入开源净室 CI；详见第 3 节本机手动加载步骤）。
+> 4. **零伪造数据**：所有尚未完成外部独立复跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
 
 ---
 
@@ -24,11 +25,11 @@
 - **外部第三方盲测题库（解决“作者自写谓词”局限）**：
   - 第三方评测者可按相同 `ouranix.task_rubric.v1` Schema（支持 [`bench/verify.py`](bench/verify.py) 内置全部 18 种通用几何/拓扑谓词）编写私有/外部题库，直接通过 `--suite <external_dir>` 运行。
 
-### 1.2 把 `decision_choices.jsonl` 接入评测闭环（Schema v2）
+### 1.2 把 `decision_choices.jsonl` 接入评测记录（Schema v2）
 
-每次用户在 Ouranix Studio 3D 决策托盘或对话端敲定 `ouranix_design_choice` 分支时，引擎将无图脱敏偏好记录追加写入 `<data_dir>/decision_choices.jsonl`（同步提供只读接口 `GET /api/decisions/choices` 与 `?format=jsonl` 导出）：
+每次用户在 Ouranix Studio 3D 决策托盘或对话端选定 `ouranix_design_choice` 分支时，引擎会把无图脱敏的偏好记录追加写入 `<data_dir>/decision_choices.jsonl`（同时提供只读接口 `GET /api/decisions/choices` 与 `?format=jsonl` 导出）：
 
-- 记录 `schema_version: 2`、`latency_ms`、可选评测归因标签（`task_id` / `agent_id` / `model` / `round`）、`chosen_variant_id`、`chosen_blocking_count`、`chosen_advisory_count`、`reason`（人类一行理由），以及**全部候选项的并列紧凑快照 `options[]`**（含各候选的 `axis`、`axis_value`、`note` 与客观结构缺陷计数，不含 base64 缩略图，且**不输出隐藏的“审计推荐”标记**——审美并列交给人和图）。
+- 记录 `schema_version: 2`、`latency_ms`、可选归因标签（`task_id` / `agent_id` / `model` / `round`）、`chosen_variant_id`、`chosen_blocking_count`、`chosen_advisory_count`、`reason`（人工理由），以及**所有候选项的紧凑快照 `options[]`**（含 `axis`、`axis_value`、`note` 和结构缺陷计数，不含 base64 缩略图，也不附加隐藏推荐标记，由人和渲染图直接比较）。
 - 每 1 次含 `N` 个候选的人类点击，自动生成 `N - 1` 条精确成对偏好样本 `(chosen > rejected_i)`，由零外部依赖脚本 [`bench/eval_agents.py`](bench/eval_agents.py) 直接输出：
   1. **防挑樱桃矩阵覆盖检查**：明确汇报 `completed_cells / (20 × K Agent)`，未跑满矩阵时明确标注部分覆盖。
   2. **按设计轴与 Agent 的人类选择分布与理由汇总**（兼容旧版日志中的审计分歧统计）。
@@ -68,7 +69,7 @@ python bench/eval_agents.py \
 > 1. **“零谓词泄露自跑” ≠ “第三方盲测”**：以下两套结果均属于 **`rubric_blind_author_run`**（建造 Agent 仅接收中性委托 `prompt`、不看 L1 谓词与 `verify.py`，但题库、技能包与运行环境均由作者提供），**只证明「合同可复现」，不证明「审美优劣」或「独立第三方盲测」**。
 > 2. **跨栈对比，非控制变量纯模型对比**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是 **`Model + Interface + Skill Stack`** 组合交付能力（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
 > 3. **成本遥测为半成品（明确标出口径）**：两套运行的 `tokens_in/out` **均未埋点**（manifest 中 `0` 表示 `uninstrumented`，非零消耗）；`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
-> 4. **严格自动对账**：`bench/eval_agents.py` 已拆分 **`l0_and_l1_full_pass_count`**（严格 L0+L1 双满）与 **`l1_all_passed_count` / `l1_full_pass_count`**（纯 L1 满格），并在汇总时强制断言与 `cells[]` 逐格一致，彻底杜绝文档/JSON 汇总漂移。
+> 4. **自动对账**：`bench/eval_agents.py` 已拆分 **`l0_and_l1_full_pass_count`**（严格 L0+L1 双满）与 **`l1_all_passed_count` / `l1_full_pass_count`**（纯 L1 满格），并在汇总时校验与 `cells[]` 逐格一致，避免文档与 JSON 统计不一致。
 
 ```bash
 # 一键复验仓库内双 Arm（DeepSeek Flash + Gemini 4 Neon Xhigh）全部 40 份 .litematic 产物并生成对账报告
@@ -117,11 +118,11 @@ python bench/eval_agents.py \
 
 </details>
 
-> **校验器 `v1.1 → v1.2` 升级说明（反刷分底线全保 + 5 项新回归单测）**：首轮 20 题盲测暴露出 `v1.1` 的四处真实几何盲区，已在 [`bench/verify.py`](bench/verify.py) `v1.2` 与 [`bench/test_verify.py`](bench/test_verify.py)（16/16 全绿）中彻底修复：
+> **校验器 `v1.1 → v1.2` 改动说明（保持防刷分下限 + 5 项新回归测试）**：首轮 20 题测试暴露了 `v1.1` 的四处几何盲区，已在 [`bench/verify.py`](bench/verify.py) `v1.2` 和 [`bench/test_verify.py`](bench/test_verify.py)（16/16 通过）中修复：
 > 1. **按列局部地面 + 室内空腔分离**：坡地、山巅、台地与高台基建筑不再把地面下方山体/台基误判为 `wall_cols`，L0-4 与 `multi_floor_vertical_reach` 的 3D BFS 改从全地形真实露天地面起跳（同时严检坡上无门封死房仍判 `L0 FAIL`）。
 > 2. **双层门洞桥接 + 四柱开放廊亭兜底**：标准门窗（`≤ 4` 格）与外立面宽拱门（`5–8` 格）准确闭合，开放式多柱集市大厅/凉亭通过 1 格内缩檐口 + `≥ 4` 承重柱识别（单杆伞/薄挑檐仍拒收；封死玻璃盒仍判 `L0 FAIL`）。
 > 3. **室内高家具屋顶判洞校准 & 桥下河道豁免**：室内叠放箱/缸/书架若上方存在实心屋面不再误报 `roof_open_holes`（真掏空屋顶仍报警）；石拱桥面正下方的深水河道不再被误判为陆地 `sealed_rooms`；补齐 MC `1.21.11` 铜灯笼（`*_lantern`）与 `iron_chain`。
-> 4. **零放水验证**：红队 `garbage.litematic` 仍判定 `L0 FAIL`，Track 2 三组基线（`3/12` / `8/12` / `12/12`）保持 100% 一致，`T01` 的 2 格真实浮空 `copper_lantern` 仍如实判定 `L0 FAIL`。
+> 4. **回归校验**：红队 `garbage.litematic` 仍判定 `L0 FAIL`，Track 2 三组基线（`3/12` / `8/12` / `12/12`）保持一致，`T01` 的 2 格真实浮空 `copper_lantern` 仍如实判定 `L0 FAIL`。
 
 ---
 
@@ -133,7 +134,7 @@ python bench/eval_agents.py \
 
 外部红队实验曾用 30 行脚本构造一份 `1,189` 格对抗样本（`garbage.litematic`：底层 `21×17` 封死平顶、屋顶加盖 `7×7` 开门木屋、地面铺 120 张地毯、外墙随机 24 种材质彩虹噪点、角落立 2×2 光杆柱贴 24 块楼梯），成功在初版校验器拿到 `L0 PASS` 与 `12/12`，直接暴露出两个真实实现漏洞与四项过浅计数谓词：
 
-1. **`detect_ground_y` 被平屋顶欺骗**：旧版取下半区最大密度的最高层，把 `y=6` 平屋顶误判为地面，漏掉整个被封死的底层。**已修复**：引入双拓扑不变量——地面层须覆盖总 XZ 面积 `≥ 35%`（排除空心墙）且下方直接支撑率 `≥ 55%`（排除架空平屋顶）。
+1. **`detect_ground_y` 被平屋顶欺骗**：旧版取下半区最大密度的最高层，把 `y=6` 平屋顶误判为地面，漏掉整个被封死的底层。**已修复**：要求地面层同时覆盖总 XZ 面积 `≥ 35%`（排除空心墙）且下方直接支撑率 `≥ 55%`（排除架空平屋顶）。
 2. **L0 `interior_reachable` 仅查总可达格数 > 0**：屋顶小木屋的可达格数掩盖了底层 `21×17` 整层封死。**已修复**：改为对每个 `≥ 12` 列的封闭有顶房间逐个检查可达性，任一封闭房不可达即判 `sealed_rooms ≥ 1` 并 **L0 FAIL**。
 3. **地毯混入结构细节率（`R04`）与外置家具计分（`R09`）**：**已修复**：`is_non_cube_arch_block` 剔除地毯/床/旗帜/按钮等软装并要求位于 `y ≥ ground_y + 2` 建筑立面/屋顶高度；`R09` 默认剔除地毯且要求家具位于屋顶遮蔽室内且 `sealed_rooms == 0`。
 4. **彩虹噪点（`R05`）、光杆贴楼梯（`R03`）与 2×2 光杆柱（`R12`）**：**已修复**：`R05` 新增水平材质族相邻相干性 `≥ 0.55`；`R03` 要求至少 3 个宽跨度（`≥ 6` 格宽且 `≥ 6` 块）屋顶标高层；`R12` 要求塔冠最小跨度 `≥ 3` 且含 `≥ 4` 块结构/窗/照明构件。
@@ -171,13 +172,14 @@ python bench/verify.py examples/canal_station_complex.litematic  --task examples
 | **L2 规模（非空气方块 / 状态数 / 立面结构细节占比）** | `5,939` / `4` / `0.00%` | `14,793` / `36` / `15.50%` | `32,969` / `133` / `17.34%` |
 | **产物直接下载** | [`.litematic`](examples/canal_station_baseline.litematic) · [`.ouranix`](examples/canal_station_baseline.ouranix) | [`.litematic`](examples/canal_station_weak.litematic) · [`.ouranix`](examples/canal_station_weak.ouranix) | [`.litematic`](examples/canal_station_complex.litematic) · [`.ouranix`](examples/canal_station_complex.ouranix) |
 
-### 2.3 确定性配方回放验证（`.recipe.json`）
+### 2.3 确定性配方回放与多线程并行确定性验证（`.recipe.json` · `RAYON_NUM_THREADS=1` vs `16`）
 
-对 [`examples/jiangnan_pavilion.recipe.json`](examples/jiangnan_pavilion.recipe.json) 连续执行两次离线回放并导出 `.litematic`，由 `bench/verify.py` 独立核验：
+对 [`examples/jiangnan_pavilion.recipe.json`](examples/jiangnan_pavilion.recipe.json) 离线回放并导出 `.litematic` / `.schem`，同时纳入自动化集成测试 [`tests/determinism_parallel.rs`](tests/determinism_parallel.rs)（强制以 `RAYON_NUM_THREADS=1` 与 `RAYON_NUM_THREADS=16` 各启动独立进程回放同一配方，校验 `voxel_sha256` 与导出再导入后的体素 SHA-256 完全逐位一致）：
 
 | 检查项 | 实测结果 |
 | --- | --- |
-| 复现命令 | `ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export litematic --json` |
+| 单机复现命令 | `ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export litematic --json` |
+| 多线程确定性集成测试 | `OURANIX_NO_AUTO_MC_JAR=1 cargo test --locked --test determinism_parallel`（`RAYON_NUM_THREADS=1` vs `16` 同配方 `voxel_sha256` 与 `.litematic`/`.schem` 导出重读 SHA-256 100% 相同） |
 | 两次回放体素完全一致（`deterministic`） | ✔ `true`（`18,131` 非空气方块 / `93` 独立方块状态） |
 | 独立 L0 物理门禁（`bench/verify.py`） | ✔ `PASS` |
 | 回放耗时（第 1 次 / 第 2 次） | `703.4 ms` / `723.8 ms` |
@@ -262,16 +264,18 @@ python bench/verify.py examples/canal_station_complex.litematic \
     --compare-engine /tmp/eng_audit.json --strict
 ```
 
-**可选：本机原版 / Paper 服务端加载验证（需用户自行持有官方 `server.jar`，不纳入净室 CI）：**
+**手动客户端 / 服务端端到端加载说明（CI 不含真实游戏客户端 E2E）：**
 
-将 `ouranix export examples/canal_station_complex.ouranix --format world` 导出的世界目录解压为 `world/`，在包含 `eula.txt`（`eula=true`）与自备 `server.jar` 的临时目录运行 `java -Xmx2G -jar server.jar --nogui`，确认 60 秒内输出 `Done (...)! For help, type "help"` 且日志无 `Chunk loading error` / `Malformed NBT` 后输入 `stop` 退出即可完成端到端服务端兼容性实测。
+受 Mojang EULA 与净室开源 CI 限制，本仓库**没有**在 GitHub Actions 中拉起真实 Minecraft Java 客户端 + Litematica 模组做自动加载测试；`bench/verify.py` 只独立验证导出文件符合格式规范并通过物理/空间检查。如需亲自验证游戏本体读取：
+- **原版 / Paper 服务端加载 `.mca`**：将 `ouranix export examples/canal_station_complex.ouranix --format world` 导出的世界目录解压为 `world/`，在包含 `eula.txt`（`eula=true`）与自备 `server.jar` 的临时目录运行 `java -Xmx2G -jar server.jar --nogui`，确认 60 秒内输出 `Done (...)! For help, type "help"` 且日志无 `Chunk loading error` / `Malformed NBT` 后输入 `stop` 退出。
+- **Minecraft 客户端 + Litematica 加载 `.litematic`**：将导出的 `.litematic` 放入 `.minecraft/schematics/`，在对应目标 MC 版本（如 `1.21.11` / `1.20.1`）客户端中打开 Litematica `Load Schematics` 确认渲染与材料表无报错。
 
 ---
 
 ## 附录：离线结构回归基线与生产默认关闭策略
 
-- **生产默认无分无评级**：MCP / Pure-TCP / Studio 的 `audit_craft` 与作品卡默认**只返回 `PASS / FIXABLE / FAIL` 与客观缺陷预算**（例如 `结构：0 项阻断 / 2 项建议`），彻底移除 `S/A/B/C/D` 字母评级、`craft_score` 以及 `<55` 分数门控，也不在 MCP 工具 Schema 中暴露任何 `include_score` 开关，避免 Agent 自行打开“刷分”回路。
-- **离线回归基线 `structural_score`（仅 CLI / `bench/` 可开）**：仅当显式传入 CLI 参数 `ouranix audit <file> --json --benchmark-score` 或设置环境变量 `OURANIX_BENCHMARK_SCORING=1` 时，引擎才额外输出内部回归数值 `structural_score`——它的唯一职责是检测**“本次引擎改动有没有让结构指标退化”**，而非评判作品美丑（例如偏置钟楼组合体会因 `rhythm_symmetry` 轴读数偏低，详见 [`docs/RFC_RHYTHM_SYMMETRY.md`](docs/RFC_RHYTHM_SYMMETRY.md)）。
+- **生产默认无分无评级**：MCP / Pure-TCP / Studio 的 `audit_craft` 与作品卡默认**只返回 `PASS / FIXABLE / FAIL` 与客观缺陷预算**（例如 `结构：0 项阻断 / 2 项建议`），移除了 `S/A/B/C/D` 字母评级、`craft_score` 以及 `<55` 分数门控，也不在 MCP 工具 Schema 中暴露 `include_score` 开关，防止 Agent 自行打开刷分。
+- **离线回归基线 `structural_score`（仅 CLI / `bench/` 可开）**：仅当显式传入 CLI 参数 `ouranix audit <file> --json --benchmark-score` 或设置环境变量 `OURANIX_BENCHMARK_SCORING=1` 时，引擎才额外输出内部回归数值 `structural_score`。它只用来检查**本次改动有没有让结构指标退化**，不评判作品美丑（例如偏置钟楼组合体会因 `rhythm_symmetry` 轴读数偏低，详见 [`docs/RFC_RHYTHM_SYMMETRY.md`](docs/RFC_RHYTHM_SYMMETRY.md)）。
 
 | 组别 | 生产 `audit_craft` 判定 | 阻断缺陷（`blocking_defects`） |
 | --- | :---: | --- |

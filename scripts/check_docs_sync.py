@@ -4,7 +4,7 @@ Ouranix CI Documentation & Security Invariant Consistency Guard (`scripts/check_
 
 Prevents silent drift between Rust engine code, MCP/Weak tool schemas, SECURITY.md,
 offline user manuals, and Agent Skills:
-  1. Verifies `src/mcp/manifest.json` parses cleanly, declares 49 unique `ouranix_*` tools,
+  1. Verifies `src/mcp/manifest.json` parses cleanly, declares 51 unique `ouranix_*` tools,
      contains zero removed `ops_gothic` preset relics, and every tool name exists in Rust dispatch.
   2. Verifies `src/weak_mode.rs` declares 14 Weak-Mode tools.
   3. Verifies `SECURITY.md` stays aligned with `src/server/security.rs` (loopback host list,
@@ -111,11 +111,11 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
         errors.append(f"Manifest tools missing from src/mcp/*.rs dispatch: {missing_dispatch}")
 
     # Verify Rust CANONICAL_TOOL_COUNT constant matches manifest.json length & zero stale 49-tool CLI/README drift
-    mf_rs = (ROOT / "src" / "mcp" / "manifest.rs").read_text(encoding="utf-8", errors="ignore")
+    mf_rs = (ROOT / "crates" / "ouranix-mcp" / "src" / "manifest.rs").read_text(encoding="utf-8", errors="ignore")
     m_cnt = re.search(r"pub const CANONICAL_TOOL_COUNT:\s*usize\s*=\s*(\d+);", mf_rs)
     if not m_cnt or int(m_cnt.group(1)) != len(names):
         errors.append(
-            f"src/mcp/manifest.rs CANONICAL_TOOL_COUNT ({m_cnt.group(1) if m_cnt else 'missing'}) "
+            f"crates/ouranix-mcp/src/manifest.rs CANONICAL_TOOL_COUNT ({m_cnt.group(1) if m_cnt else 'missing'}) "
             f"does not match manifest.json length ({len(names)})"
         )
     main_rs = (ROOT / "src" / "main.rs").read_text(encoding="utf-8", errors="ignore")
@@ -157,15 +157,15 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
 
 
 def check_weak_manifest(errors: list[str]) -> int:
-    wm_path = ROOT / "src" / "weak_mode.rs"
+    wm_path = ROOT / "src" / "weak_mode" / "mod.rs"
     if not wm_path.is_file():
-        errors.append("Missing src/weak_mode.rs")
+        errors.append("Missing src/weak_mode/mod.rs")
         return 0
     src = wm_path.read_text(encoding="utf-8")
     # Count unique `"name": "ouranix_..."` entries inside weak_tools_manifest
     m = re.search(r"pub fn weak_tools_manifest\(\).*?^}", src, flags=re.M | re.S)
     if not m:
-        errors.append("Could not locate weak_tools_manifest() in src/weak_mode.rs")
+        errors.append("Could not locate weak_tools_manifest() in src/weak_mode/mod.rs")
         return 0
     weak_names = re.findall(r'"name"\s*:\s*"(ouranix_[a-z0-9_]+)"', m.group(0))
     if len(weak_names) != 14:
@@ -176,7 +176,10 @@ def check_weak_manifest(errors: list[str]) -> int:
 def check_security_doc_code_alignment(errors: list[str]) -> None:
     sec_md = (ROOT / "docs" / "SECURITY.md").read_text(encoding="utf-8")
     sec_rs = (ROOT / "src" / "server" / "security.rs").read_text(encoding="utf-8")
-    tcp_rs = (ROOT / "src" / "tcp_weak.rs").read_text(encoding="utf-8")
+    tcp_rs = "\n".join(
+        p.read_text(encoding="utf-8", errors="ignore")
+        for p in sorted((ROOT / "src" / "tcp_weak").glob("*.rs"))
+    )
 
     # 1. Loopback host list alignment (`*.localhost` must not be documented as accepted if code only allows 3 exact hosts)
     m = re.search(r"fn is_local_hostname\([^)]*\)\s*->\s*bool\s*\{([^}]+)\}", sec_rs)
@@ -199,6 +202,12 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
         errors.append("SECURITY.md does not document Content-Security-Policy")
     if "/api/auth/session" not in sec_md or "/api/auth/session" not in sec_rs:
         errors.append("POST /api/auth/session must exist in both src/server/security.rs and SECURITY.md")
+    if "/api/auth/exchange" not in sec_md or "/api/auth/exchange" not in sec_rs:
+        errors.append("POST /api/auth/exchange must exist in both src/server/security.rs and SECURITY.md")
+    if "QUERY_TOKEN_REMOVED" not in sec_md or "QUERY_TOKEN_REMOVED" not in sec_rs:
+        errors.append("QUERY_TOKEN_REMOVED must exist in both src/server/security.rs and SECURITY.md")
+    if "Deprecated `?token=` query login used" in sec_rs:
+        errors.append("Legacy `/?token=` browser login path must remain removed from src/server/security.rs")
 
     # 2b. Strict zero-`unsafe-inline` script-src CSP & zero inline HTML event handlers
     if "script-src 'self' 'unsafe-inline'" in sec_rs:
@@ -278,9 +287,16 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
     if ovox_studio.OvoxCanvas is not ouranix_canvas.OuranixCanvas:
         errors.append("ovox_studio.OvoxCanvas must be an alias of ouranix_canvas.OuranixCanvas")
 
-    # Verify every concrete `src/...` path referenced in docs/ARCHITECTURE.md actually exists on disk
+    # Verify every concrete `src/...` and `crates/...` path referenced in docs/ARCHITECTURE.md actually exists on disk
     arch_txt = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8", errors="ignore")
-    for ref in sorted(set(re.findall(r"(?<![A-Za-z0-9_/])(src/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*(?:\.rs|\.json|/)?)(?![A-Za-z0-9_/.-])", arch_txt))):
+    for ref in sorted(
+        set(
+            re.findall(
+                r"(?<![A-Za-z0-9_/])((?:src|crates)/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:\.rs|\.json|\.toml|/)?)(?![A-Za-z0-9_/.-])",
+                arch_txt,
+            )
+        )
+    ):
         target = ROOT / ref.rstrip("/")
         if ref.endswith("/"):
             if not target.is_dir():
@@ -355,7 +371,26 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if re.search(r'["\']atlas\.png["\']', txt):
             errors.append(f"{rel} still references bundled 'atlas.png'; releases must not redistribute Mojang textures")
 
-    for req_doc in ("THIRD_PARTY_NOTICES.md", "licenses/third-party-licenses.json", "licenses/THREEJS-LICENSE.txt", "docs/PROVENANCE.md", "docs/SECURITY.md", "docs/CONTRIBUTING.md"):
+    for req_doc in (
+        "THIRD_PARTY_NOTICES.md",
+        "licenses/third-party-licenses.json",
+        "licenses/THREEJS-LICENSE.txt",
+        "docs/PROVENANCE.md",
+        "docs/SECURITY.md",
+        "docs/CONTRIBUTING.md",
+        "docs/VIDEOS.md",
+        "deny.toml",
+        "showcase/README.md",
+        "showcase/TEMPLATE.md",
+        "repro/README.md",
+        "repro/TEMPLATE.md",
+        "tasks/README.md",
+        "tasks/_template/TASK_TEMPLATE.json",
+        "skills/README.md",
+        "skills/_template/SKILL.md",
+        "bench/reports/README.md",
+        "bench/reports/TEMPLATE.md",
+    ):
         p = ROOT / req_doc
         if not p.is_file():
             errors.append(f"Missing required compliance/dev document: {req_doc}")
@@ -373,40 +408,69 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if "three.js authors" not in ntxt.lower() or "mit" not in ntxt.lower():
             errors.append("THIRD_PARTY_NOTICES.md must preserve the Three.js MIT license notice")
 
-    # Enforce 100% io_guard coverage & zero production `.unwrap()` calls across `src/`!
-    for rs_path in sorted((ROOT / "src").rglob("*.rs")):
-        if rs_path.name == "tests.rs":
-            continue
-        rel = rs_path.relative_to(ROOT).as_posix()
-        text = rs_path.read_text(encoding="utf-8", errors="ignore")
-        prod_text = re.split(r"#\[cfg\((?:test|all\(test\b)", text, maxsplit=1)[0]
-        if "image::load_from_memory(" in prod_text:
-            errors.append(
-                f"Production code in {rel} calls raw image::load_from_memory(); route through crate::io_guard::decode_image_* instead"
-            )
-        for ln_no, line in enumerate(prod_text.splitlines(), 1):
-            code = line.split("//", 1)[0]
-            if ".unwrap()" in code:
+    # Enforce 100% io_guard coverage & zero production `.unwrap()` calls across `src/` & `crates/*/src/`!
+    prod_roots = [ROOT / "src"] + sorted((ROOT / "crates").glob("*/src"))
+    for scan_root in prod_roots:
+        for rs_path in sorted(scan_root.rglob("*.rs")):
+            if rs_path.name == "tests.rs" or rs_path.name.startswith("tests_"):
+                continue
+            rel = rs_path.relative_to(ROOT).as_posix()
+            text = rs_path.read_text(encoding="utf-8", errors="ignore")
+            prod_text = re.split(r"#\[cfg\((?:test|all\(test\b)", text, maxsplit=1)[0]
+            if "image::load_from_memory(" in prod_text:
                 errors.append(
-                    f"Production code in {rel}:{ln_no} calls .unwrap(); use proper error propagation, pattern matching, or unwrap_or*"
+                    f"Production code in {rel} calls raw image::load_from_memory(); route through crate::io_guard::decode_image_* instead"
                 )
+            for ln_no, line in enumerate(prod_text.splitlines(), 1):
+                code = line.split("//", 1)[0]
+                if ".unwrap()" in code:
+                    errors.append(
+                        f"Production code in {rel}:{ln_no} calls .unwrap(); use proper error propagation, pattern matching, or unwrap_or*"
+                    )
+
+
+SEMVER_PAT = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?"
+# Match Ouranix-v<semver> before platform/skill suffixes without swallowing `-win64` / `-linux-x64` / `-macos-universal` / `-Skill`
+ARCHIVE_SEMVER_PAT = r"\d+\.\d+\.\d+(?:-(?!win64\b|linux-x64\b|macos-universal\b|Skill)[0-9A-Za-z.]+)*"
+
+
+def _semver_sort_key(ver: str) -> tuple[int, int, int, int, tuple[tuple[int, int | str], ...]]:
+    """SemVer 2.0 comparison key where stable `X.Y.Z` sorts higher than `X.Y.Z-pre.N`."""
+    base, sep, pre = ver.lstrip("v").partition("-")
+    parts = [int(x) for x in base.split(".")[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    if not sep:
+        return (parts[0], parts[1], parts[2], 1, ())
+    pre_key = tuple((0, int(tok)) if tok.isdigit() else (1, tok) for tok in pre.split("."))
+    return (parts[0], parts[1], parts[2], 0, pre_key)
 
 
 def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
-    """Enforce exact version alignment: Cargo.toml == packagers == workflows == README == latest v* Git tag."""
+    """Enforce exact version alignment (including SemVer pre-release tags like `1.6.6-test.1`):
+    Cargo.toml == packagers == workflows == README == latest v* Git tag."""
     cargo_txt = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-    m_pkg = re.search(r'(?ms)^\[package\]\s.*?^version\s*=\s*"(\d+\.\d+\.\d+)"', cargo_txt)
+    m_pkg = re.search(rf'(?ms)^\[package\]\s.*?^version\s*=\s*"({SEMVER_PAT})"', cargo_txt)
     if not m_pkg:
         errors.append("Could not parse [package] version from Cargo.toml")
         return "unknown"
     cargo_ver = m_pkg.group(1)
 
+    for crate_toml in sorted((ROOT / "crates").glob("*/Cargo.toml")):
+        ct_txt = crate_toml.read_text(encoding="utf-8", errors="ignore")
+        m_cv = re.search(rf'(?ms)^\[package\]\s.*?^version\s*=\s*"({SEMVER_PAT})"', ct_txt)
+        rel_ct = crate_toml.relative_to(ROOT).as_posix()
+        if not m_cv or m_cv.group(1) != cargo_ver:
+            errors.append(
+                f"Workspace crate version mismatch in {rel_ct}: found {m_cv.group(1) if m_cv else 'missing'}, expected root Cargo.toml version {cargo_ver}"
+            )
+
     script_checks = [
-        ("scripts/package_release.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        ("scripts/package_macos.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        ("scripts/build_skills.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        (".github/workflows/build.yml", r'default:\s*"(\d+\.\d+\.\d+)"'),
-        (".github/workflows/build.yml", r"inputs\.version\s*\|\|\s*'(\d+\.\d+\.\d+)'")
+        ("scripts/package_release.py", rf'add_argument\("--version",\s*default="({SEMVER_PAT})"'),
+        ("scripts/package_macos.py", rf'add_argument\("--version",\s*default="({SEMVER_PAT})"'),
+        ("scripts/build_skills.py", rf'add_argument\("--version",\s*default="({SEMVER_PAT})"'),
+        (".github/workflows/build.yml", rf'default:\s*"({SEMVER_PAT})"'),
+        (".github/workflows/build.yml", rf"inputs\.version\s*\|\|\s*'({SEMVER_PAT})'"),
     ]
     for rel, pat in script_checks:
         p = ROOT / rel
@@ -421,14 +485,18 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
                 if v != cargo_ver:
                     errors.append(f"Version mismatch in {rel}: found {v}, expected Cargo.toml version {cargo_ver}")
 
+    wf_txt = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8", errors="ignore")
+    if "--prerelease" not in wf_txt:
+        errors.append(".github/workflows/build.yml must automatically pass --prerelease for hyphenated pre-release tags")
+
     for readme_rel in ("README.md", "README.zh-CN.md"):
         readme_path = ROOT / readme_rel
         if not readme_path.is_file():
             errors.append(f"Missing required {readme_rel}")
             continue
         readme_txt = readme_path.read_text(encoding="utf-8", errors="ignore")
-        readme_vers = re.findall(r"Ouranix-v(\d+\.\d+\.\d+)", readme_txt) + re.findall(
-            r"--version\s+(\d+\.\d+\.\d+)", readme_txt
+        readme_vers = re.findall(rf"Ouranix-v({ARCHIVE_SEMVER_PAT})-(?:win64|linux-x64|macos-universal)", readme_txt) + re.findall(
+            rf"--version\s+({SEMVER_PAT})", readme_txt
         )
         if not readme_vers:
             errors.append(f"{readme_rel} contains no concrete Ouranix version references (`Ouranix-vX.Y.Z` / `--version X.Y.Z`)")
@@ -440,17 +508,17 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
     if not allow_untagged:
         try:
             tag_res = subprocess.run(
-                ["git", "-C", str(ROOT), "tag", "-l", "v[0-9]*.[0-9]*.[0-9]*", "--sort=-v:refname"],
+                ["git", "-C", str(ROOT), "tag", "-l", "v[0-9]*.[0-9]*.[0-9]*"],
                 capture_output=True,
                 text=True,
                 check=False,
             )
             tags = [t.strip() for t in tag_res.stdout.splitlines() if t.strip()]
             if tag_res.returncode == 0 and tags:
-                latest_tag = tags[0]
+                latest_tag = max(tags, key=_semver_sort_key)
                 if latest_tag != f"v{cargo_ver}":
                     errors.append(
-                        f"Git tag version mismatch: Cargo.toml is {cargo_ver} but latest tag is {latest_tag} "
+                        f"Git tag version mismatch: Cargo.toml is {cargo_ver} but highest SemVer tag is {latest_tag} "
                         f"(tag v{cargo_ver} or align Cargo.toml before release)"
                     )
         except OSError:
@@ -627,6 +695,96 @@ def check_web_i18n_sync(errors: list[str]) -> None:
             )
 
 
+def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: int) -> None:
+    """Prose Number Linter: extract canonical counts from Rust/Python sources of truth and
+    verify every user-facing doc and manual HTML has zero numeric contradictions."""
+    from build_skills import discover_skills  # noqa: E402
+
+    proto_rs = (ROOT / "src" / "mcp" / "protocol.rs").read_text(encoding="utf-8", errors="ignore")
+    m_prog = re.search(r"const PROGRESSIVE_CORE_TOOLS:\s*&\[&str\]\s*=\s*&\[(.*?)\];", proto_rs, flags=re.S)
+    if not m_prog:
+        errors.append("Could not parse PROGRESSIVE_CORE_TOOLS from src/mcp/protocol.rs")
+        return
+    prog_core = len(re.findall(r'"ouranix_[a-z0-9_]+"', m_prog.group(1)))
+    prog_total = prog_core + 1  # +1 for ouranix_discover_tools
+
+    reg_rs = (ROOT / "crates" / "ouranix-mcp" / "src" / "registry" / "mod.rs").read_text(encoding="utf-8", errors="ignore")
+    m_cv = re.search(r'pub const CONTRACT_VERSION:\s*&str\s*=\s*"([^"]+)";', reg_rs)
+    if not m_cv:
+        errors.append("Could not parse CONTRACT_VERSION from crates/ouranix-mcp/src/registry/mod.rs")
+        return
+    contract_ver = m_cv.group(1)
+
+    n_skills = len(discover_skills())
+
+    prose_docs = (
+        "README.md",
+        "README.zh-CN.md",
+        "docs/DESIGN.md",
+        "docs/MANUAL.md",
+        "docs/CONTRIBUTING.md",
+        "web/manual.html",
+        "llms.txt",
+        "configs/README_WORKFLOWS.md",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+    )
+
+    # Patterns catching explicit claims tied to progressive / weak / skills / contract_version
+    prog_claim_re = re.compile(
+        r"(?:progressive|渐进)[^。\n;]{0,45}?\b(\d+)\s*(?:tools?\b|-tool\b|个?工具)",
+        flags=re.I,
+    )
+    weak_claim_re = re.compile(
+        r"(?:weak|弱模型)[^。\n;]{0,35}?\b(\d+)\s*(?:tools?\b|-tool\b|个?(?:精简|核心)?工具)",
+        flags=re.I,
+    )
+    skill_claim_re = re.compile(
+        r"\b(\d+)\s*(?:official\s+)?(?:built-in\s+)?skills\b|(\d+)\s*(?:套|个)\s*(?:官方|内置)?\s*Skill",
+        flags=re.I,
+    )
+    contract_re = re.compile(r'contract_version["\']?\s*[:=]\s*["\']?(\d+\.\d+\.\d+)["\']?')
+    # Catch ambiguous standalone "14 core + ouranix_discover_tools" without stating total 15
+    ambig_prog_re = re.compile(r"\(14\s*(?:core\s*tools?|核心工具)\s*\+\s*`?ouranix_discover_tools`?", flags=re.I)
+
+    for rel in prose_docs:
+        p = ROOT / rel
+        if not p.is_file():
+            errors.append(f"Prose linter missing doc: {rel}")
+            continue
+        for ln_no, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            for m in prog_claim_re.finditer(line):
+                val = int(m.group(1))
+                # Allow either progressive total (15), progressive core (14) if paired with discover, or full (51) when describing "all 51"
+                if val not in (prog_total, n_flagship):
+                    errors.append(
+                        f"{rel}:{ln_no} progressive tool count '{m.group(0)}' contradicts code truth "
+                        f"(PROGRESSIVE_TOTAL={prog_total} = {prog_core} core + discover, FULL={n_flagship})"
+                    )
+            for m in weak_claim_re.finditer(line):
+                val = int(m.group(1))
+                if val != n_weak:
+                    errors.append(
+                        f"{rel}:{ln_no} weak-mode tool count '{m.group(0)}' contradicts src/weak_mode.rs ({n_weak})"
+                    )
+            for m in skill_claim_re.finditer(line):
+                val = int(m.group(1) or m.group(2))
+                # Ignore explicit subset counts like "8 style skills" / "11 main/style" when total 12 is stated on the same line
+                if val != n_skills and str(n_skills) not in line and "style" not in line.lower() and "风格" not in line:
+                    errors.append(
+                        f"{rel}:{ln_no} skill count '{m.group(0)}' contradicts scripts/build_skills.py ({n_skills} skills)"
+                    )
+            for m in contract_re.finditer(line):
+                if m.group(1) != contract_ver:
+                    errors.append(
+                        f"{rel}:{ln_no} contract_version '{m.group(1)}' contradicts src/mcp/registry.rs ({contract_ver})"
+                    )
+            if ambig_prog_re.search(line) and str(prog_total) not in line:
+                errors.append(
+                    f"{rel}:{ln_no} uses ambiguous progressive phrasing without total '{prog_total}' "
+                    f"(use `{prog_total} tools ({prog_core} core + ouranix_discover_tools)` / `{prog_total} 个工具（{prog_core} 核心 + ouranix_discover_tools）`)"
+                )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
     ap.add_argument(
@@ -642,6 +800,7 @@ def main() -> int:
     n_weak = check_weak_manifest(errors)
     check_security_doc_code_alignment(errors)
     check_manuals_and_brand_hygiene(errors)
+    check_prose_number_consistency(errors, n_flagship, n_weak)
     check_web_i18n_sync(errors)
     check_zero_mojang_assets(errors)
     cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)

@@ -11,11 +11,11 @@
 pub mod contracts;
 mod dispatch_build;
 mod dispatch_io;
-pub mod errors;
-mod manifest;
+pub use ouranix_mcp::errors;
+pub use ouranix_mcp::manifest;
 pub mod mutation;
 mod protocol;
-pub mod registry;
+pub use ouranix_mcp::registry;
 mod tool_camera;
 mod tool_template;
 

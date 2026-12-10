@@ -1,0 +1,12 @@
+[package]
+name = "ouranix-io"
+version = "1.6.6"
+edition = "2024"
+rust-version = "1.89"
+license = "AGPL-3.0-or-later"
+description = "Ouranix security-hardened I/O boundary guards and pure binary/blockstate codecs"
+
+[dependencies]
+flate2 = "1.0"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

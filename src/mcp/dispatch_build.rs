@@ -1250,18 +1250,18 @@ pub(super) async fn dispatch(
                     std::collections::HashSet::new();
                 let mut placed_summary: Vec<Value> = Vec::new();
                 if !placements.is_empty() {
+                    // Lock-order safe: acquire `mods.read()` BEFORE `world.write()`, then drop `mods` before mutating.
+                    let m = state.mods.read();
                     let mut w = wf.world.write();
                     // Ensure this world's palette has latest custom heads even if atlas wasn't modified this call
-                    {
-                        let m = state.mods.read();
-                        w.palette.sync_from_mods(&m);
-                        for pl in &placements {
-                            if let Some(rh) = m.custom_heads.get(&pl.head_id) {
-                                w.embedded_custom_heads
-                                    .insert(pl.head_id.clone(), rh.def.clone());
-                            }
+                    w.palette.sync_from_mods(&m);
+                    for pl in &placements {
+                        if let Some(rh) = m.custom_heads.get(&pl.head_id) {
+                            w.embedded_custom_heads
+                                .insert(pl.head_id.clone(), rh.def.clone());
                         }
                     }
+                    drop(m);
                     check_agent_region_for_args(&w, args)?;
                     w.begin_tx("custom_head", false);
                     for pl in &placements {
@@ -1291,6 +1291,7 @@ pub(super) async fn dispatch(
                             skull: Some(pl.profile.clone()),
                             align_items_to_bottom: false,
                             copycat: None,
+                            ..Default::default()
                         };
                         w.set_block_entity(pl.x, pl.y, pl.z, be);
                         if placed_summary.len() < 32 {

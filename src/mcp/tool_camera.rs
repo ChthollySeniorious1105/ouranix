@@ -1003,7 +1003,7 @@ pub(super) async fn handle_capture_camera(
                 .or_else(|| w.occupied_bounds())
                 .unwrap_or([-8, 64, -8, 8, 76, 8]);
             let (png_bytes, mut m) = if is_multiscale {
-                crate::raycast::render_multiscale_png(
+                crate::raycast::try_render_multiscale_png(
                     &w,
                     b,
                     fov,
@@ -1011,9 +1011,9 @@ pub(super) async fn handle_capture_camera(
                     height,
                     time_of_day,
                     req_quality,
-                )
+                )?
             } else if is_ortho_sheet {
-                crate::raycast::render_ortho_elevations_png(
+                crate::raycast::try_render_ortho_elevations_png(
                     &w,
                     b,
                     &crate::raycast::OrthoElevationOpts {
@@ -1024,9 +1024,9 @@ pub(super) async fn handle_capture_camera(
                         overlay_grid,
                         overlay_axes,
                     },
-                )
+                )?
             } else if is_closeups {
-                crate::raycast::render_closeups_png(
+                crate::raycast::try_render_closeups_png(
                     &w,
                     b,
                     width,
@@ -1034,9 +1034,9 @@ pub(super) async fn handle_capture_camera(
                     time_of_day,
                     overlay_axes,
                     overlay_grid,
-                )
+                )?
             } else {
-                crate::raycast::render_turnaround_png(
+                crate::raycast::try_render_turnaround_png(
                     &w,
                     b,
                     fov,
@@ -1044,7 +1044,7 @@ pub(super) async fn handle_capture_camera(
                     height,
                     time_of_day,
                     clip_y,
-                )
+                )?
             };
             if let Some(ref cmp_p) = compare_image {
                 let (dp, dm) = crate::vision::compose_side_by_side_diff_with_metrics_ex(
@@ -1250,9 +1250,19 @@ pub(super) async fn handle_capture_camera(
             .exports_dir
             .join("captures")
             .join(format!("{}_blocks_{}", safe_lbl, ts));
-        let _ = fs::create_dir_all(&out_dir);
+        fs::create_dir_all(&out_dir).map_err(|e| {
+            format!(
+                "Failed to create block_states capture dir {:?}: {}",
+                out_dir, e
+            )
+        })?;
         let sheet_path = out_dir.join("contact_sheet.png");
-        let _ = fs::write(&sheet_path, &sheet_png);
+        fs::write(&sheet_path, &sheet_png).map_err(|e| {
+            format!(
+                "Failed to write block_states contact sheet {:?}: {}",
+                sheet_path, e
+            )
+        })?;
 
         let mut blocks_meta: Vec<Value> = Vec::with_capacity(items.len());
         for it in &items {
@@ -1269,7 +1279,8 @@ pub(super) async fn handle_capture_camera(
                 .take(40)
                 .collect();
             let tile_path = out_dir.join(format!("{:02}_{}.png", it.index, safe_name));
-            let _ = fs::write(&tile_path, &it.png);
+            fs::write(&tile_path, &it.png)
+                .map_err(|e| format!("Failed to write block_state tile {:?}: {}", tile_path, e))?;
             blocks_meta.push(json!({
                 "index": it.index,
                 "input": it.input_label,
@@ -1935,10 +1946,12 @@ pub(super) async fn handle_capture_camera(
             } else {
                 crate::gpu::RenderSettings::standard()
             };
-            let out = crate::raycast::render_camera_png_with_meta(&snap, &cam_view, &eff_cfg, None);
+            let out_res =
+                crate::raycast::try_render_camera_png_with_meta(&snap, &cam_view, &eff_cfg, None);
             if !pkeys.is_empty() {
                 crate::anim_tex::restore_gpu_atlas_base_frames();
             }
+            let out = out_res?;
             (out.bytes, out.renderer)
         } else {
             let eff_cfg = if is_cinematic_req || is_vanilla_req || is_transparent_req {
@@ -1946,7 +1959,8 @@ pub(super) async fn handle_capture_camera(
             } else {
                 crate::gpu::RenderSettings::standard()
             };
-            let out = crate::raycast::render_camera_png_with_meta(&w, &cam_view, &eff_cfg, None);
+            let out =
+                crate::raycast::try_render_camera_png_with_meta(&w, &cam_view, &eff_cfg, None)?;
             (out.bytes, out.renderer)
         };
         let (out_png, dm_opt) = if let Some(ref cmp_p) = compare_image {

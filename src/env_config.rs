@@ -251,9 +251,49 @@ pub fn save_auth_token_to_configs(root: &Path, token: &str) -> Result<PathBuf, S
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&env_path, fs::Permissions::from_mode(0o600));
+        if let Err(e) = fs::set_permissions(&env_path, fs::Permissions::from_mode(0o600)) {
+            eprintln!(
+                "[Ouranix SECURITY WARN] Failed to tighten permissions to 0600 on {}: {}",
+                env_path.display(),
+                e
+            );
+        }
     }
     Ok(env_path)
+}
+
+/// Inspect a plaintext `.env` / `configs/ouranix.env` file carrying `OURANIX_AUTH_TOKEN` and return
+/// a startup warning when the file is readable on disk (and flag overly-permissive non-`0600` POSIX modes).
+pub fn audit_plaintext_token_file(path: &Path) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(path) {
+            let mode = meta.permissions().mode() & 0o777;
+            if (mode & 0o077) != 0 {
+                return Some(format!(
+                    "Plaintext OURANIX_AUTH_TOKEN file '{}' has overly permissive mode {:04o} (readable/writable by group/others). Run `chmod 600 {}` or supply OURANIX_AUTH_TOKEN via environment variable.",
+                    path.display(),
+                    mode,
+                    path.display()
+                ));
+            }
+        }
+        Some(format!(
+            "OURANIX_AUTH_TOKEN loaded from plaintext file '{}' (mode 0600). For multi-user or shared hosts, prefer setting the OURANIX_AUTH_TOKEN environment variable directly.",
+            path.display()
+        ))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(format!(
+            "OURANIX_AUTH_TOKEN loaded from plaintext file '{}'. Ensure OS file ACLs restrict access to your user account only (e.g. `icacls`), or pass OURANIX_AUTH_TOKEN via environment variable.",
+            path.display()
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -296,6 +336,32 @@ mod tests {
         // Save persistent token into configs/ouranix.env
         let saved = save_auth_token_to_configs(&tmp, "cfg-token-12345").unwrap();
         assert!(saved.is_file());
+        let warn = audit_plaintext_token_file(&saved)
+            .expect("plaintext disk token file must emit startup warning");
+        assert!(
+            warn.contains("OURANIX_AUTH_TOKEN"),
+            "Warning should mention OURANIX_AUTH_TOKEN: {warn}"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&saved).unwrap().permissions().mode() & 0o777;
+            assert_eq!(
+                mode, 0o600,
+                "save_auth_token_to_configs must enforce 0600 on Unix"
+            );
+            assert!(
+                !warn.contains("overly permissive"),
+                "0600 token file must not trigger overly-permissive error: {warn}"
+            );
+            fs::set_permissions(&saved, fs::Permissions::from_mode(0o644)).unwrap();
+            let loose_warn = audit_plaintext_token_file(&saved).unwrap();
+            assert!(
+                loose_warn.contains("overly permissive") && loose_warn.contains("0644"),
+                "0644 token file must flag overly permissive mode: {loose_warn}"
+            );
+        }
+        assert!(audit_plaintext_token_file(&tmp.join("does_not_exist.env")).is_none());
         let cfg1 = EnvConfig::load(Some(&tmp), Some(&tmp));
         assert_eq!(
             cfg1.get("OURANIX_AUTH_TOKEN").as_deref(),

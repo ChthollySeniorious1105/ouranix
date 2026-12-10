@@ -1134,7 +1134,13 @@ pub fn run_craft_fix(
                         break;
                     } else {
                         // Roll back ineffective trial so we never blindly scar a facade
-                        let _ = world.undo();
+                        if let Some((_lbl, undo_dirty)) = world.undo() {
+                            dirty.extend(undo_dirty);
+                        } else {
+                            eprintln!(
+                                "[Ouranix] fixer rollback warning: world.undo() returned None after failed doorway trial"
+                            );
+                        }
                     }
                 }
                 if !box_resolved {

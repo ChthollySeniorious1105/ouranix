@@ -1,11 +1,11 @@
 # Ouranix 主流 MCP / Pure-TCP 客户端 / CLI 接入指南
 
 启动引擎后，打开实时 3D 视口：**http://127.0.0.1:7860/**  
-Ouranix 支持 **完整模式（51 工具：默认 `/mcp` 按需渐进 15 工具，或 `?profile=full` 展开全部 51 工具）** 与 **弱模型引导版（Pure-TCP NDJSON `127.0.0.1:7861` + 零依赖 `ouranix_tcp.py` SDK + HTTP `/mcp?profile=weak` 回退）**：
+Ouranix 支持 **完整模式（51 工具：默认 `/mcp` 按需渐进 15 个工具 = 14 核心 + `ouranix_discover_tools`，或 `?profile=full` 展开全部 51 工具）** 与 **弱模型引导版（Pure-TCP NDJSON `127.0.0.1:7861` + 零依赖 `ouranix_tcp.py` SDK + HTTP `/mcp?profile=weak` 回退）**：
 
 | 模式 / 传输方式                        | 端点 / 命令                                                                              | 适用模型与客户端                                                              |
 | :------------------------------------- | :--------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- |
-| **完整模式 · Streamable HTTP**         | `http://127.0.0.1:7860/mcp`                                                              | 默认 `progressive` 15 工具按需发现（`?profile=full` 展开全部 51 工具）         |
+| **完整模式 · Streamable HTTP**         | `http://127.0.0.1:7860/mcp`                                                              | 默认 `progressive` 15 个工具（14 核心 + `ouranix_discover_tools`，`?profile=full` 展开全部 51 工具） |
 | **弱模型模式 · Pure-TCP 直连（推荐）** | `tcp://127.0.0.1:7861`（`python ouranix_tcp.py` / `ouranix tcp`）                        | 支持 Python/Shell 的轻量模型；NDJSON 直连，无 MCP Schema 开销                 |
 | **弱模型模式 · Streamable HTTP 回退**  | `http://127.0.0.1:7860/mcp?profile=weak`                                                 | 无终端环境的 MCP 客户端（14 精简工具，见 `configs/weak_model_http_mcp.json`） |
 | **弱模型启动器（Win / Mac / Linux）**  | `start_ouranix_weak.bat` / `start_ouranix_weak.command` / `./start_ouranix_weak.sh`（`--profile weak --tcp-port 7861`） | 同时拉起 Studio + Pure-TCP `:7861` + 默认 Weak MCP                            |
@@ -102,5 +102,5 @@ url = "http://127.0.0.1:7860/mcp"
 ---
 
 ## 多工作流并行施工（Multi-Workflow）
-* 在 URL 后附加 `?world=<workflow_id>`（例如 `http://127.0.0.1:7860/mcp?world=castle_a` 或 `/sse?world=castle_a`），或在 Stdio 参数加 `--world castle_a`，即可让多个不同客户端 / CLI / 子 Agent 同时在不同世界里并行施工，互不干扰！
+* 在 URL 后附加 `?world=<workflow_id>`（例如 `http://127.0.0.1:7860/mcp?world=castle_a` 或 `/sse?world=castle_a`），或在 Stdio 参数加 `--world castle_a`，即可让多个客户端 / CLI / 子 Agent 同时在不同世界里并行施工，互不干扰。
 * 保存/续编：点击右上角 **💾 保存** 或调用 `ouranix_save_world`，数据将无损持久化到 `projects/<id>.ouranix`。

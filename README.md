@@ -27,9 +27,9 @@ Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wir
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.6.7-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
-- **Linux x64**: Extract `Ouranix-v1.6.7-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
-- **macOS Universal**: Extract `Ouranix-v1.6.7-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
+- **Windows x64**: Extract `Ouranix-v1.6.8-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
+- **Linux x64**: Extract `Ouranix-v1.6.8-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
+- **macOS Universal**: Extract `Ouranix-v1.6.8-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
 
 **Updating an existing installation:** If `ouranix --help` does not list `update` yet, install a release containing it manually once. Then stop running instances and run `./ouranix update` (Windows PowerShell: `.\ouranix.exe update`). Enter `Y` to download and verify the upstream release before replacing the executable; Enter or `N` cancels. Projects, settings and launcher scripts are left alone.
 
@@ -73,8 +73,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.7
-python scripts/package_release.py --version 1.6.7
+python scripts/build_skills.py --dist release --version 1.6.8
+python scripts/package_release.py --version 1.6.8
 python scripts/test_packaging.py -v
 ```
 
@@ -154,6 +154,11 @@ Ouranix targets AI-agent developers, server admins, map makers, and technical bu
 
 > **Listing note**: I test the open-source projects listed here myself and report any issues I find back to their authors via GitHub issues. For reference only, not a rating.
 
+**Explicit Non-Goals (Out of Scope)**:
+- **No in-game live Mod MCP**: Live building inside a running Minecraft client belongs to client-mod projects such as `SmartBuilder`. Ouranix stays an offline, auditable voxel compiler decoupled from MC client versions and mod loaders.
+- **No native Bedrock `.mcstructure` direct export**: Bedrock worlds/structures can be converted from `.litematic` / `.schem` / `.mca` via external converters such as Chunker rather than maintaining a parallel Bedrock exporter here.
+- **No adjacent MC authoring tools**: Out of scope are YSM model authoring, Minecraft mod development, shader packs, and skin editors.
+
 *Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs.*
 
 ---
@@ -162,7 +167,7 @@ Ouranix targets AI-agent developers, server admins, map makers, and technical bu
 
 - **QQ Group: `1134551346`** (troubleshooting, build showcases, release alerts) · **GitHub**: [Issues](https://github.com/ChthollySeniorious1105/ouranix/issues) · **Videos**: [`docs/VIDEOS.md`](docs/VIDEOS.md)
 - **Contribute (No Rust Required)**: [`showcase/`](showcase/README.md) (build showcases) | [`repro/`](repro/README.md) (minimal `< 200 KB` bug reproducers) | [`tasks/`](tasks/README.md) (external `verify.py` benchmark tasks) | [`skills/`](skills/README.md) (architectural style skills) | [`bench/reports/`](bench/reports/README.md) (independent third-party benchmark reruns)
-- **Documentation**: [`docs/FAQ.md`](docs/FAQ.md) (engineering FAQ, zh-CN) | [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`docs/MANUAL.md`](docs/MANUAL.md) (full manual) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing) | [`TODO.md`](TODO.md) (roadmap)
+- **Documentation**: [`CHANGELOG.md`](CHANGELOG.md) (release history) | [`docs/FAQ.md`](docs/FAQ.md) (engineering FAQ, zh-CN) | [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`docs/MANUAL.md`](docs/MANUAL.md) (full manual) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing) | [`TODO.md`](TODO.md) (roadmap)
 
 <details>
 <summary>Compatibility, Brand History & Known Limitations</summary>

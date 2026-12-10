@@ -630,6 +630,8 @@ impl SignedQualityReport {
                 "local_16x16_materials": {
                     "mean": (self.material.mean_materials_per_16x16 * 10.0).round() / 10.0,
                     "max": self.material.max_materials_per_16x16,
+                    "mean_families": (self.material.mean_families_per_16x16 * 10.0).round() / 10.0,
+                    "max_families": self.material.max_families_per_16x16,
                 },
                 "vertical_hierarchy": (self.material.vertical_hierarchy_score * 100.0).round() / 100.0,
                 "share_balance": (self.material.share_balance_score * 100.0).round() / 100.0,

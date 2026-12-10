@@ -1,23 +1,17 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 0,
-  "markers": [],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [],
-    "active_world_id": "bench_ds28_steampunk_boiler_hall",
     "advisories": [],
-    "arch_parts_count": 12,
+    "arch_parts_count": 0,
     "audit_scope": "arch_edit_bounds",
     "blocking_defects": [],
     "bounds": [
-      -24,
-      65,
-      -10,
       18,
-      95,
-      11
+      17,
+      32,
+      60,
+      47,
+      53
     ],
     "defect_budget": {
       "advisory_count": 0,
@@ -40,44 +34,15 @@
       "grid_alignment": 0.946,
       "load_path_alignment": 0.939,
       "no_eave_style": false,
-      "non_botanical_context": true,
+      "non_botanical_context": false,
       "roof_concavity_ratio": 3.5,
-      "roof_eave_y": 78.5,
+      "roof_eave_y": 30.5,
       "roof_kink_energy": 0.377,
       "roof_mean_pitch_deg": 68.2,
       "roof_profile": "concave",
       "roof_reversal_rate": 0.077,
       "roof_rise_blocks": 17.5,
       "roof_symmetry": 0.205
-    },
-    "intent_report": {
-      "commitments": [
-        {
-          "actual": "ΔE = 50.6",
-          "expected": "ΔE <= 36 from #9E4B2F",
-          "fulfilled": false,
-          "id": "anchor_hex",
-          "margin": -14.6
-        },
-        {
-          "actual": "2.00 blocks (mean 1.18)",
-          "expected": ">= 2.00 blocks",
-          "fulfilled": true,
-          "id": "min_eave_overhang",
-          "margin": 0.0
-        },
-        {
-          "actual": 4,
-          "expected": 3,
-          "fulfilled": true,
-          "id": "min_tiers"
-        }
-      ],
-      "declared_count": 3,
-      "fulfilled_count": 2,
-      "intent_score": 66.7,
-      "reference_alignment": null,
-      "unfulfilled_penalty": 2.9
     },
     "material_audit": {
       "accent_area_pct": 1.0,
@@ -88,8 +53,10 @@
       "dominant_register": "refined_mineral_metal",
       "lightness_range": 36.2,
       "local_16x16_materials": {
-        "max": 18,
-        "mean": 12.7
+        "max": 25,
+        "max_families": 5,
+        "mean": 13.0,
+        "mean_families": 5.0
       },
       "natural_share_pct": 100.0,
       "register_intrusion_loss": 0.0,
@@ -103,10 +70,10 @@
         "mid_pct": 86.6
       },
       "vertical_hierarchy": 0.69,
-      "weighted_median_chroma": 30.7
+      "weighted_median_chroma": 30.9
     },
     "metrics": {
-      "arch_parts_count": 12,
+      "arch_parts_count": 0,
       "attachment_violation_count": 15,
       "chaotic_subblock_pct": 5.3,
       "cluster_regularity": {
@@ -118,8 +85,8 @@
             "area": 791,
             "axis_dev_deg": 9.7,
             "center_xz": [
-              -4,
-              1
+              38,
+              43
             ],
             "oblique_edge_pct": 29.3,
             "rotated": true,
@@ -145,7 +112,7 @@
       "dominant_arch_block": "bricks",
       "dominant_arch_pct": 23.0,
       "dominant_ground_block": "grass_block",
-      "dominant_ground_pct": 99.0,
+      "dominant_ground_pct": 100.0,
       "eave_overhang_gaps": 0,
       "enclosure_score": 100,
       "facade_relief_score": 89,
@@ -161,10 +128,10 @@
       },
       "floating_clusters": 0,
       "floating_voxels": 0,
-      "foliage_blocks": 953,
+      "foliage_blocks": 954,
       "footprint_boxiness_pct": 84.0,
       "gravity_violations": 0,
-      "ground_y": 64,
+      "ground_y": 16,
       "light_sources": 31,
       "liveliness_score": 86,
       "liveliness_spam_penalty": 0,
@@ -181,7 +148,7 @@
           {
             "block": "copper_block",
             "chroma": 43.0,
-            "hue_deg": 44.0,
+            "hue_deg": 45.0,
             "pct": 0.6000000238418579
           },
           {
@@ -192,18 +159,18 @@
           }
         ]
       },
-      "parts_count": 13,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 4,
       "subblock_sculpt_pct": 31.2,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 64,
+      "terrain_rim_p90": 16,
       "unique_arch_blocks": 27,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 13,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
@@ -251,7 +218,6 @@
         ",,,,,,,,,,,,,,,,,,,,,,,,,,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
@@ -261,12 +227,498 @@
       "reachable_cells": 423,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [],
+      "unreachable_upper_floors_count": 0,
       "walkable_cells": 491
     },
     "verdict": "PASS",
-    "world_id": "bench_ds28_steampunk_boiler_hall",
-    "world_rev": 41,
-    "world_uid": 115
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds28_steampunk_boiler_hall"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      84,
+      47,
+      84
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      85,
+      48,
+      85
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T08_steampunk_boiler_hall.litematic",
+  "floating": {
+    "attachment_violation_count": 15,
+    "attachment_violations": [
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          38,
+          20,
+          47
+        ],
+        "pos": [
+          38,
+          21,
+          47
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (38,20,47)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          35,
+          25,
+          38
+        ],
+        "pos": [
+          35,
+          26,
+          38
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (35,25,38)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          41,
+          25,
+          38
+        ],
+        "pos": [
+          41,
+          26,
+          38
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (41,25,38)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          25,
+          38
+        ],
+        "pos": [
+          47,
+          26,
+          38
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,25,38)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          35,
+          25,
+          42
+        ],
+        "pos": [
+          35,
+          26,
+          42
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (35,25,42)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          41,
+          25,
+          42
+        ],
+        "pos": [
+          41,
+          26,
+          42
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (41,25,42)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          25,
+          42
+        ],
+        "pos": [
+          47,
+          26,
+          42
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,25,42)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          35,
+          25,
+          46
+        ],
+        "pos": [
+          35,
+          26,
+          46
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (35,25,46)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          41,
+          25,
+          46
+        ],
+        "pos": [
+          41,
+          26,
+          46
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (41,25,46)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          25,
+          46
+        ],
+        "pos": [
+          47,
+          26,
+          46
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,25,46)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          23,
+          21,
+          42
+        ],
+        "pos": [
+          23,
+          22,
+          42
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (23,21,42)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          27,
+          21,
+          42
+        ],
+        "pos": [
+          27,
+          22,
+          42
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (27,21,42)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          23,
+          21,
+          46
+        ],
+        "pos": [
+          23,
+          22,
+          46
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (23,21,46)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          27,
+          21,
+          46
+        ],
+        "pos": [
+          27,
+          22,
+          46
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (27,21,46)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          56,
+          27,
+          36
+        ],
+        "pos": [
+          56,
+          28,
+          36
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (56,27,36)",
+        "rule": "standing_floor_support"
+      }
+    ],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      84,
+      47,
+      84
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 128370
+  },
+  "micro": {
+    "bbox_size": [
+      85,
+      48,
+      85
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 44,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 15,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      84,
+      47,
+      84
+    ],
+    "sub_voxel_blocks": 1393,
+    "sub_voxel_ratio_pct": 1.1,
+    "total_solid_blocks": 128370,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          38,
+          21,
+          47
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          35,
+          26,
+          38
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          41,
+          26,
+          38
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          26,
+          38
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          35,
+          26,
+          42
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          41,
+          26,
+          42
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          26,
+          42
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          35,
+          26,
+          46
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          41,
+          26,
+          46
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          26,
+          46
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          23,
+          22,
+          42
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          27,
+          22,
+          42
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          23,
+          22,
+          46
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          27,
+          22,
+          46
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          56,
+          28,
+          36
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 84,
+      "max_y": 47,
+      "max_z": 84,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 36,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T08_steampunk_boiler_hall",
+    "non_air_blocks": 128370,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.01,
+    "unique_biomes": 1,
+    "unique_states": 75,
+    "vanilla_entities_count": 0
+  }
 }

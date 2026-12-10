@@ -1,82 +1,114 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 26 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 26 distinct bl",
-      "pos": [
-        0,
-        78,
-        2
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "active_world_id": "bench_ds36_cyberpunk_monorail_stop",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 26,
-        "mean_materials_per_16x16": 17.0,
-        "message": "A 16x16 architectural patch mixes 26 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 3 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            45,
+            14,
+            28,
+            59,
+            16,
+            38
+          ],
+          [
+            47,
+            20,
+            30,
+            60,
+            22,
+            36
+          ],
+          [
+            61,
+            27,
+            27,
+            65,
+            29,
+            31
+          ]
+        ],
+        "unreachable_upper_floors_count": 3
       }
     ],
-    "arch_parts_count": 27,
-    "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -26,
-      64,
-      -27,
-      27,
-      92,
-      32
+      26,
+      7,
+      19,
+      80,
+      35,
+      78
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 26,
-        "mean_materials_per_16x16": 17.0,
-        "message": "A 16x16 architectural patch mixes 26 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 3 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            45,
+            14,
+            28,
+            59,
+            16,
+            38
+          ],
+          [
+            47,
+            20,
+            30,
+            60,
+            22,
+            36
+          ],
+          [
+            61,
+            27,
+            27,
+            65,
+            29,
+            31
+          ]
+        ],
+        "unreachable_upper_floors_count": 3
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.485,
       "column_symmetry": 0.022,
@@ -91,7 +123,7 @@
       "no_eave_style": true,
       "non_botanical_context": false,
       "roof_concavity_ratio": 0.48,
-      "roof_eave_y": 77.5,
+      "roof_eave_y": 20.5,
       "roof_kink_energy": 0.33,
       "roof_mean_pitch_deg": 56.3,
       "roof_profile": "dome",
@@ -100,16 +132,18 @@
       "roof_symmetry": 0.206
     },
     "material_audit": {
-      "accent_area_pct": 6.5,
+      "accent_area_pct": 1.3,
       "anomalous_block_loss": 0.0,
       "anomalous_blocks": [],
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 39.1,
+      "lightness_range": 42.8,
       "local_16x16_materials": {
         "max": 26,
-        "mean": 17.0
+        "max_families": 7,
+        "mean": 16.6,
+        "mean_families": 5.1
       },
       "natural_share_pct": 94.0,
       "register_intrusion_loss": 0.0,
@@ -120,13 +154,13 @@
         "active_tiers": 2,
         "dark_pct": 45.3,
         "light_pct": 0.7,
-        "mid_pct": 54.0
+        "mid_pct": 54.1
       },
       "vertical_hierarchy": 0.86,
-      "weighted_median_chroma": 0.4
+      "weighted_median_chroma": 0.5
     },
     "metrics": {
-      "arch_parts_count": 27,
+      "arch_parts_count": 0,
       "attachment_violation_count": 14,
       "chaotic_subblock_pct": 5.4,
       "cluster_regularity": {
@@ -138,8 +172,8 @@
             "area": 21,
             "axis_dev_deg": 9.4,
             "center_xz": [
-              -24,
-              -24
+              28,
+              22
             ],
             "oblique_edge_pct": 77.4,
             "rotated": true,
@@ -154,8 +188,8 @@
             "area": 1092,
             "axis_dev_deg": 41.6,
             "center_xz": [
-              -4,
-              -3
+              48,
+              43
             ],
             "oblique_edge_pct": 30.0,
             "rotated": true,
@@ -170,10 +204,10 @@
             "area": 34,
             "axis_dev_deg": 20.1,
             "center_xz": [
-              22,
-              11
+              74,
+              57
             ],
-            "oblique_edge_pct": 70.2,
+            "oblique_edge_pct": 71.5,
             "rotated": true,
             "size_wdh": [
               10,
@@ -186,8 +220,8 @@
             "area": 27,
             "axis_dev_deg": 4.5,
             "center_xz": [
-              -23,
-              24
+              29,
+              70
             ],
             "oblique_edge_pct": 75.1,
             "rotated": true,
@@ -203,8 +237,8 @@
         "grid_aligned_pairs_pct": 16.7,
         "height_cv": 0.62,
         "is_large_cluster": true,
-        "oblique_edge_pct": 40.2,
-        "orientation_entropy": 0.803,
+        "oblique_edge_pct": 40.5,
+        "orientation_entropy": 0.805,
         "rigid_cluster_grid": false,
         "rotated_buildings_count": 4,
         "rotated_buildings_pct": 100.0,
@@ -213,13 +247,13 @@
       "dominant_arch_block": "deepslate_tiles",
       "dominant_arch_pct": 16.0,
       "dominant_ground_block": "grass_block",
-      "dominant_ground_pct": 94.0,
+      "dominant_ground_pct": 97.0,
       "eave_overhang_gaps": 0,
       "enclosure_score": 100,
       "facade_relief_score": 81,
       "flat_wall_panels": {
         "bounds_span_xz": [
-          54,
+          55,
           60
         ],
         "panel_count": 0,
@@ -230,63 +264,63 @@
       "floating_clusters": 0,
       "floating_voxels": 0,
       "foliage_blocks": 1559,
-      "footprint_boxiness_pct": 40.0,
+      "footprint_boxiness_pct": 39.0,
       "gravity_violations": 0,
-      "ground_y": 63,
+      "ground_y": 6,
       "light_sources": 43,
       "liveliness_score": 100,
       "liveliness_spam_penalty": 0,
       "material_continuity_pct": 97.3,
       "non_air_blocks": 80182,
-      "overhang_and_void_pct": 39.2,
+      "overhang_and_void_pct": 39.1,
       "palette_harmony": {
         "clashing_hues_deg": 0.0,
         "flat_tonal_range": false,
         "harmony_clash": false,
         "high_chroma_pct": 1.2999999523162842,
-        "lightness_range": 39.0,
+        "lightness_range": 43.0,
         "loud_blocks": [
           {
-            "block": "yellow_stained_glass_pane",
-            "chroma": 81.0,
-            "hue_deg": 103.0,
+            "block": "orange_stained_glass_pane",
+            "chroma": 44.0,
+            "hue_deg": 64.0,
             "pct": 0.699999988079071
           },
           {
-            "block": "orange_stained_glass_pane",
-            "chroma": 61.0,
-            "hue_deg": 62.0,
+            "block": "yellow_stained_glass_pane",
+            "chroma": 64.0,
+            "hue_deg": 105.0,
             "pct": 0.699999988079071
           }
         ]
       },
-      "parts_count": 28,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 5,
       "subblock_sculpt_pct": 24.6,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 63,
+      "terrain_rim_p90": 6,
       "unique_arch_blocks": 34,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 28,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
       "front_skyline": [
-        ".................##.......",
-        "................####......",
-        "...............######.....",
+        "................^##.......",
+        "................###.......",
+        "..............^#####^.....",
         ".........############.....",
         "........############......",
-        "....#..##############.....",
-        "tt^###^^#############ttt.t",
-        "#####################ttttt",
-        "^####################.###t",
-        "..####################t###",
-        ".#####################t###"
+        "....#..#############......",
+        "tt^###^^############tttt.t",
+        "####################tttttt",
+        "^###################..##tt",
+        "..##################^#####",
+        ".#####################t##t"
       ],
       "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
       "side_skyline": [
@@ -303,23 +337,22 @@
         "##############"
       ],
       "top_footprint": [
-        "tttt,,,,,,,,,,,,,,,,11,,,,",
-        "ttttt,,55555555777777t,,,,",
-        ",111,,,56666666789987,,,,,",
-        ",,,,,,,56677777789987,,ttt",
-        ",tttt,,566666666677,,,,ttt",
+        "tttt,,,,,,,,,,,,,,,t11,,,,",
+        "tttt,,,55555555777771t,,,,",
+        ",111,,,56666667799977,,,,,",
+        ",,,,,,,56677777799977,,ttt",
+        ",ttt,,,566666666677,,,,ttt",
         "ttt33335555555555553,,,ttt",
-        "t3345433ttt111t1t,33,,,111",
-        ",3345433111111111133,,,t11",
-        ",3345433111111111133tttttt",
-        ",3344433t,tt11,ttt33ttttt,",
+        "t3345433ttt1111t,,33,,,111",
+        ",3345433111111111133,,t11,",
+        ",3345433111111111133ttttt,",
+        ",3344433t,tt11tt,t33ttttt,",
         "ttt11,33333333333333,ttt,,",
-        "ttttt,,,,,,1111,,,,,,,tttt",
+        "ttttt,,,,,,1111,,,,,,,ttt,",
         "ttttt,,,,,,1111,,,,,,ttttt",
-        ",,,,,,,,,,,1111,,,,,,,,,tt"
+        ",,,,,,,,,,,1111,,,,,,,,,t,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
@@ -329,12 +362,499 @@
       "reachable_cells": 557,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [
+        [
+          45,
+          14,
+          28,
+          59,
+          16,
+          38
+        ],
+        [
+          47,
+          20,
+          30,
+          60,
+          22,
+          36
+        ],
+        [
+          61,
+          27,
+          27,
+          65,
+          29,
+          31
+        ]
+      ],
+      "unreachable_upper_floors_count": 3,
       "walkable_cells": 637
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds33_abbey_cloister_library",
-    "world_rev": 64,
-    "world_uid": 495
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds33_abbey_cloister_library"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      104,
+      35,
+      96
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      105,
+      36,
+      97
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T13_abbey_cloister_library.litematic",
+  "floating": {
+    "attachment_violation_count": 14,
+    "attachment_violations": [
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          11,
+          34
+        ],
+        "pos": [
+          47,
+          12,
+          34
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,11,34)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          17,
+          34
+        ],
+        "pos": [
+          47,
+          18,
+          34
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,17,34)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          11,
+          30
+        ],
+        "pos": [
+          47,
+          12,
+          30
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,11,30)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          47,
+          17,
+          30
+        ],
+        "pos": [
+          47,
+          18,
+          30
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (47,17,30)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          52,
+          11,
+          30
+        ],
+        "pos": [
+          52,
+          12,
+          30
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (52,11,30)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          57,
+          11,
+          30
+        ],
+        "pos": [
+          57,
+          12,
+          30
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (57,11,30)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          52,
+          17,
+          30
+        ],
+        "pos": [
+          52,
+          18,
+          30
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (52,17,30)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          57,
+          17,
+          30
+        ],
+        "pos": [
+          57,
+          18,
+          30
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (57,17,30)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          52,
+          11,
+          34
+        ],
+        "pos": [
+          52,
+          12,
+          34
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (52,11,34)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          57,
+          11,
+          34
+        ],
+        "pos": [
+          57,
+          12,
+          34
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (57,11,34)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          52,
+          17,
+          34
+        ],
+        "pos": [
+          52,
+          18,
+          34
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (52,17,34)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          57,
+          17,
+          34
+        ],
+        "pos": [
+          57,
+          18,
+          34
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (57,17,34)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          32,
+          12,
+          49
+        ],
+        "pos": [
+          32,
+          13,
+          49
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (32,12,49)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          32,
+          12,
+          53
+        ],
+        "pos": [
+          32,
+          13,
+          53
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (32,12,53)",
+        "rule": "standing_floor_support"
+      }
+    ],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      104,
+      35,
+      96
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 80182
+  },
+  "micro": {
+    "bbox_size": [
+      105,
+      36,
+      97
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 56,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 14,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      104,
+      35,
+      96
+    ],
+    "sub_voxel_blocks": 1729,
+    "sub_voxel_ratio_pct": 2.2,
+    "total_solid_blocks": 80182,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          12,
+          34
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          18,
+          34
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          12,
+          30
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          47,
+          18,
+          30
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          52,
+          12,
+          30
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          57,
+          12,
+          30
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          52,
+          18,
+          30
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          57,
+          18,
+          30
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          52,
+          12,
+          34
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          57,
+          12,
+          34
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          52,
+          18,
+          34
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          57,
+          18,
+          34
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          32,
+          13,
+          49
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          32,
+          13,
+          53
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 104,
+      "max_y": 35,
+      "max_z": 96,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 49,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T13_abbey_cloister_library",
+    "non_air_blocks": 80182,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.02,
+    "unique_biomes": 1,
+    "unique_states": 104,
+    "vanilla_entities_count": 0
+  }
 }

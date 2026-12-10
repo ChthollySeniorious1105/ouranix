@@ -14,8 +14,8 @@
 | Interface / Profile | `pure_tcp_weak_14` / `weak` | `mcp_http_progressive_15_51` / `flagship_progressive` | **Different stacks** (`apples_to_apples_stack = false`) |
 | Coverage | `20/20` | `20/20` | Full matrix |
 | **L0 physical pass (`v1.2`)** | **20/20 (100.0%, CI 84–100%)** | 19/20 (95.0%, CI 76–99%) | Neon T01 has 1 real 2-block floating `copper_lantern` |
-| **L1 predicates (`v1.2`)** | **223/224 (99.5% macro)** | 215/224 (95.9% macro) | Independent binary contract predicates |
-| **L0+L1 full-pass / Pure L1 full-pass (`v1.2`)** | **19 / 19** | 10 / 11 | Reconciled directly from `cells[]` (Neon T01: L1 12/12, L0 FAIL) |
+| **L1 predicates (`v1.2`)** | **223/224 (99.5% macro)** | 221/224 (98.6% macro) | Independent binary contract predicates (post-P0 calibration) |
+| **L0+L1 full-pass / Pure L1 full-pass (`v1.2`)** | **19 / 19** | 16 / 17 | Reconciled directly from `cells[]` (Neon T01: L1 12/12, L0 FAIL; 40/40 L0 engine agreement) |
 | *Historical L0 (`v1.1` pre-fix)* | *19/20 (95.0%)* | *16/20 (80.0%)* | *Before hillside/plinth/arcade/river-under-bridge `v1.2` fix* |
 | *Historical L1 predicates (`v1.1` pre-fix)* | *189/224 (84.0%)* | *190/224 (84.8%)* | *Preserved for auditability* |
 | *Historical L0+L1 / Pure L1 full-pass (`v1.1`)* | *5 / 5* | *5 / 7* | *Corrects earlier summary mismatch (`5` was L0+L1, `7` was pure L1)* |
@@ -29,7 +29,7 @@
 
 ## Reading
 
-- **On binary contract compliance (`verify.py v1.2`)**: The `DeepSeek Flash + Pure-TCP + ouranix_weak` stack leads with `20/20` L0, `223/224` L1 predicates, and `19/19` L0+L1 full-pass tasks; `Gemini 4 Neon Xhigh + MCP 15/51 + survival/style skills` achieves `19/20` L0, `215/224` L1 predicates, and `10/11` (L0+L1 / pure L1) full-pass tasks.
+- **On binary contract compliance (`verify.py v1.2`)**: The `DeepSeek Flash + Pure-TCP + ouranix_weak` stack leads with `20/20` L0, `223/224` L1 predicates, and `19/19` L0+L1 full-pass tasks; `Gemini 4 Neon Xhigh + MCP 15/51 + survival/style skills` achieves `19/20` L0, `221/224` L1 predicates, and `16/17` (L0+L1 / pure L1) full-pass tasks, with `40/40` L0 agreement between Rust `ouranix audit` and Python `bench/verify.py`.
 - **On scale consistency**: Neon produces fewer small scenes (`1` build `< 25k` blocks vs DeepSeek's `7`) and higher median block count (`61.7k` vs `56.3k`).
 - **On cost telemetry**: Treat cost numbers as **incomplete/non-comparable** until tokens are instrumented and both arms use identical stopwatch + server `audit.jsonl` instrumentation.
 - **On aesthetics**: Neither arm can claim aesthetic superiority from L0/L1 contract pass rates; real human blind pairwise voting (`--pairwise`) and Studio decision telemetry (`--choices`) remain `PENDING`.

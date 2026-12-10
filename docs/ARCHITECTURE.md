@@ -27,13 +27,13 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
           │ protocol.rs     │   └──────────┬──────────┘
           │ dispatch_io/    │              │
           │ tool_template/  │              │
-          │ tool_camera.rs  │              │
+          │ tool_camera/    │              │
           └────────┬────────┘              │
                    └───────────┬───────────┘
                                ▼
     ┌──────────────────────────────────────────────────────────┐
     │                    Core Engine State                     │
-    │  WorkflowManager (src/projects.rs) -> World (src/world.rs)│
+    │  WorkflowManager (src/projects/) -> World (src/world/)   │
     │  AssetLibrary (src/library/)    | ModRegistry (src/mods/)│
     │  src/palette/  | src/variants.rs | src/decisions.rs       │
     │  src/affordance/ | src/micro_details/ | crates/ouranix-core/│
@@ -41,11 +41,11 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
             │                  │                   │
    ┌────────▼────────┐ ┌───────▼────────┐ ┌────────▼───────────┐
    │ Geometry & Ops  │ │ Audit & Vision │ │ Render & Exporters │
-   │ src/ops/        │ │ src/enclosure/ │ │ src/mesher.rs      │
+   │ src/ops/        │ │ src/enclosure/ │ │ src/mesher/        │
    │ src/ops_geom/   │ │ src/craft_eval/│ │ src/gpu/           │
    │ src/arch_geom/  │ │ src/interior.rs│ │ src/raycast/       │
-   │ src/macro_arch/ │ │ src/vision/    │ │ src/studio_render.rs│
-   │ src/botanical/  │ │ src/morphogen.rs│ │ src/export_mca/   │
+   │ src/macro_arch/ │ │ src/vision/    │ │ src/studio_render/ │
+   │ src/botanical/  │ │ src/morphogen/ │ │ src/export_mca/    │
    │ src/sculpt_tools.rs│ │ src/plan_terrain.rs│ │ src/import_world/│
    │ src/subvoxel.rs │ │ crates/ouranix-io/│ │ src/export_glb.rs│
    │ src/mod_models/ │ │ crates/ouranix-mcp/│ │ src/export_html.rs│
@@ -67,8 +67,13 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 - `src/raycast/`: `mod.rs` (camera presets & shading), `dda.rs`, `sheets.rs` (orthographic/isometric/multiscale sheets), `overlay.rs`, `block_preview.rs`, `tests.rs`.
 - `src/mods/`: `mod.rs` (`ModRegistry` & block queries), `cache_packs.rs` (atlas/pack caching), `jar_loader.rs` (NeoForge/Fabric/Forge JAR scanning), `atlas_search.rs`, `tests.rs`.
 - `src/mod_models/`: `mod.rs` (model structs, UV & dynamic pipe/copycat plans), `resolve.rs` (parent chain & vanilla synthesis), `bake.rs` (3D rotation & multipart baking), `tests.rs`, `tests_copycat.rs`.
-- `src/affordance/`: `mod.rs`, `classify.rs`, `index_build.rs`, `query.rs`, `hero_data.rs`, `tests.rs`.
-- `src/micro_details/`: `mod.rs`, `search_place.rs`, `assemble.rs`, `combos_sheet.rs`, `cluster_perturb.rs`, `catalog_data.rs`, `tests.rs`.
+- `src/affordance/`: `mod.rs`, `classify.rs`, `index_build.rs`, `query.rs`, `hero_data/` (`mod.rs`, `specs_a.rs`, `specs_b.rs`, `rules.rs`), `tests.rs`.
+- `src/micro_details/`: `mod.rs`, `search_place.rs`, `assemble.rs`, `combos_sheet.rs`, `cluster_perturb.rs`, `catalog_data/` (`mod.rs`, `part_a.rs`, `part_b.rs`, `part_c.rs`), `tests.rs`.
+- `src/world/`: `mod.rs`, `types.rs`, `history.rs`, `tests.rs`.
+- `src/projects/`: `mod.rs`, `manager.rs`, `ovz.rs`, `tests.rs`.
+- `src/mesher/`: `mod.rs`, `chunk.rs`, `lod.rs`, `fluid_tests.rs`.
+- `src/morphogen/`: `mod.rs`, `spec.rs`, `perception.rs`, `builder.rs`, `tests.rs`.
+- `src/studio_render/`: `mod.rs`, `timeline.rs`, `overlay.rs`, `camera_path.rs`, `tests.rs`.
 - `src/arch_geom/`: `mod.rs`, `roof_vault.rs`, `stairs_truss.rs`, `interior.rs`, `tests.rs`.
 - `src/botanical/`: `mod.rs`, `trees.rs`, `tree_builder.rs`, `landscape.rs`, `tests.rs`.
 - `src/library/`: `mod.rs`, `catalog.rs`, `placement.rs`, `packs_seeds.rs`, `tests.rs`.
@@ -78,14 +83,14 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 - `src/ops/`: `mod.rs` (noise & JSON helpers), `terrain.rs` (hydraulic erosion, terrain sculpting, sky islands, forest scatter), `blocks.rs` (`fill_box` & `set_blocks` with volume guards), `structure_args.rs` (kind registry, alias normalization & dispatcher), `structures_core.rs` (`plinth`, `hall_box`, `cyl_tower`), `structures_roofs.rs` (`roof_*` primitives), `structures_site.rs` (`arch_bridge`, `colonnade`, `staircase`, `chimney`, `gear_wheel`, `courtyard_wall`, `mega_spire`), `tests.rs`.
 - `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
 - `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
-- `src/craft_eval/`: `mod.rs` (shared voxel/component helpers, weighted heuristic aggregation, pairwise variant comparison), `material.rs` (register classification & non-saturating CIELAB coherence), `geometry.rs` (roof silhouette, eave overhang & rhythm/symmetry), `spatial.rs` (interior walkability & reachability), `intent.rs` (verifiable Intent Ledger), `tests.rs` (CI perturbation suite).
-- `src/mcp/`: `contracts.rs` (typed serde parameter validators, fail-loud block/dimension/`@ref` checks & API contract tests), `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera.rs`.
+- `src/craft_eval/`: `mod.rs` (shared voxel/component helpers, weighted heuristic aggregation, pairwise variant comparison), `material.rs` (register classification & family/continuity noise gates), `geometry.rs` (roof silhouette, eave overhang & rhythm/symmetry), `spatial.rs` (interior walkability & reachability), `intent.rs` (verifiable Intent Ledger), `fixer/` (`mod.rs`, `access.rs`, `tests.rs`), `tests.rs` (CI perturbation suite).
+- `src/mcp/`: `contracts.rs` (typed serde parameter validators, fail-loud block/dimension/`@ref` checks & API contract tests), `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera/` (`mod.rs`, `vision_presets.rs`, `studio_presets.rs`, `tests.rs`).
 
 ## Concurrency & Locking Discipline
 
 Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`parking_lot::{RwLock, Mutex}`** (poison-free by design, so recovering from a handler panic via `catch_unwind` can never trigger a lock-poisoning 500 cascade):
 
-- `workflows: WorkflowManager` (`src/projects.rs`): holds per-workflow `Arc<WorldRwLock<World>>` + undo/redo stacks + disk persistence.
+- `workflows: WorkflowManager` (`src/projects/`): holds per-workflow `Arc<WorldRwLock<World>>` + undo/redo stacks + disk persistence.
 - `library: Arc<LibraryRwLock<AssetLibrary>>` (`src/library/`): persistent Level-3 3D building library & vector index.
 - `mods: Arc<ModsRwLock<ModRegistry>>` (`src/mods/`): loaded NeoForge/Fabric/Forge `.jar` block/model definitions and priority `client_jars/` vanilla texture extraction (`src/base_atlas.rs`).
 

@@ -2,7 +2,7 @@
 //!
 //! - **Is / Is not**: Captures bounded voxel + block-entity + display-entity snapshots for non-destructive
 //!   region switching, and generates versioned `.mcfunction` summon commands; not a world-level persistence
-//!   format (see `src/projects.rs`).
+//!   format (see `src/projects/`).
 //! - **Must / Must not**: Switching or committing variants MUST execute atomically inside `World`'s `TxRecord`
 //!   so Undo/Redo remains consistent; `.mcfunction` output MUST sanitize newlines, control chars, and SNBT
 //!   strings to prevent command injection.

@@ -282,6 +282,177 @@ pub fn classify_material_register(base_name: &str, chroma: f32) -> MaterialRegis
     MaterialRegister::NaturalMineral
 }
 
+/// Normalize block variants (prefixes, shape suffixes, and masonry/timber forms) into an objective
+/// material family using two-stage stripping so `stone_bricks` / `stone_brick_stairs` / `cobblestone`
+/// and `bricks` / `brick_stairs` group together without splitting family counts.
+pub fn normalize_material_family(base_name: &str) -> String {
+    let mut b = base_name
+        .trim()
+        .strip_prefix("minecraft:")
+        .unwrap_or(base_name.trim())
+        .to_string();
+    const PREFIXES: &[&str] = &[
+        "waxed_",
+        "exposed_",
+        "weathered_",
+        "oxidized_",
+        "stripped_",
+        "cracked_",
+        "mossy_",
+        "polished_",
+        "chiseled_",
+        "smooth_",
+        "cut_",
+        "infested_",
+        "cobbled_",
+    ];
+    loop {
+        let mut changed = false;
+        if b == "cobblestone" {
+            b = "stone".to_string();
+            changed = true;
+        } else if let Some(rest) = b.strip_prefix("cobblestone_") {
+            b = format!("stone_{rest}");
+            changed = true;
+        } else {
+            for &pre in PREFIXES {
+                if let Some(rest) = b.strip_prefix(pre)
+                    && !rest.is_empty()
+                {
+                    b = rest.to_string();
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    const SHAPE_SUFFIXES: &[&str] = &[
+        "_stained_glass_pane",
+        "_stained_glass",
+        "_hanging_sign",
+        "_pressure_plate",
+        "_fence_gate",
+        "_trapdoor",
+        "_stairs",
+        "_slab",
+        "_wall",
+        "_fence",
+        "_door",
+        "_button",
+        "_sign",
+        "_pane",
+        "_bars",
+        "_grate",
+        "_bulb",
+    ];
+    for &suf in SHAPE_SUFFIXES {
+        if let Some(rest) = b.strip_suffix(suf)
+            && !rest.is_empty()
+        {
+            b = rest.to_string();
+            break;
+        }
+    }
+    const FORM_SUFFIXES: &[&str] = &[
+        "_bricks", "_brick", "_tiles", "_tile", "_planks", "_log", "_wood", "_stem", "_hyphae",
+        "_pillar", "_block", "_glass",
+    ];
+    for &suf in FORM_SUFFIXES {
+        if let Some(rest) = b.strip_suffix(suf)
+            && !rest.is_empty()
+        {
+            b = rest.to_string();
+            break;
+        }
+    }
+    if b == "bricks" {
+        b = "brick".to_string();
+    }
+    if b.is_empty() {
+        base_name.to_string()
+    } else {
+        b
+    }
+}
+
+/// Interior props, workstations, soft textiles, and lighting fixtures excluded from structural
+/// 16x16 material-family noise counts so richly furnished interiors do not trigger false alerts.
+fn is_interior_prop_or_light(bn: &str) -> bool {
+    matches!(
+        bn,
+        "bookshelf"
+            | "chiseled_bookshelf"
+            | "crafting_table"
+            | "lectern"
+            | "barrel"
+            | "chest"
+            | "trapped_chest"
+            | "ender_chest"
+            | "furnace"
+            | "blast_furnace"
+            | "smoker"
+            | "flower_pot"
+            | "jukebox"
+            | "loom"
+            | "cartography_table"
+            | "smithing_table"
+            | "fletching_table"
+            | "stonecutter"
+            | "grindstone"
+            | "anvil"
+            | "chipped_anvil"
+            | "damaged_anvil"
+            | "cauldron"
+            | "water_cauldron"
+            | "enchanting_table"
+            | "brewing_stand"
+            | "composter"
+            | "bell"
+            | "decorated_pot"
+            | "scaffolding"
+            | "armor_stand"
+            | "note_block"
+            | "cake"
+            | "beacon"
+            | "lantern"
+            | "soul_lantern"
+            | "torch"
+            | "wall_torch"
+            | "soul_torch"
+            | "soul_wall_torch"
+            | "redstone_torch"
+            | "redstone_wall_torch"
+            | "glowstone"
+            | "sea_lantern"
+            | "shroomlight"
+            | "redstone_lamp"
+            | "ochre_froglight"
+            | "verdant_froglight"
+            | "pearlescent_froglight"
+            | "end_rod"
+            | "campfire"
+            | "soul_campfire"
+            | "jack_o_lantern"
+            | "candle"
+            | "chain"
+            | "iron_chain"
+            | "ladder"
+            | "lightning_rod"
+    ) || bn.ends_with("_carpet")
+        || bn.ends_with("_bed")
+        || bn.ends_with("_banner")
+        || bn.ends_with("_sign")
+        || bn.ends_with("_hanging_sign")
+        || bn.ends_with("_candle")
+        || bn.ends_with("_lantern")
+        || bn.ends_with("_shelf")
+        || bn.ends_with("_bulb")
+        || bn.starts_with("potted_")
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialCoherenceReport {
     pub axis_score: f64,
@@ -301,6 +472,8 @@ pub struct MaterialCoherenceReport {
     pub accent_area_pct: f64,
     pub mean_materials_per_16x16: f64,
     pub max_materials_per_16x16: usize,
+    pub mean_families_per_16x16: f64,
+    pub max_families_per_16x16: usize,
     pub dominant_register: String,
     pub natural_share: f64,
     pub chroma_outliers: Vec<Value>,
@@ -337,6 +510,8 @@ pub fn evaluate_material_coherence(
             accent_area_pct: 0.0,
             mean_materials_per_16x16: 0.0,
             max_materials_per_16x16: 0,
+            mean_families_per_16x16: 0.0,
+            max_families_per_16x16: 0,
             dominant_register: "none".to_string(),
             natural_share: 0.0,
             chroma_outliers: Vec::new(),
@@ -665,8 +840,12 @@ pub fn evaluate_material_coherence(
     let mut crown_cnts: HashMap<String, usize> = HashMap::new();
     let mut band_l_sum = [0.0f64; 3];
     let mut band_n = [0usize; 3];
-    let mut chunk_16_mats: HashMap<(i32, i32), (usize, std::collections::HashSet<String>)> =
-        HashMap::new();
+    type ChunkMatStats = (
+        usize,
+        std::collections::HashSet<String>,
+        std::collections::HashSet<String>,
+    );
+    let mut chunk_16_mats: HashMap<(i32, i32), ChunkMatStats> = HashMap::new();
 
     let mut z = z0;
     while z <= z1 {
@@ -677,13 +856,21 @@ pub fn evaluate_material_coherence(
                 if !is_arch_voxel(world, x, y, z, id, ground_y) {
                     continue;
                 }
-                // Track local 16x16 patch material diversity (helps detect noisy patchwork facades)
+                // Track local 16x16 patch material diversity (both raw blocks and structural families)
                 let ck = (x.div_euclid(16), z.div_euclid(16));
-                let c_entry = chunk_16_mats
-                    .entry(ck)
-                    .or_insert_with(|| (0, std::collections::HashSet::new()));
+                let c_entry = chunk_16_mats.entry(ck).or_insert_with(|| {
+                    (
+                        0,
+                        std::collections::HashSet::new(),
+                        std::collections::HashSet::new(),
+                    )
+                });
                 c_entry.0 += 1;
-                c_entry.1.insert(world.palette.vis(id).base_name.clone());
+                let base_nm = world.palette.vis(id).base_name.as_str();
+                c_entry.1.insert(base_nm.to_string());
+                if !is_interior_prop_or_light(base_nm) {
+                    c_entry.2.insert(normalize_material_family(base_nm));
+                }
                 // Check exposed
                 let exp = world.get_id(x + 1, y, z) == 0
                     || world.get_id(x - 1, y, z) == 0
@@ -817,13 +1004,17 @@ pub fn evaluate_material_coherence(
         + continuity_norm * 0.10;
 
     let mut chunk_var_sum = 0usize;
+    let mut chunk_fam_sum = 0usize;
     let mut chunk_var_cnt = 0usize;
     let mut max_materials_per_16x16 = 0usize;
-    for (vox_cnt, mats) in chunk_16_mats.values() {
+    let mut max_families_per_16x16 = 0usize;
+    for (vox_cnt, mats, fams) in chunk_16_mats.values() {
         if *vox_cnt >= 24 {
             chunk_var_sum += mats.len();
+            chunk_fam_sum += fams.len();
             chunk_var_cnt += 1;
             max_materials_per_16x16 = max_materials_per_16x16.max(mats.len());
+            max_families_per_16x16 = max_families_per_16x16.max(fams.len());
         }
     }
     let mean_materials_per_16x16 = if chunk_var_cnt > 0 {
@@ -831,13 +1022,27 @@ pub fn evaluate_material_coherence(
     } else {
         arch_counts.len() as f64
     };
-    // Severe confetti noise = >=21 distinct block IDs in a single 16x16 chunk COMBINED with broken
-    // spatial continuity (<60% matching neighbors — the exact "flat wall + random color spam" fingerprint).
-    // Cohesive detailed builds using matching stairs/slabs/walls/furniture of 3-4 families stay >=60% continuous!
-    let severe_local_noise =
-        arch_total >= 120 && max_materials_per_16x16 >= 21 && material_continuity_pct < 60.0;
+    let mean_families_per_16x16 = if chunk_var_cnt > 0 {
+        chunk_fam_sum as f64 / chunk_var_cnt as f64
+    } else {
+        max_families_per_16x16 as f64
+    };
+    // Composite local material noise gate (material family count + spatial continuity):
+    // - Blocking (`severe_local_noise`): broken spatial continuity (<60%) combined with heavy
+    //   16x16 fragmentation (>=12 structural families or >=21 distinct blocks).
+    // - Advisory (`advisory_local_noise`): either degraded spatial continuity (<75%) with >=8
+    //   structural families (patchwork walls), or extreme structural family clutter (>18 families
+    //   with continuity <85%). Cohesive builds with matching stairs/slabs/walls and rich interior
+    //   furnishings (>=85% continuity or <=18 structural families) no longer emit false noise!
+    let severe_local_noise = arch_total >= 120
+        && material_continuity_pct < 60.0
+        && (max_families_per_16x16 >= 12 || max_materials_per_16x16 >= 21);
+    let advisory_local_noise = arch_total >= 120
+        && (severe_local_noise
+            || (max_families_per_16x16 >= 8 && material_continuity_pct < 75.0)
+            || (max_families_per_16x16 > 18 && material_continuity_pct < 85.0));
     let local_noise_loss = if severe_local_noise {
-        ((max_materials_per_16x16 - 20) as f64 * 2.0 + 8.0).min(18.0)
+        ((max_materials_per_16x16.saturating_sub(20)) as f64 * 2.0 + 8.0).min(18.0)
     } else {
         0.0
     };
@@ -925,22 +1130,25 @@ pub fn evaluate_material_coherence(
             )
         }));
     }
-    if arch_total >= 120 && max_materials_per_16x16 > 18 {
+    if advisory_local_noise {
         defects.push(json!({
             "code": "LOCAL_MATERIAL_NOISE",
             "severity": if severe_local_noise { "fixable" } else { "advisory" },
             "blocking": severe_local_noise,
             "max_materials_per_16x16": max_materials_per_16x16,
             "mean_materials_per_16x16": (mean_materials_per_16x16 * 10.0).round() / 10.0,
+            "max_families_per_16x16": max_families_per_16x16,
+            "mean_families_per_16x16": (mean_families_per_16x16 * 10.0).round() / 10.0,
+            "material_continuity_pct": (material_continuity_pct * 10.0).round() / 10.0,
             "message": if severe_local_noise {
                 format!(
-                    "Severe local material confetti: a 16x16 architectural patch mixes {} distinct block types with low spatial continuity ({:.1}% < 60%). Consolidate each architectural zone into a disciplined 4-9 material palette using coherent bands instead of random noise.",
-                    max_materials_per_16x16, material_continuity_pct
+                    "Severe local material confetti: a 16x16 architectural patch mixes {} structural material families ({} block types) with low spatial continuity ({:.1}% < 60%). Consolidate each architectural zone into cohesive bands instead of random noise.",
+                    max_families_per_16x16, max_materials_per_16x16, material_continuity_pct
                 )
             } else {
                 format!(
-                    "A 16x16 architectural patch mixes {} distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-                    max_materials_per_16x16
+                    "A 16x16 architectural patch mixes {} structural material families ({} block types) with {:.1}% spatial continuity. Consider consolidating fragmented facade/trim materials into coherent bands.",
+                    max_families_per_16x16, max_materials_per_16x16, material_continuity_pct
                 )
             }
         }));
@@ -964,6 +1172,8 @@ pub fn evaluate_material_coherence(
         accent_area_pct,
         mean_materials_per_16x16,
         max_materials_per_16x16,
+        mean_families_per_16x16,
+        max_families_per_16x16,
         dominant_register,
         natural_share,
         chroma_outliers,

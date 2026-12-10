@@ -1,82 +1,114 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 28 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 28 distinct bl",
-      "pos": [
-        1,
-        79,
-        -1
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "active_world_id": "bench_ds36_cyberpunk_monorail_stop",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 28,
-        "mean_materials_per_16x16": 18.1,
-        "message": "A 16x16 architectural patch mixes 28 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 3 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            26,
+            19,
+            28,
+            34,
+            21,
+            34
+          ],
+          [
+            22,
+            14,
+            18,
+            38,
+            16,
+            20
+          ],
+          [
+            42,
+            30,
+            14,
+            46,
+            32,
+            18
+          ]
+        ],
+        "unreachable_upper_floors_count": 3
       }
     ],
-    "arch_parts_count": 28,
-    "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -24,
-      65,
-      -18,
-      26,
-      93,
-      16
+      8,
+      9,
+      8,
+      58,
+      37,
+      42
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 28,
-        "mean_materials_per_16x16": 18.1,
-        "message": "A 16x16 architectural patch mixes 28 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 3 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            26,
+            19,
+            28,
+            34,
+            21,
+            34
+          ],
+          [
+            22,
+            14,
+            18,
+            38,
+            16,
+            20
+          ],
+          [
+            42,
+            30,
+            14,
+            46,
+            32,
+            18
+          ]
+        ],
+        "unreachable_upper_floors_count": 3
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.466,
       "column_symmetry": 0.134,
@@ -91,7 +123,7 @@
       "no_eave_style": true,
       "non_botanical_context": false,
       "roof_concavity_ratio": 0.34,
-      "roof_eave_y": 77.5,
+      "roof_eave_y": 21.5,
       "roof_kink_energy": 0.139,
       "roof_mean_pitch_deg": 70.0,
       "roof_profile": "dome",
@@ -100,16 +132,18 @@
       "roof_symmetry": 0.102
     },
     "material_audit": {
-      "accent_area_pct": 0.9,
+      "accent_area_pct": 0.5,
       "anomalous_block_loss": 0.0,
       "anomalous_blocks": [],
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 47.2,
+      "lightness_range": 47.1,
       "local_16x16_materials": {
-        "max": 28,
-        "mean": 18.1
+        "max": 33,
+        "max_families": 12,
+        "mean": 14.3,
+        "mean_families": 6.5
       },
       "natural_share_pct": 91.0,
       "register_intrusion_loss": 0.0,
@@ -123,10 +157,10 @@
         "mid_pct": 48.6
       },
       "vertical_hierarchy": 0.18,
-      "weighted_median_chroma": 0.2
+      "weighted_median_chroma": 0.0
     },
     "metrics": {
-      "arch_parts_count": 28,
+      "arch_parts_count": 0,
       "attachment_violation_count": 33,
       "chaotic_subblock_pct": 6.4,
       "cluster_regularity": {
@@ -138,8 +172,8 @@
             "area": 1080,
             "axis_dev_deg": 7.4,
             "center_xz": [
-              0,
-              0
+              32,
+              26
             ],
             "oblique_edge_pct": 45.3,
             "rotated": true,
@@ -184,12 +218,12 @@
       "foliage_blocks": 1551,
       "footprint_boxiness_pct": 63.0,
       "gravity_violations": 0,
-      "ground_y": 64,
+      "ground_y": 8,
       "light_sources": 115,
       "liveliness_score": 93,
       "liveliness_spam_penalty": 0,
       "material_continuity_pct": 96.2,
-      "non_air_blocks": 142349,
+      "non_air_blocks": 38717,
       "overhang_and_void_pct": 34.4,
       "palette_harmony": {
         "clashing_hues_deg": 0.0,
@@ -206,24 +240,24 @@
           },
           {
             "block": "shroomlight",
-            "chroma": 61.0,
-            "hue_deg": 61.0,
+            "chroma": 53.0,
+            "hue_deg": 63.0,
             "pct": 0.0
           }
         ]
       },
-      "parts_count": 29,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 5,
       "subblock_sculpt_pct": 19.9,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 64,
+      "terrain_rim_p90": 8,
       "unique_arch_blocks": 39,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 29,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
@@ -271,22 +305,937 @@
         ",tttttt,t1,,,,,,,,tttttt,,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
       "interior_cols": 828,
       "interior_hollow_pct": 75.0,
       "mean_headroom": 4.15,
-      "reachable_cells": 1052,
+      "reachable_cells": 1105,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [
+        [
+          26,
+          19,
+          28,
+          34,
+          21,
+          34
+        ],
+        [
+          22,
+          14,
+          18,
+          38,
+          16,
+          20
+        ],
+        [
+          42,
+          30,
+          14,
+          46,
+          32,
+          18
+        ]
+      ],
+      "unreachable_upper_floors_count": 3,
       "walkable_cells": 1190
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds36_cyberpunk_monorail_stop",
-    "world_rev": 80,
-    "world_uid": 553
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds36_cyberpunk_monorail_stop"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      66,
+      37,
+      50
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      67,
+      38,
+      51
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T16_cyberpunk_monorail_stop.litematic",
+  "floating": {
+    "attachment_violation_count": 33,
+    "attachment_violations": [
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          20,
+          11,
+          17
+        ],
+        "pos": [
+          20,
+          12,
+          17
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (20,11,17)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          24,
+          11,
+          17
+        ],
+        "pos": [
+          24,
+          12,
+          17
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (24,11,17)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          28,
+          11,
+          17
+        ],
+        "pos": [
+          28,
+          12,
+          17
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (28,11,17)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          24,
+          11,
+          24
+        ],
+        "pos": [
+          24,
+          12,
+          24
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (24,11,24)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          28,
+          11,
+          24
+        ],
+        "pos": [
+          28,
+          12,
+          24
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (28,11,24)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          23,
+          11,
+          28
+        ],
+        "pos": [
+          23,
+          12,
+          28
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (23,11,28)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          29,
+          11,
+          28
+        ],
+        "pos": [
+          29,
+          12,
+          28
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (29,11,28)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          23,
+          16,
+          28
+        ],
+        "pos": [
+          23,
+          17,
+          28
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (23,16,28)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          29,
+          16,
+          28
+        ],
+        "pos": [
+          29,
+          17,
+          28
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (29,16,28)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          32,
+          14,
+          10
+        ],
+        "pos": [
+          32,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (32,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          37,
+          14,
+          10
+        ],
+        "pos": [
+          37,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (37,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          42,
+          14,
+          10
+        ],
+        "pos": [
+          42,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (42,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          47,
+          14,
+          10
+        ],
+        "pos": [
+          47,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (47,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          35,
+          11,
+          32
+        ],
+        "pos": [
+          35,
+          12,
+          32
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (35,11,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          41,
+          14,
+          32
+        ],
+        "pos": [
+          41,
+          15,
+          32
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (41,14,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          35,
+          16,
+          32
+        ],
+        "pos": [
+          35,
+          17,
+          32
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (35,16,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          32,
+          11,
+          17
+        ],
+        "pos": [
+          32,
+          12,
+          17
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (32,11,17)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          36,
+          11,
+          17
+        ],
+        "pos": [
+          36,
+          12,
+          17
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (36,11,17)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          40,
+          11,
+          17
+        ],
+        "pos": [
+          40,
+          12,
+          17
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (40,11,17)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          32,
+          11,
+          24
+        ],
+        "pos": [
+          32,
+          12,
+          24
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (32,11,24)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          36,
+          11,
+          24
+        ],
+        "pos": [
+          36,
+          12,
+          24
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (36,11,24)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          35,
+          11,
+          28
+        ],
+        "pos": [
+          35,
+          12,
+          28
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (35,11,28)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          35,
+          16,
+          28
+        ],
+        "pos": [
+          35,
+          17,
+          28
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (35,16,28)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          52,
+          14,
+          10
+        ],
+        "pos": [
+          52,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (52,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          57,
+          14,
+          10
+        ],
+        "pos": [
+          57,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (57,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          23,
+          11,
+          32
+        ],
+        "pos": [
+          23,
+          12,
+          32
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (23,11,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          29,
+          11,
+          32
+        ],
+        "pos": [
+          29,
+          12,
+          32
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (29,11,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          23,
+          16,
+          32
+        ],
+        "pos": [
+          23,
+          17,
+          32
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (23,16,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          29,
+          16,
+          32
+        ],
+        "pos": [
+          29,
+          17,
+          32
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (29,16,32)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          17,
+          14,
+          10
+        ],
+        "pos": [
+          17,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (17,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          22,
+          14,
+          10
+        ],
+        "pos": [
+          22,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (22,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          27,
+          14,
+          10
+        ],
+        "pos": [
+          27,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (27,14,10)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "expected_support": [
+          12,
+          14,
+          10
+        ],
+        "pos": [
+          12,
+          15,
+          10
+        ],
+        "reason": "Standing 'sea_lantern' lacks solid top-face support below at (12,14,10)",
+        "rule": "standing_floor_support"
+      }
+    ],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 2,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      66,
+      37,
+      50
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 38717
+  },
+  "micro": {
+    "bbox_size": [
+      67,
+      38,
+      51
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 53,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 30,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      66,
+      37,
+      50
+    ],
+    "sub_voxel_blocks": 1222,
+    "sub_voxel_ratio_pct": 3.2,
+    "total_solid_blocks": 38717,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          20,
+          12,
+          17
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          24,
+          12,
+          17
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          28,
+          12,
+          17
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          24,
+          12,
+          24
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          28,
+          12,
+          24
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          23,
+          12,
+          28
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          29,
+          12,
+          28
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          23,
+          17,
+          28
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          29,
+          17,
+          28
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          32,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          37,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          42,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          47,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          35,
+          12,
+          32
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          41,
+          15,
+          32
+        ],
+        "reason": "floating 0.5 blocks above bottom slab — change support slab to [type=top] or full block"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          35,
+          17,
+          32
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          32,
+          12,
+          17
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          36,
+          12,
+          17
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          40,
+          12,
+          17
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          32,
+          12,
+          24
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          36,
+          12,
+          24
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          35,
+          12,
+          28
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          35,
+          17,
+          28
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          52,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          57,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          23,
+          12,
+          32
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          29,
+          12,
+          32
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          23,
+          17,
+          32
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          29,
+          17,
+          32
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:sea_lantern",
+        "pos": [
+          17,
+          15,
+          10
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 66,
+      "max_y": 37,
+      "max_z": 50,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 20,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T16_cyberpunk_monorail_stop",
+    "non_air_blocks": 38717,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.01,
+    "unique_biomes": 1,
+    "unique_states": 88,
+    "vanilla_entities_count": 0
+  }
 }

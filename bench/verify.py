@@ -494,9 +494,15 @@ def is_glazing_or_fenestration(base: str) -> bool:
 
 
 def material_family(base: str) -> str:
-    """Normalize block variants (stairs/slabs/weathered/stripped/cracked) to an objective material family."""
-    b = base
-    for pre in (
+    """Normalize block variants (prefixes, shape suffixes, and masonry/timber forms) to a material family.
+
+    Uses two-stage suffix stripping so compound variants like `stone_brick_stairs`, `mossy_stone_brick_wall`,
+    `deepslate_tile_slab`, and `brick_stairs` normalize to the exact same family as `stone_bricks`,
+    `deepslate_tiles`, and `bricks`.
+    """
+    b = strip_ns(base.strip())
+    # Stage 0: iteratively strip weathering/surface/variant prefixes
+    prefixes = (
         "waxed_",
         "exposed_",
         "weathered_",
@@ -510,34 +516,71 @@ def material_family(base: str) -> str:
         "cut_",
         "infested_",
         "cobbled_",
-    ):
-        if b.startswith(pre):
-            b = b[len(pre):]
-    for suf in (
+    )
+    changed = True
+    while changed:
+        changed = False
+        if b == "cobblestone":
+            b = "stone"
+            changed = True
+            continue
+        if b.startswith("cobblestone_"):
+            b = "stone_" + b[len("cobblestone_") :]
+            changed = True
+            continue
+        for pre in prefixes:
+            if b.startswith(pre) and len(b) > len(pre):
+                b = b[len(pre) :]
+                changed = True
+                break
+
+    # Stage 1: strip architectural shape / sub-block suffixes
+    shape_suffixes = (
+        "_stained_glass_pane",
+        "_stained_glass",
+        "_hanging_sign",
+        "_pressure_plate",
+        "_fence_gate",
+        "_trapdoor",
         "_stairs",
         "_slab",
         "_wall",
-        "_fence_gate",
         "_fence",
         "_door",
-        "_trapdoor",
-        "_planks",
-        "_log",
-        "_wood",
+        "_button",
+        "_sign",
+        "_pane",
+        "_bars",
+        "_grate",
+        "_bulb",
+    )
+    for suf in shape_suffixes:
+        if b.endswith(suf) and len(b) > len(suf):
+            b = b[: -len(suf)]
+            break
+
+    # Stage 2: strip material form suffixes & unify singular/plural forms
+    form_suffixes = (
         "_bricks",
         "_brick",
         "_tiles",
         "_tile",
+        "_planks",
+        "_log",
+        "_wood",
+        "_stem",
+        "_hyphae",
         "_pillar",
         "_block",
-        "_stained_glass_pane",
-        "_stained_glass",
-        "_pane",
         "_glass",
-    ):
+    )
+    for suf in form_suffixes:
         if b.endswith(suf) and len(b) > len(suf):
             b = b[: -len(suf)]
             break
+
+    if b == "bricks":
+        b = "brick"
     return b or base
 
 
@@ -639,8 +682,8 @@ def is_diagonal_ornament_exempt(base: str) -> bool:
     """Thin roof eave tips / foliage / hanging ornaments that legitimately connect diagonally."""
     return (
         is_botanical_block(base)
-        or base.endswith(("_slab", "_stairs", "_trapdoor", "_fence", "_wall", "_pane", "_banner", "_sign", "_hanging_sign"))
-        or base in ("lantern", "soul_lantern", "chain", "iron_bars", "end_rod", "lightning_rod", "bell", "torch", "wall_torch")
+        or base.endswith(("_slab", "_stairs", "_trapdoor", "_fence", "_wall", "_pane", "_banner", "_sign", "_hanging_sign", "_lantern"))
+        or base in ("lantern", "soul_lantern", "chain", "iron_chain", "iron_bars", "end_rod", "lightning_rod", "bell", "torch", "wall_torch")
     )
 
 
@@ -1232,15 +1275,29 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
                     cq.append(nb)
 
         # Diagonal roof corner / foliage ornament exemption: small cluster of non-cube ornaments/leaves
-        # touching a grounded voxel via 26-neighborhood (e.g. diagonal pitched-roof hip/eave corner)
+        # touching a grounded structural/foliage voxel via 26-neighborhood (e.g. diagonal pitched-roof
+        # hip/eave corner). Never allows a hanging lantern (`hanging=true`) to use an interior furnishing
+        # or a strictly lower (`dy == -1`) block as a structural support strut for mid-air chandelier slabs!
         all_ornament = all(is_diagonal_ornament_exempt(blocks[p][0]) for p in comp)
         touches_grounded_26 = False
         if all_ornament and len(comp) <= 4:
             for px, py, pz in comp:
+                p_base, p_spec = blocks[(px, py, pz)]
+                is_hanging_lantern = (
+                    (p_base == "lantern" or p_base == "soul_lantern" or p_base.endswith("_lantern"))
+                    and "hanging=true" in p_spec
+                )
                 for dx, dy, dz in DIRS_26:
-                    if (px + dx, py + dy, pz + dz) in grounded_6:
-                        touches_grounded_26 = True
-                        break
+                    nb_pos = (px + dx, py + dy, pz + dz)
+                    if nb_pos not in grounded_6:
+                        continue
+                    nb_base = blocks[nb_pos][0]
+                    if is_hanging_lantern and (dy < 0 or is_furnishing_block(nb_base, exclude_carpets=False)):
+                        continue
+                    if not is_botanical_block(p_base) and is_furnishing_block(nb_base, exclude_carpets=False):
+                        continue
+                    touches_grounded_26 = True
+                    break
                 if touches_grounded_26:
                     break
         if touches_grounded_26:
@@ -2016,32 +2073,83 @@ def evaluate_task_rubric(
             min_span = int(params.get("min_crown_span", 3))
             min_detail = int(params.get("min_crown_detail_blocks", 4))
             crown_min_y = ay1 - band_h + 1
-            crown_items = [
-                (x, y, z, base) for (x, y, z), (base, _) in arch_blocks.items() if y >= crown_min_y
-            ]
-            if crown_items:
-                cdx = max(p[0] for p in crown_items) - min(p[0] for p in crown_items) + 1
-                cdz = max(p[2] for p in crown_items) - min(p[2] for p in crown_items) + 1
-                cdetail = sum(
-                    1 for _, _, _, b in crown_items
+            crown_map: dict[tuple[int, int, int], str] = {
+                pos: base for pos, (base, _) in arch_blocks.items() if pos[1] >= crown_min_y
+            }
+            # Cluster crown voxels into 26-connected components so symmetric twin-tower gatehouses
+            # (e.g. T20) or tall smokestacks paired with distant roof finials (e.g. T08) are judged per
+            # individual tower crown rather than failing on the empty air gap between two towers.
+            # Flat giant-box roofs remain one wide connected component (`cdx > max_span`) and still fail.
+            seen_crown: set[tuple[int, int, int]] = set()
+            crown_comps: list[dict[str, Any]] = []
+            for seed in crown_map:
+                if seed in seen_crown:
+                    continue
+                cq: deque[tuple[int, int, int]] = deque([seed])
+                seen_crown.add(seed)
+                pts: list[tuple[int, int, int, str]] = []
+                while cq:
+                    cx, cy, cz = cq.popleft()
+                    pts.append((cx, cy, cz, crown_map[(cx, cy, cz)]))
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            for dz in (-1, 0, 1):
+                                if dx == 0 and dy == 0 and dz == 0:
+                                    continue
+                                nb = (cx + dx, cy + dy, cz + dz)
+                                if nb in crown_map and nb not in seen_crown:
+                                    seen_crown.add(nb)
+                                    cq.append(nb)
+                c_dx = max(p[0] for p in pts) - min(p[0] for p in pts) + 1
+                c_dz = max(p[2] for p in pts) - min(p[2] for p in pts) + 1
+                c_max_h = max(p[1] for p in pts) - ground_y
+                c_detail = sum(
+                    1
+                    for _, _, _, b in pts
                     if is_non_cube_arch_block(b) or is_emissive_light(b) or is_glazing_or_fenestration(b)
                 )
-            else:
-                cdx = cdz = cdetail = 0
-            passed = (
-                arch_h >= min_h
-                and len(crown_items) >= 4
-                and max(cdx, cdz) >= min_span
-                and cdx <= max_span
-                and cdz <= max_span
-                and cdetail >= min_detail
+                c_valid = (
+                    c_max_h >= min_h
+                    and len(pts) >= 4
+                    and max(c_dx, c_dz) >= min_span
+                    and c_dx <= max_span
+                    and c_dz <= max_span
+                    and c_detail >= min_detail
+                )
+                crown_comps.append({
+                    "voxels": len(pts),
+                    "height_above_ground": c_max_h,
+                    "dx": c_dx,
+                    "dz": c_dz,
+                    "detail_blocks": c_detail,
+                    "valid": c_valid,
+                })
+
+            valid_towers = [c for c in crown_comps if c["valid"]]
+            oversized_slab_voxels = max(
+                (c["voxels"] for c in crown_comps if c["dx"] > max_span or c["dz"] > max_span),
+                default=0,
             )
+            if valid_towers:
+                best = max(valid_towers, key=lambda c: (c["height_above_ground"], c["voxels"]))
+                # Anti-gaming: reject if a disconnected massive flat slab (> max_span) dominates the crown band
+                passed = arch_h >= min_h and oversized_slab_voxels <= best["voxels"]
+                cdx, cdz, cvox, cdetail = best["dx"], best["dz"], best["voxels"], best["detail_blocks"]
+            elif crown_comps:
+                best = max(crown_comps, key=lambda c: (c["voxels"], c["height_above_ground"]))
+                passed = False
+                cdx, cdz, cvox, cdetail = best["dx"], best["dz"], best["voxels"], best["detail_blocks"]
+            else:
+                passed = False
+                cdx = cdz = cvox = cdetail = 0
             measured = {
                 "height_above_ground": arch_h,
                 "crown_dx": cdx,
                 "crown_dz": cdz,
-                "crown_voxels": len(crown_items),
+                "crown_voxels": cvox,
                 "crown_detail_blocks": cdetail,
+                "crown_components": len(crown_comps),
+                "valid_tower_crowns": len(valid_towers),
             }
 
         elif pred == "botanical_landscape_blocks":

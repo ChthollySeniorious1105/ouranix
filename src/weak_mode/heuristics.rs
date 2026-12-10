@@ -378,7 +378,9 @@ pub(super) fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
     }
     if terrain_ys.len() >= 8 {
         terrain_ys.sort_unstable();
-        return terrain_ys[(terrain_ys.len() * 60) / 100];
+        // Use the 30th percentile so river/canal troughs stay below ground_y while hillsides and
+        // decorative terraced gardens do not lift ground_y above a building's main ground floor.
+        return terrain_ys[(terrain_ys.len() * 30) / 100];
     }
     if all_top_ys.len() >= 16 {
         let min_top = *all_top_ys.iter().min().unwrap_or(&qy0);

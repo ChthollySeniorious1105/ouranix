@@ -1,82 +1,82 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 20 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 20 distinct bl",
-      "pos": [
-        2,
-        71,
-        -5
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "active_world_id": "bench_ds21_canal_station",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 20,
-        "mean_materials_per_16x16": 16.4,
-        "message": "A 16x16 architectural patch mixes 20 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            33,
+            25,
+            35,
+            35,
+            27,
+            43
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "arch_parts_count": 20,
-    "audit_scope": "explicit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -8,
-      65,
-      -21,
-      12,
-      78,
-      11
+      26,
+      17,
+      17,
+      46,
+      30,
+      49
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 20,
-        "mean_materials_per_16x16": 16.4,
-        "message": "A 16x16 architectural patch mixes 20 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            33,
+            25,
+            35,
+            35,
+            27,
+            43
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.665,
       "column_symmetry": 0.103,
@@ -91,7 +91,7 @@
       "no_eave_style": false,
       "non_botanical_context": false,
       "roof_concavity_ratio": 2.18,
-      "roof_eave_y": 70.5,
+      "roof_eave_y": 22.5,
       "roof_kink_energy": 0.13,
       "roof_mean_pitch_deg": 45.0,
       "roof_profile": "concave",
@@ -100,16 +100,18 @@
       "roof_symmetry": 0.094
     },
     "material_audit": {
-      "accent_area_pct": 5.0,
+      "accent_area_pct": 0.0,
       "anomalous_block_loss": 0.0,
       "anomalous_blocks": [],
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 42.2,
+      "lightness_range": 45.9,
       "local_16x16_materials": {
-        "max": 20,
-        "mean": 16.4
+        "max": 21,
+        "max_families": 9,
+        "mean": 15.7,
+        "mean_families": 6.8
       },
       "natural_share_pct": 100.0,
       "register_intrusion_loss": 0.0,
@@ -123,10 +125,10 @@
         "mid_pct": 18.8
       },
       "vertical_hierarchy": 0.61,
-      "weighted_median_chroma": 7.8
+      "weighted_median_chroma": 7.1
     },
     "metrics": {
-      "arch_parts_count": 20,
+      "arch_parts_count": 0,
       "attachment_violation_count": 1,
       "chaotic_subblock_pct": 1.4,
       "cluster_regularity": {
@@ -138,8 +140,8 @@
             "area": 528,
             "axis_dev_deg": 10.7,
             "center_xz": [
-              1,
-              -4
+              35,
+              34
             ],
             "oblique_edge_pct": 19.6,
             "rotated": false,
@@ -165,7 +167,7 @@
       "dominant_arch_block": "deepslate_tiles",
       "dominant_arch_pct": 26.0,
       "dominant_ground_block": "grass_block",
-      "dominant_ground_pct": 94.0,
+      "dominant_ground_pct": 99.0,
       "eave_overhang_gaps": 0,
       "enclosure_score": 100,
       "facade_relief_score": 78,
@@ -184,7 +186,7 @@
       "foliage_blocks": 108,
       "footprint_boxiness_pct": 78.0,
       "gravity_violations": 0,
-      "ground_y": 64,
+      "ground_y": 16,
       "light_sources": 22,
       "liveliness_score": 82,
       "liveliness_spam_penalty": 0,
@@ -196,21 +198,21 @@
         "flat_tonal_range": false,
         "harmony_clash": false,
         "high_chroma_pct": 0.0,
-        "lightness_range": 42.0,
+        "lightness_range": 46.0,
         "loud_blocks": []
       },
-      "parts_count": 21,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 3,
       "subblock_sculpt_pct": 30.8,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 64,
+      "terrain_rim_p90": 16,
       "unique_arch_blocks": 25,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 21,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
@@ -258,7 +260,6 @@
         ",,66667788988776666,,,,,,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
@@ -268,12 +269,171 @@
       "reachable_cells": 236,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [
+        [
+          33,
+          25,
+          35,
+          35,
+          27,
+          43
+        ]
+      ],
+      "unreachable_upper_floors_count": 1,
       "walkable_cells": 253
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds25_kyoto_machiya",
-    "world_rev": 133,
-    "world_uid": 60
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds25_kyoto_machiya"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      68,
+      30,
+      76
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      69,
+      31,
+      77
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T05_kyoto_machiya.litematic",
+  "floating": {
+    "attachment_violation_count": 1,
+    "attachment_violations": [
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          32,
+          18,
+          22
+        ],
+        "pos": [
+          32,
+          19,
+          22
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (32,18,22)",
+        "rule": "standing_floor_support"
+      }
+    ],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      68,
+      30,
+      76
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 93121
+  },
+  "micro": {
+    "bbox_size": [
+      69,
+      31,
+      77
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 37,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 1,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      68,
+      30,
+      76
+    ],
+    "sub_voxel_blocks": 721,
+    "sub_voxel_ratio_pct": 0.8,
+    "total_solid_blocks": 93121,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          32,
+          19,
+          22
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 68,
+      "max_y": 30,
+      "max_z": 76,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 25,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T05_kyoto_machiya",
+    "non_air_blocks": 93121,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.01,
+    "unique_biomes": 1,
+    "unique_states": 54,
+    "vanilla_entities_count": 0
+  }
 }

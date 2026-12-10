@@ -167,6 +167,19 @@ fn is_exterior_exit_cell(
     if x < rx0 - 1 || x > rx1 + 1 || z < rz0 - 1 || z > rz1 + 1 {
         return true;
     }
+    // Strictly outside the room footprint on an adjacent open-sky terrace/porch (e.g. `z == rz1 + 1`)
+    // with >= 2 contiguous open-sky exterior cells (prevents a 1-block wall notch from counting).
+    let outside_room = x < rx0 || x > rx1 || z < rz0 || z > rz1;
+    if outside_room {
+        let ext_sky_nb = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
+            let (nx, nz) = (x + dx, z + dz);
+            (nx < rx0 || nx > rx1 || nz < rz0 || nz > rz1)
+                && is_open_sky_at(world, sky_cache, nx, y, nz, ctx)
+        });
+        if ext_sky_nb {
+            return true;
+        }
+    }
     // Inside a courtyard enclosed by wings: require a genuine >= 3x3 open-sky courtyard patch
     // (ALL 9 cells open to sky — so a 1x1 or 2x2 roof hole inside a sealed room NEVER counts as an exit!)
     for dz in -1..=1 {
@@ -582,6 +595,10 @@ pub fn evaluate_spatial_interior(
             sky_cache.insert(pos, ry);
         }
 
+        type UnreachedGroundCand = (Vec<(i32, i32, i32)>, [i32; 6], i32);
+        let mut reachable_cells_set: HashSet<(i32, i32, i32)> = HashSet::new();
+        let mut unreached_ground_candidates: Vec<UnreachedGroundCand> = Vec::new();
+
         for comp_walk in room_components.into_iter().take(24) {
             total_room_components += 1;
             let mut rx0 = i32::MAX;
@@ -694,13 +711,13 @@ pub fn evaluate_spatial_interior(
             if found_exit {
                 reachable_room_components += 1;
                 reachable_cells += comp_walk.len();
+                reachable_cells_set.extend(comp_walk.iter().copied());
             } else {
                 // Only flag significant ground-story chambers (ignore tiny 2x2 decorative niches or
                 // un-staired upper-story lofts above `y0 + 3`).
                 let min_sig_walk = if step >= 2 { 4 } else { 12 };
                 let is_ground_story = ry0 <= y0 + 3;
                 if comp_walk.len() >= min_sig_walk && is_ground_story {
-                    ground_story_sealed = true;
                     // For single-building bounds (`span <= 96`), pass the full `primary_bounds` so
                     // fixer's >= 30% canopy-overlap guardrail stays exact; for mega-compounds (`> 96`),
                     // emit a tight local building envelope around the sealed room!
@@ -716,10 +733,47 @@ pub fn evaluate_spatial_interior(
                             (rz1 + 4).min(z1),
                         ]
                     };
-                    if !sealed_room_bounds.contains(&sb) {
-                        sealed_room_bounds.push(sb);
-                    }
+                    unreached_ground_candidates.push((comp_walk, sb, ry0));
                 }
+            }
+        }
+
+        // Distinguish genuine walled-off sealed chambers from elevated interior props/machinery/
+        // boilers/ledges standing INSIDE an already-reachable open room (`ry0 > y0` where stepping
+        // horizontally off the prop drops uninterrupted through open air onto `reachable_cells_set`).
+        for (comp_walk, sb, ry0) in unreached_ground_candidates {
+            let is_interior_prop_ledge = ry0 > y0
+                && !reachable_cells_set.is_empty()
+                && comp_walk.iter().any(|&(cx, cy, cz)| {
+                    [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
+                        let nx = cx + dx;
+                        let nz = cz + dz;
+                        if !is_walkable_passable(world, nx, cy, nz)
+                            || !is_walkable_passable(world, nx, cy + 1, nz)
+                        {
+                            return false;
+                        }
+                        for drop in 1..=6 {
+                            let ny = cy - drop;
+                            if ny < by0 {
+                                break;
+                            }
+                            if reachable_cells_set.contains(&(nx, ny, nz)) {
+                                return true;
+                            }
+                            if !is_walkable_passable(world, nx, ny, nz) {
+                                break;
+                            }
+                        }
+                        false
+                    })
+                });
+            if is_interior_prop_ledge {
+                continue;
+            }
+            ground_story_sealed = true;
+            if !sealed_room_bounds.contains(&sb) {
+                sealed_room_bounds.push(sb);
             }
         }
     }

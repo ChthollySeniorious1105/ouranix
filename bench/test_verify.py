@@ -753,6 +753,86 @@ class TestIndependentVerifier(unittest.TestCase):
         l0_umb = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw_umb.items()})
         self.assertEqual(l0_umb["gates"]["interior_reachable"]["roofed_interior_cols"], 0, l0_umb)
 
+    def test_v167_p0_material_family_two_stage_and_twin_tower_crown_and_hanging_lantern(self) -> None:
+        """v1.6.7 P0 calibration: two-stage material_family, twin-tower crowns, and hanging lantern floating."""
+        # 1) Two-stage material_family normalization (shape suffix -> form suffix + plural normalization)
+        for a, b in (
+            ("stone_bricks", "stone_brick_stairs"),
+            ("stone_bricks", "mossy_stone_brick_wall"),
+            ("bricks", "brick_stairs"),
+            ("bricks", "brick_slab"),
+            ("deepslate_bricks", "deepslate_brick_stairs"),
+            ("deepslate_tiles", "deepslate_tile_slab"),
+            ("mud_bricks", "mud_brick_wall"),
+            ("tuff_bricks", "tuff_brick_stairs"),
+            ("polished_blackstone_bricks", "polished_blackstone_brick_stairs"),
+            ("waxed_oxidized_cut_copper_stairs", "copper_block"),
+        ):
+            self.assertEqual(
+                verify.material_family(a),
+                verify.material_family(b),
+                f"{a} vs {b} must share one material family",
+            )
+        self.assertNotEqual(verify.material_family("stone_bricks"), verify.material_family("oak_planks"))
+
+        # 2) Twin-tower gatehouse crown clustering: two 4x4 towers separated by 20-block gate span -> PASS!
+        raw_twin: dict[tuple[int, int, int], str] = {}
+        for x in range(34):
+            for z in range(12):
+                raw_twin[(x, 0, z)] = "minecraft:grass_block"
+        for tx0 in (2, 26):
+            for x in range(tx0, tx0 + 4):
+                for z in range(4, 8):
+                    for y in range(1, 27):
+                        if x in (tx0, tx0 + 3) or z in (4, 7) or y == 26:
+                            raw_twin[(x, y, z)] = "minecraft:stone_bricks"
+                    raw_twin[(x, 27, z)] = "minecraft:stone_brick_stairs[facing=north,half=bottom]"
+        twin_blocks = {pos: verify.parse_spec_string(s) for pos, s in raw_twin.items()}
+        l0_twin = verify.analyze_l0_physics(twin_blocks)
+        rub_twin = {
+            "task_id": "twin_test",
+            "title": "Twin Tower",
+            "requirements": [
+                {
+                    "id": "R_TOWER",
+                    "predicate": "vertical_tower_landmark",
+                    "params": {
+                        "min_height_above_ground": 22,
+                        "crown_band_height": 7,
+                        "min_crown_span": 3,
+                        "max_crown_span": 14,
+                        "min_crown_detail_blocks": 6,
+                    },
+                }
+            ],
+        }
+        l1_twin = verify.evaluate_task_rubric(twin_blocks, l0_twin, rub_twin)
+        self.assertTrue(l1_twin["all_passed"], l1_twin)
+        self.assertEqual(l1_twin["requirements"][0]["measured"]["valid_tower_crowns"], 2)
+
+        # Anti-gaming: giant 22x22 flat slab box at height 27 MUST still FAIL max_crown_span=14
+        raw_flat = dict(raw_twin)
+        for x in range(4, 26):
+            for z in range(2, 10):
+                raw_flat[(x, 26, z)] = "minecraft:stone_bricks"
+        flat_blocks = {pos: verify.parse_spec_string(s) for pos, s in raw_flat.items()}
+        l0_flat = verify.analyze_l0_physics(flat_blocks)
+        l1_flat = verify.evaluate_task_rubric(flat_blocks, l0_flat, rub_twin)
+        self.assertFalse(l1_flat["all_passed"], l1_flat)
+
+        # 3) Floating slab + hanging copper_lantern diagonally above a bookshelf MUST be caught (not exempted!)
+        raw_fl: dict[tuple[int, int, int], str] = {}
+        for x in range(10):
+            for z in range(10):
+                raw_fl[(x, 0, z)] = "minecraft:grass_block"
+        raw_fl[(5, 1, 4)] = "minecraft:bookshelf"
+        raw_fl[(5, 2, 4)] = "minecraft:chiseled_bookshelf[facing=south]"
+        raw_fl[(5, 3, 5)] = "minecraft:copper_lantern[hanging=true]"
+        raw_fl[(5, 4, 5)] = "minecraft:dark_oak_slab[type=top]"
+        l0_fl = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw_fl.items()})
+        self.assertFalse(l0_fl["gates"]["floating_clusters"]["passed"], l0_fl)
+        self.assertEqual(l0_fl["gates"]["floating_clusters"]["count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,134 +1,136 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 21 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 21 distinct bl",
-      "pos": [
-        0,
-        78,
-        0
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "active_world_id": "bench_ds37_byzantine_bathhouse",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 21,
-        "mean_materials_per_16x16": 14.6,
-        "message": "A 16x16 architectural patch mixes 21 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            16,
+            14,
+            12,
+            26,
+            16,
+            22
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "arch_parts_count": 33,
-    "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -19,
-      65,
-      -15,
-      19,
-      92,
-      15
+      0,
+      3,
+      0,
+      42,
+      31,
+      34
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 21,
-        "mean_materials_per_16x16": 14.6,
-        "message": "A 16x16 architectural patch mixes 21 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            16,
+            14,
+            12,
+            26,
+            16,
+            22
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
-      "bay_regularity": 0.827,
-      "column_symmetry": 0.599,
-      "detected_columns": 37,
+      "bay_regularity": 0.677,
+      "column_symmetry": 0.879,
+      "detected_columns": 41,
       "dominant_facade_symmetry": 1.0,
       "eave_mean_projection": 0.0,
       "eave_overhang_area_ratio": 0.0,
       "eave_p90_projection": 0.0,
-      "evaluated_buildings_count": 3,
-      "grid_alignment": 0.985,
-      "load_path_alignment": 1.0,
+      "evaluated_buildings_count": 1,
+      "grid_alignment": 0.987,
+      "load_path_alignment": 0.902,
       "no_eave_style": false,
       "non_botanical_context": true,
-      "roof_concavity_ratio": 1.08,
-      "roof_eave_y": 78.0,
-      "roof_kink_energy": 0.463,
-      "roof_mean_pitch_deg": 68.2,
+      "roof_concavity_ratio": 1.12,
+      "roof_eave_y": 16.0,
+      "roof_kink_energy": 0.459,
+      "roof_mean_pitch_deg": 69.4,
       "roof_profile": "concave",
       "roof_reversal_rate": 0.0,
       "roof_rise_blocks": 16.0,
-      "roof_symmetry": 0.723
+      "roof_symmetry": 0.6
     },
     "material_audit": {
-      "accent_area_pct": 0.6,
+      "accent_area_pct": 0.1,
       "anomalous_block_loss": 0.0,
       "anomalous_blocks": [],
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 46.0,
+      "lightness_range": 45.9,
       "local_16x16_materials": {
-        "max": 21,
-        "mean": 14.6
+        "max": 22,
+        "max_families": 11,
+        "mean": 12.4,
+        "mean_families": 6.8
       },
       "natural_share_pct": 100.0,
       "register_intrusion_loss": 0.0,
       "register_intrusions": [],
-      "share_balance": 0.9,
+      "share_balance": 0.94,
       "total_material_loss": 0.0,
       "value_histogram": {
         "active_tiers": 2,
-        "dark_pct": 1.4,
-        "light_pct": 48.2,
-        "mid_pct": 50.4
+        "dark_pct": 1.1,
+        "light_pct": 61.6,
+        "mid_pct": 37.3
       },
-      "vertical_hierarchy": 0.73,
-      "weighted_median_chroma": 23.2
+      "vertical_hierarchy": 0.78,
+      "weighted_median_chroma": 23.3
     },
     "metrics": {
-      "arch_parts_count": 33,
+      "arch_parts_count": 0,
       "attachment_violation_count": 0,
-      "chaotic_subblock_pct": 6.9,
+      "chaotic_subblock_pct": 6.6,
       "cluster_regularity": {
         "allow_orthogonal_grid": false,
         "building_count": 3,
@@ -138,10 +140,10 @@
             "area": 58,
             "axis_dev_deg": 45.0,
             "center_xz": [
-              -15,
-              -11
+              6,
+              6
             ],
-            "oblique_edge_pct": 89.3,
+            "oblique_edge_pct": 86.0,
             "rotated": true,
             "size_wdh": [
               9,
@@ -154,10 +156,10 @@
             "area": 58,
             "axis_dev_deg": 45.0,
             "center_xz": [
-              15,
-              -11
+              36,
+              6
             ],
-            "oblique_edge_pct": 89.3,
+            "oblique_edge_pct": 86.0,
             "rotated": true,
             "size_wdh": [
               9,
@@ -170,8 +172,8 @@
             "area": 500,
             "axis_dev_deg": 0.0,
             "center_xz": [
-              0,
-              0
+              21,
+              17
             ],
             "oblique_edge_pct": 42.0,
             "rotated": true,
@@ -187,24 +189,24 @@
         "grid_aligned_pairs_pct": 33.3,
         "height_cv": 0.22,
         "is_large_cluster": true,
-        "oblique_edge_pct": 53.7,
-        "orientation_entropy": 0.848,
+        "oblique_edge_pct": 60.0,
+        "orientation_entropy": 0.879,
         "rigid_cluster_grid": false,
         "rotated_buildings_count": 3,
         "rotated_buildings_pct": 100.0,
         "spatial_entropy_score": 87
       },
-      "dominant_arch_block": "smooth_quartz",
-      "dominant_arch_pct": 20.0,
-      "dominant_ground_block": "sandstone",
-      "dominant_ground_pct": 75.0,
+      "dominant_arch_block": "smooth_sandstone",
+      "dominant_arch_pct": 27.0,
+      "dominant_ground_block": "smooth_sandstone",
+      "dominant_ground_pct": 70.0,
       "eave_overhang_gaps": 0,
-      "enclosure_score": 95,
-      "facade_relief_score": 77,
+      "enclosure_score": 94,
+      "facade_relief_score": 76,
       "flat_wall_panels": {
         "bounds_span_xz": [
-          39,
-          31
+          43,
+          35
         ],
         "panel_count": 0,
         "panels": [],
@@ -214,15 +216,15 @@
       "floating_clusters": 0,
       "floating_voxels": 0,
       "foliage_blocks": 252,
-      "footprint_boxiness_pct": 55.0,
+      "footprint_boxiness_pct": 97.0,
       "gravity_violations": 0,
-      "ground_y": 64,
+      "ground_y": 2,
       "light_sources": 12,
-      "liveliness_score": 94,
+      "liveliness_score": 59,
       "liveliness_spam_penalty": 0,
-      "material_continuity_pct": 97.8,
-      "non_air_blocks": 20443,
-      "overhang_and_void_pct": 17.1,
+      "material_continuity_pct": 98.3,
+      "non_air_blocks": 9627,
+      "overhang_and_void_pct": 7.7,
       "palette_harmony": {
         "clashing_hues_deg": 0.0,
         "flat_tonal_range": false,
@@ -232,44 +234,44 @@
         "loud_blocks": [
           {
             "block": "gold_block",
-            "chroma": 73.0,
-            "hue_deg": 91.0,
-            "pct": 0.10000000149011612
+            "chroma": 72.0,
+            "hue_deg": 95.0,
+            "pct": 0.0
           },
           {
             "block": "lightning_rod",
-            "chroma": 43.0,
-            "hue_deg": 44.0,
+            "chroma": 44.0,
+            "hue_deg": 45.0,
             "pct": 0.0
           }
         ]
       },
-      "parts_count": 34,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
-      "silhouette_tiers": 5,
-      "subblock_sculpt_pct": 16.7,
+      "silhouette_tiers": 4,
+      "subblock_sculpt_pct": 12.8,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 65,
-      "unique_arch_blocks": 26,
+      "terrain_rim_p90": 2,
+      "unique_arch_blocks": 27,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 34,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
       "front_skyline": [
-        ".............#............",
+        "..........................",
         "............###...........",
-        "..........######..........",
+        "..........#######.........",
         ".........########.........",
         ".........########.........",
-        "...###...########....###..",
-        "..#####^###########^#####.",
-        ".^#######################.",
-        ".########################t",
-        ".########################.",
+        "...####..####.#.#..#####..",
+        "...####.################..",
+        "..^#####################..",
+        "..######################t.",
+        "..######################..",
         ".########################."
       ],
       "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
@@ -277,48 +279,281 @@
         "..............",
         "......##......",
         ".....####.....",
-        "....######....",
-        "....######....",
-        ".#########....",
-        ".###########..",
-        ".#^#########t.",
-        "t###########t.",
-        ".#######.###..",
-        ".#######^####."
+        ".....#####....",
+        ".....#####....",
+        "..#########...",
+        "..#########...",
+        ".^#########t..",
+        ".###########t.",
+        ".############.",
+        ".#############"
       ],
       "top_footprint": [
-        ",,,,tttt,,,,,,,,,,,ttt,,,,",
-        ",12554tt,,,,,,,,,,,tt5542,",
-        ",345554t,,,,,,,,,,,345554,",
-        ",245554444444444444245554,",
-        ",,,231,444456665444,,231,,",
-        ",tt33334457777776444333ttt",
-        ",tt33434467788877444343ttt",
-        ",tt33434467789877444343ttt",
-        ",,,33334457777776444333,,,",
-        ",,133334445677664443333,1,",
-        ",111,,,444444444444,,,,11,",
-        ",,,ttt,,,1,444441,,,,ttt,,",
-        ",,,ttt,111,.....,11,,ttt,,",
-        ",,,,,,,,11,,,,,,1,1,,,,,,,"
+        "..........................",
+        ".111311111111111111113311.",
+        ".135555t11111111111455541.",
+        ".135555314141441411455541.",
+        ".113443144444444444134411.",
+        ".111333444677776644333311.",
+        ".1tt3344467788877443433t1.",
+        ".111334446778987744343311.",
+        ".111333446677777644333311.",
+        ".111111144466664444111111.",
+        ".111111144444444444111111.",
+        ".111tt111211111~2111ttt11.",
+        ".11111111211111~211111111.",
+        ".111111111111111111111111."
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
-      "interior_cols": 412,
-      "interior_hollow_pct": 87.0,
-      "mean_headroom": 5.88,
-      "reachable_cells": 327,
+      "interior_cols": 461,
+      "interior_hollow_pct": 84.0,
+      "mean_headroom": 5.56,
+      "reachable_cells": 352,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
-      "walkable_cells": 480
+      "unreachable_floor_bounds": [
+        [
+          16,
+          14,
+          12,
+          26,
+          16,
+          22
+        ]
+      ],
+      "unreachable_upper_floors_count": 1,
+      "walkable_cells": 533
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds37_byzantine_bathhouse",
-    "world_rev": 1071,
-    "world_uid": 706
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds37_byzantine_bathhouse"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      42,
+      31,
+      34
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      43,
+      32,
+      35
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 94,
+    "fixes": [
+      {
+        "code": "PARTIAL_BLOCK_SHELL_GAP",
+        "count": 33,
+        "detail": "33 single-layer stair/slab enclosure cell(s) without opaque interior backing",
+        "sample_coords": [
+          [
+            24,
+            7,
+            8
+          ],
+          [
+            15,
+            19,
+            16
+          ],
+          [
+            35,
+            10,
+            9
+          ],
+          [
+            3,
+            10,
+            5
+          ],
+          [
+            9,
+            10,
+            5
+          ],
+          [
+            7,
+            10,
+            3
+          ]
+        ],
+        "severity": "warn",
+        "suggested_tool": "ouranix_set_blocks (add solid backing block behind single-layer wall stair/slab)"
+      }
+    ],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 33,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [
+        [
+          24,
+          7,
+          8
+        ],
+        [
+          15,
+          19,
+          16
+        ],
+        [
+          35,
+          10,
+          9
+        ],
+        [
+          3,
+          10,
+          5
+        ],
+        [
+          9,
+          10,
+          5
+        ],
+        [
+          7,
+          10,
+          3
+        ],
+        [
+          21,
+          19,
+          23
+        ],
+        [
+          35,
+          10,
+          3
+        ],
+        [
+          27,
+          19,
+          17
+        ],
+        [
+          33,
+          10,
+          7
+        ],
+        [
+          9,
+          10,
+          7
+        ],
+        [
+          27,
+          19,
+          16
+        ]
+      ],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 33,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T17_byzantine_bathhouse.litematic",
+  "floating": {
+    "attachment_violation_count": 0,
+    "attachment_violations": [],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      42,
+      31,
+      34
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 9524
+  },
+  "micro": {
+    "bbox_size": [
+      43,
+      32,
+      35
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 31,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 0,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      42,
+      31,
+      34
+    ],
+    "sub_voxel_blocks": 567,
+    "sub_voxel_ratio_pct": 6.0,
+    "total_solid_blocks": 9524,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": []
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 42,
+      "max_y": 31,
+      "max_z": 34,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 9,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T17_byzantine_bathhouse",
+    "non_air_blocks": 9627,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.01,
+    "unique_biomes": 1,
+    "unique_states": 49,
+    "vanilla_entities_count": 0
+  }
 }

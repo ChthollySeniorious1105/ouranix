@@ -9,7 +9,7 @@
 
 | Agent | 接口 / Profile / 技能栈 | 模式 | 覆盖 | L0 通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位 Token | 中位工具调用 | 中位耗时(s) | 遥测口径 |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `Gemini 4 Neon Xhigh` | `mcp_http_progressive_15_51` / `flagship_progressive` / ouranix_architect_complex, ouranix_architect_survival, ouranix_style_* (per-category) | `one_shot` | 20/20 | 19/20 (95.0%, 76-99%) | 95.9% (215/224) | 10 / 11 | 未埋点 | 56.0 | 1043.76 | `tokens=uninstrumented, tool_calls=audit_jsonl_measured, wall_sec=workflow_stopwatch_measured` |
+| `Gemini 4 Neon Xhigh` | `mcp_http_progressive_15_51` / `flagship_progressive` / ouranix_architect_complex, ouranix_architect_survival, ouranix_style_* (per-category) | `one_shot` | 20/20 | 19/20 (95.0%, 76-99%) | 98.6% (221/224) | 16 / 17 | 未埋点 | 56.0 | 1043.76 | `tokens=uninstrumented, tool_calls=audit_jsonl_measured, wall_sec=workflow_stopwatch_measured` |
 
 ## 2. 真实人类偏好与审计分歧分析（`decision_choices.jsonl`）
 

@@ -8,27 +8,14 @@
 
 原生 Rust 确定性体素编译 · 物理门禁审计与闭环自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
 
-> **为什么不做端到端 3D 体素扩散，而是转向确定性编译？（前期失败经验 → [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：在做 Ouranix 之前，我们在单卡 32 GB 显存上连续训练了四代原生 Minecraft 3D 体素生成模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），实测结论是**端到端扩散过不了 Minecraft 的“可建造”门槛**——宏观轮廓容易收敛，但哪怕 2–3% 的单格误差就会毁掉楼梯朝向/正反、屋脊连续性与室内可达性，且干净、版权合规的高质量 3D 建筑训练语料极度稀缺。完整实验代码与失败复盘已按 MIT 协议开源在 **[`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)**，这也是 Ouranix 选择「**AI Agent 规划 + 确定性 Rust 编译 + 独立物理验收**」路线的直接由来。
-
-### 选型速查：按你的需求对号入座
-
-| 你的需求 | 推荐 | 为什么 |
-| --- | --- | --- |
-| 不想装本地环境，打开浏览器就能一键生成建筑 | [像素景构 (PixelBuilder)](https://pixelbuilder.cn/) | 托管式在线 AI 建筑创作平台，零本地部署与配置门槛 |
-| 导入地形投影后用自然语言生成单体或建筑群 `.litematic` | [梦绘 (menghuigit)](https://github.com/chaijiaxiugou/menghuigit) | 聚焦自然语言到 Litematica 投影的本地向导式工作流，带施工打样 |
-| 直接在游戏内边玩边建，不想切出到外部 MCP / CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | Minecraft `1.21.1` NeoForge 游戏内独立模组，沉浸式就地建造 |
-| 偏好 3D 建筑工作台与轻量 Agent 协作体验 | [Archivox](https://github.com/ariamather/Archivox) | 面向建筑工作台体验设计的 3D 交互与 Agent 工作流 |
-| 只需要一个轻量的模组方块 MCP 建造桥接 | [BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP) | 精简小巧的 MCP 接入层，专注模组方块快速施工 |
-| **需要可独立验收、可原子回滚、能安全写回存档的本地建筑引擎** | **留在这（Ouranix）** | 确定性 Rust 体素编译 · 物理门禁与闭环自动修复 · 多分支拍板 · 原子 Undo · 多版本无损 `.litematic` / `.schem` 导出与原存档原地修补（`.mca`） |
-
 | 江南水榭园林 | 哥特尖顶大教堂 |
 | --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 快速启动与 MCP 接入](#快速启动与-mcp-接入)** ｜ **[📊 基准评测与独立校验](BENCHMARK.md)** ｜ **[🤖 `llms.txt`](llms.txt)** ｜ **[💬 QQ 交流群：1134551346](#社区与文档)**
+**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 快速启动与 MCP 接入](#快速启动与-mcp-接入)** ｜ **[📊 基准评测与独立校验](BENCHMARK.md)** ｜ **[🧭 生态与选型参考](#生态与选型参考)** ｜ **[🤖 `llms.txt`](llms.txt)** ｜ **[💬 QQ 交流群：1134551346](#社区与文档)**
 
-> **独立验收与可复现基准**：零依赖 `.litematic` / `.schem` 物理与合同校验器 [`bench/verify.py`](bench/verify.py) + 20 题多 Agent / 真实人类偏好（`decision_choices.jsonl`）评测引擎 [`bench/eval_agents.py`](bench/eval_agents.py)：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
-> **演示视频**：[B 站源码与实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)
+> **为什么不做端到端 3D 体素扩散，而是转向确定性编译？（前期失败经验 → [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：在做 Ouranix 之前，我们在单卡 32 GB 显存上连续训练了四代原生 3D 体素扩散模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），实测仍过不了 Minecraft 的“可建造”门槛——哪怕 2–3% 的单格误差就会毁掉楼梯朝向/正反、屋脊连续性与室内可达性，且合规的高质量 3D 训练语料极度稀缺。完整实验与失败复盘已按 MIT 协议开源在 **[`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)**，这也是 Ouranix 选择「**AI Agent 规划 + 确定性 Rust 编译 + 独立物理验收**」路线的直接由来。  
+> **独立验收与演示**：零依赖 `.litematic` / `.schem` 校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测引擎 [`bench/eval_agents.py`](bench/eval_agents.py) → [`BENCHMARK.md`](BENCHMARK.md) ｜ **B 站**：[源码与实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)
 
 ---
 
@@ -44,7 +31,7 @@
 - **Linux x64**：解压 `Ouranix-v1.6.6-test.1-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
 - **macOS Universal**：解压 `Ouranix-v1.6.6-test.1-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
-内嵌 3D 验收工作台运行在 **`http://127.0.0.1:7860/`**（顶栏内置 **EN / 中文** 实时切换；离线手册 `/manual`、统一错误码 `/manual#errors`），用于实时监控 Agent 施工、多分支决策拍板、3D 标点返修与快速本地原型测试（顶栏「任务向导」）。未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导提取原版贴图；跳过则直接以净室程序化贴图启动。
+内嵌 3D 验收工作台运行在 **`http://127.0.0.1:7860/`**（顶栏内置 **EN / 中文** 实时切换；离线手册 `/manual`、统一错误码 `/manual#errors`），用于实时监控 Agent 施工、多分支决策拍板、3D 标点返修，也支持**暂不接 AI 先零门槛试玩**（点顶栏「任务向导」即可当场生成样板建筑并体验渲染与导出）。未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导提取原版贴图；跳过则直接以净室程序化贴图启动。
 
 > **渲染架构与大世界基准说明**：体素编辑、区块网格化、结构审计与 NBT 导出均运行于多核原生 Rust CPU；实时 3D 视口是内嵌 **Three.js WebGL2**；`wgpu` 仅跑 4 条离线/计算管线（离线光线追踪拍照、俯视小地图、宏观地形生成与水力侵蚀，加 `--no-gpu` 仍 100% 完整可用）。[`BENCHMARK.md`](BENCHMARK.md) 中的 1M / 10M 方块基准（[`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)）是在 **32 核 / 128 GB 内存 / RTX 5090** 工作站手动实测（10M 不进 CI），普通笔记本上不要按该工作站耗时预期。
 
@@ -148,6 +135,23 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 - **实时双语 Studio 与引擎侧多分支决策**：单二进制内嵌 Three.js WebGL2 视口，服务秒起并异步提取本机 `.jar` 贴图；Studio 与离线手册均内置 **中文 / EN** 实时切换、4 套参数化向导、崩溃恢复与持久化设计分支（`ouranix_design_choice` 默认开启：引擎沿真实建筑轴采样 2–4 稿并服务端出缩略图，Studio 右下角弹窗键盘 `1-4` 预览/分屏对比后原子敲定并自动复审）。
 - **物理门禁与闭环修复**：引擎内置 `audit_craft`（面向 Agent/Fixer 的内部反馈信号）+ `ouranix_fix` 自动修复浮空、重力无支撑、屋顶漏风与封闭不可达室内；同时提供零依赖独立校验器 [`bench/verify.py`](bench/verify.py) 直接对导出产物执行客观验收。
 - **多格式导出与复现**：Java 存档 `.zip`（支持原存档 `.mca` 备份写回与 `session.lock` 校验）、`Litematica v6/v7`、`.schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、逐层乐高说明书 `.html`、生存 BOM，以及确定性 `.recipe.json` 配方回放。
+
+---
+
+## 生态与选型参考
+
+Ouranix 主要面向需要**确定性体素编译、独立物理验收、原子回滚与安全写回存档**的 AI Agent 开发者、服务器主、地图作者与技术型创作者。如果你的核心工作流侧重其他形态，社区里也有不少各有所长的工具可以直接对比选择：
+
+| 你的核心工作流 / 需求 | 项目 | 开源协议 / 形态 | 定位与特点 |
+| --- | --- | --- | --- |
+| **需要确定性编译、独立验收、原子回滚与原存档 `.mca` 安全写回** | **Ouranix（本仓库）** | `AGPL-3.0-or-later`（开源本地 Rust 引擎） | 确定性体素编译 · 物理审计与闭环自动修复 · 独立校验器 `bench/verify.py` · 多分支拍板 · `.litematic` / `.schem` / `.mca` 无损导出 |
+| 需要桌面 3D 交互编辑器 + 本机 MCP 共享撤销、全局资源包与基岩版 `.mcstructure` | [BuilderMCP（方块工坊）](https://github.com/IAFEnvoy/BuilderMCP) | `AGPL-3.0`（开源 Tauri 2 + Three.js 桌面端） | 完整交互式 3D 建筑编辑器 + 本机 MCP，支持模组方块检索/收藏、Java `.nbt` / `.litematic` 与基岩版 `.mcstructure`、操作录制回放与透明 PNG 导出 |
+| 导入地形投影后用自然语言生成单体或建筑群 `.litematic` 投影 | [梦绘（menghuigit）](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0`（开源 Python 本地生成器） | 聚焦导入地形后的自然语言建筑生成（中式/中世纪/现代）与可选施工打样，输出 `.litematic` |
+| 直接在游戏内边玩边建，不想切出到外部 MCP / CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT`（开源 NeoForge `1.21.1` 模组） | 游戏内独立模组，在运行中的 Minecraft 世界里直接进行 AI 辅助建筑规划与施工 |
+| 偏好专用 3D 建筑工作台与 Agent 协作体验 | [Archivox](https://github.com/ariamather/Archivox) | 闭源工作台 | 面向 Minecraft 建筑的 3D 工作台交互与 Agent 工作流 |
+| 不想做任何本地安装或 MCP 配置，打开网页直接体验 | [像素景构（PixelBuilder）](https://pixelbuilder.cn/) | 托管式商业 Web 平台 | 浏览器即用的在线 AI 建筑创作平台，零本地部署门槛 |
+
+*注：以上为独立社区生态索引，无任何商业赞助、关联合作或排名含义；各项目定位均按其公开仓库与文档如实整理。*
 
 ---
 

@@ -816,7 +816,7 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);
     let radius = j_i32(args, "radius", 32).clamp(2, 512);
-    let strength = j_f32(args, "strength", 10.0).clamp(0.5, 256.0);
+    let strength = j_f32(args, "strength", 10.0).clamp(0.05, 256.0);
     let target_y = j_i32(args, "target_y", world.surface_y(cx, cz, None).max(64));
     let water_y = j_i32(args, "water_y", 62);
     let seed = j_i32(args, "seed", 2026) as u32;
@@ -862,6 +862,29 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
 
     let mut new_hm = hm.clone();
     let rf = radius as f32;
+
+    // For `erode`, run real hydraulic droplet erosion over the brush patch and blend smoothly by
+    // falloff, plus subtle gully accentuation so fractional strengths like `0.6` visibly sculpt!
+    let erode_hm_opt: Option<Vec<f32>> = if mode == "erode" && span >= 8 {
+        let hf: Vec<f32> = hm.iter().map(|&v| v as f32).collect();
+        let norm_str = if strength <= 3.0 {
+            strength.clamp(0.15, 3.0)
+        } else {
+            (strength / 6.0).clamp(0.25, 3.0)
+        };
+        let drops = ((span * span) as u32 * 3).clamp(3_000, 60_000);
+        let (eh, _ew, _) = crate::ops::erode_heightmap_gpu_or_cpu(
+            &hf,
+            span,
+            span,
+            drops,
+            norm_str,
+            seed.wrapping_add(409),
+        );
+        Some(eh)
+    } else {
+        None
+    };
 
     for dz in 0..span {
         let wz = z0 + dz as i32;
@@ -911,14 +934,26 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     cur_h + (avg - cur_h) * (falloff * (strength / 10.0).clamp(0.15, 1.0))
                 }
                 "erode" => {
-                    // Thermal + hydraulic gully erosion: carves steep ridges into natural gullies & deposits talus below!
+                    // Combine physical hydraulic droplet erosion with smooth gully rill carving
+                    // so normalized strengths (e.g. 0.4..1.5) and larger brush strengths both
+                    // visibly carve channels and deposit talus instead of rounding to 0!
                     let hx = hm[dz * span + dx.saturating_sub(1)] as f32;
                     let hz = hm[dz.saturating_sub(1) * span + dx] as f32;
                     let slope = (cur_h - hx).abs().max((cur_h - hz).abs());
                     let gully = (1.0
                         - (2.0 * value_noise2(wx as f32, wz as f32, 14.0, seed + 41) - 1.0).abs())
                     .powi(2);
-                    cur_h - falloff * strength * 0.45 * gully * (0.4 + slope * 0.25)
+                    let norm_str = if strength <= 3.0 {
+                        strength.clamp(0.15, 3.0)
+                    } else {
+                        (strength / 6.0).clamp(0.25, 3.0)
+                    };
+                    let hydro_delta = erode_hm_opt
+                        .as_ref()
+                        .map(|eh| (eh[idx] - cur_h) * falloff)
+                        .unwrap_or(0.0);
+                    let rill_delta = -falloff * norm_str * 1.45 * gully * (0.55 + slope * 0.35);
+                    cur_h + hydro_delta + rill_delta
                 }
                 _ => cur_h, // paint_strata / paint_snow preserve height
             };
@@ -986,9 +1021,56 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
             }
 
             // Height-modifying brush modes
+            let is_natural_terrain_id = |wld: &World, bid: u16| -> bool {
+                if bid == 0
+                    || bid == id_top
+                    || bid == id_sub
+                    || bid == id_rock
+                    || bid == id_cliff
+                    || bid == id_snow
+                {
+                    return true;
+                }
+                matches!(
+                    wld.palette.vis(bid).base_name.as_str(),
+                    "grass_block"
+                        | "dirt"
+                        | "coarse_dirt"
+                        | "podzol"
+                        | "mycelium"
+                        | "stone"
+                        | "andesite"
+                        | "diorite"
+                        | "granite"
+                        | "tuff"
+                        | "deepslate"
+                        | "cobblestone"
+                        | "gravel"
+                        | "sand"
+                        | "red_sand"
+                        | "clay"
+                        | "mud"
+                        | "snow_block"
+                        | "moss_block"
+                )
+            };
             if h < old_h {
                 for y in (h + 1)..=old_h {
                     world.set_id(wx, y, wz, if y <= water_y { id_water } else { 0 });
+                }
+                // Restore grass/top cover (or cliff rock on steep cuts) on the newly exposed dry
+                // surface so `flatten`, `lower`, and `erode` never leave raw exposed dirt scars!
+                if h > water_y {
+                    let cur_surf = world.get_id(wx, h, wz);
+                    if is_natural_terrain_id(world, cur_surf) {
+                        world.set_id(wx, h, wz, if slope >= 2 { id_cliff } else { id_top });
+                        if slope < 2 && h > world.min_y_limit {
+                            let below = world.get_id(wx, h - 1, wz);
+                            if below == id_rock || below == id_cliff {
+                                world.set_id(wx, h - 1, wz, id_sub);
+                            }
+                        }
+                    }
                 }
             } else if h > old_h {
                 let y_bot = if exists[idx] {

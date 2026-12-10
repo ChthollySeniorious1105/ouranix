@@ -694,3 +694,197 @@ fn test_undo_with_count_reports_exact_voxels_not_chunk_count() {
     );
     assert!(dirty2.len() < 100);
 }
+
+#[test]
+fn test_hill_terrain_with_heavy_erosion_preserves_hill_silhouette_and_grass() {
+    let mut w = test_world();
+    let _ = op_sculpt_terrain(
+        &mut w,
+        &json!({
+            "profile": "hill",
+            "cx": 0, "cz": 0,
+            "rx": 32, "rz": 32,
+            "base_y": 57,
+            "peak_height": 10,
+            "erosion_droplets": 60000,
+            "erosion_strength": 1.2,
+            "seed": 2026
+        }),
+    );
+
+    let mut max_surface = i32::MIN;
+    let mut elevated_cols = 0usize;
+    let mut grass_cols = 0usize;
+    let mut total_cols = 0usize;
+    for z in -28..=28 {
+        for x in -28..=28 {
+            if x * x + z * z > 28 * 28 {
+                continue;
+            }
+            let sy = w.surface_y(x, z, None);
+            max_surface = max_surface.max(sy);
+            total_cols += 1;
+            if sy >= 61 {
+                elevated_cols += 1;
+            }
+            let id = w.get_id(x, sy, z);
+            if id != 0 && w.palette.vis(id).base_name == "grass_block" {
+                grass_cols += 1;
+            }
+        }
+    }
+    assert!(
+        max_surface >= 63,
+        "Eroded hill crest must NOT be wiped flat (expected >=63, got {})",
+        max_surface
+    );
+    assert!(
+        elevated_cols >= 400,
+        "Eroded hill must keep a broad landform silhouette, not a single stone spire (elevated_cols={})",
+        elevated_cols
+    );
+    let grass_pct = grass_cols as f64 / total_cols.max(1) as f64;
+    assert!(
+        grass_pct >= 0.55,
+        "Eroded gentle hill must retain grassy turf instead of stripping to bare rock (grass_pct={:.2})",
+        grass_pct
+    );
+}
+
+#[test]
+fn test_terrain_brush_flatten_lower_restore_grass_and_erode_modifies_at_0_6() {
+    let mut w = test_world();
+    let _ = op_sculpt_terrain(
+        &mut w,
+        &json!({
+            "profile": "hill",
+            "cx": 0, "cz": 0,
+            "rx": 40, "rz": 40,
+            "base_y": 58,
+            "peak_height": 10,
+            "seed": 42
+        }),
+    );
+
+    // 1. flatten cuts down the crest to y=60 and MUST restore grass_block on top (not bare dirt!)
+    let d_flat = crate::ops_geom::op_terrain_brush(
+        &mut w,
+        &json!({
+            "mode": "flatten",
+            "cx": 0, "cz": 0,
+            "radius": 10,
+            "target_y": 60,
+            "water_y": 54
+        }),
+    )
+    .expect("flatten brush");
+    assert!(!d_flat.is_empty());
+    let flat_y = w.surface_y(0, 0, None);
+    assert_eq!(flat_y, 60);
+    assert_eq!(
+        w.palette.vis(w.get_id(0, flat_y, 0)).base_name,
+        "grass_block",
+        "flatten must restore grass_block on dry cut surface, not leave bare dirt"
+    );
+
+    // 2. lower cuts down a hillside patch and MUST restore grass_block on gentle cut surface
+    let d_low = crate::ops_geom::op_terrain_brush(
+        &mut w,
+        &json!({
+            "mode": "lower",
+            "cx": 16, "cz": 0,
+            "radius": 8,
+            "strength": 3.0,
+            "water_y": 54
+        }),
+    )
+    .expect("lower brush");
+    assert!(!d_low.is_empty());
+    let low_y = w.surface_y(16, 0, None);
+    assert_eq!(
+        w.palette.vis(w.get_id(16, low_y, 0)).base_name,
+        "grass_block",
+        "lower must restore grass_block on dry cut surface, not leave bare dirt"
+    );
+
+    // 3. erode at radius=36, strength=0.6 MUST actually modify terrain (dirty_chunks > 0!)
+    let mut before_sum = 0i64;
+    for z in -32..=32 {
+        for x in -32..=32 {
+            before_sum += w.surface_y(x, z, None) as i64;
+        }
+    }
+    let d_erode = crate::ops_geom::op_terrain_brush(
+        &mut w,
+        &json!({
+            "mode": "erode",
+            "cx": -8, "cz": 0,
+            "radius": 36,
+            "strength": 0.6,
+            "water_y": 54
+        }),
+    )
+    .expect("erode brush");
+    assert!(
+        !d_erode.is_empty(),
+        "terrain_brush(mode='erode', radius=36, strength=0.6) must NOT return 0 dirty_chunks"
+    );
+    let mut after_sum = 0i64;
+    for z in -32..=32 {
+        for x in -32..=32 {
+            after_sum += w.surface_y(x, z, None) as i64;
+        }
+    }
+    assert_ne!(
+        before_sum, after_sum,
+        "erode brush must visibly sculpt terrain heights"
+    );
+}
+
+#[test]
+fn test_eval_sculpt_noise2_overloads_and_fbm2_full_dynamic_range() {
+    let w_arc = std::sync::Arc::new(crate::lock_order::WorldRwLock::new(test_world()));
+    // Test ALL 3 user-reported noise2 signatures: (f64,f64), (f64,f64,int), (int,int) + 4-arg,
+    // AND verify fbm2(x, z, 4) across 200x200 spans a rich dynamic range (NOT flat 0.57..0.66)!
+    let script = r#"
+        let a = noise2(1.25, 2.5);
+        let b = noise2(1.25, 2.5, 42);
+        let c = noise2(12, 24);
+        let d = noise2(12, 24, 16, 7);
+        let e = noise2(12.0, 24.0, 16.0, 7);
+        if a < 0.0 || a > 1.0 || b < 0.0 || b > 1.0 || c < 0.0 || c > 1.0 || d < 0.0 || d > 1.0 || e < 0.0 || e > 1.0 {
+            throw "noise2 out of [0,1]";
+        }
+        let mn = 10.0;
+        let mx = -10.0;
+        let z = -100;
+        while z <= 100 {
+            let x = -100;
+            while x <= 100 {
+                let v = fbm2(x * 1.0, z * 1.0, 4);
+                if v < mn { mn = v; }
+                if v > mx { mx = v; }
+                x += 8;
+            }
+            z += 8;
+        }
+        if (mx - mn) < 0.45 {
+            throw `fbm2 dynamic range too flat: mn=${mn} mx=${mx}`;
+        }
+        // Also verify integer-coord fbm2(int, int, seed) and 5-arg fbm2(x, z, scale, octaves, seed)
+        let f_int = fbm2(10, 20, 4);
+        let f_5 = fbm2(10.0, 20.0, 24.0, 4, 7);
+        if f_int < 0.0 || f_int > 1.0 || f_5 < 0.0 || f_5 > 1.0 {
+            throw "fbm2 out of [0,1]";
+        }
+        set(0, 64, 0, "stone_bricks");
+    "#;
+    let (rep, dirty) = crate::ops_geom::op_eval_sculpt(
+        &w_arc,
+        &json!({ "code": script, "auto_resolve": false }),
+        None,
+    )
+    .expect("eval_sculpt noise2/fbm2 script must succeed");
+    assert_eq!(rep.blocks_written, 1);
+    assert!(!dirty.is_empty());
+}

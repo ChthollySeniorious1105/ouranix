@@ -793,6 +793,8 @@ pub(super) fn action_subschema_spec(
                     "time_of_day",
                     "projection",
                     "fov",
+                    "yaw",
+                    "pitch",
                     "clip_y",
                     "transparent",
                     "images",

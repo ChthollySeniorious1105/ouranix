@@ -499,24 +499,201 @@ pub fn op_eval_sculpt(
         });
     }
 
-    // Fast procedural 2D & 3D noise & math helpers for Rhai (v0.5.0: added atan2, hypot, hypot3, noise3, fbm3!)
+    // Fast procedural 2D & 3D noise & math helpers for Rhai:
+    // Register full arity & int/float overloads so scripts never hit "Function not found" when
+    // calling noise2(x, z), noise2(x, z, seed), noise2(x, z, scale, seed), or fbm2(x, z, octaves/seed)!
+    let fbm2_scaled = |x: f32, z: f32, scale: f32, octaves: i64, seed: u32| -> f64 {
+        let octs = octaves.clamp(1, 8) as u32;
+        let mut amp = 1.0f32;
+        let mut amp_sum = 0.0f32;
+        let mut sc = scale.abs().max(1e-3);
+        let mut acc = 0.0f32;
+        for o in 0..octs {
+            acc += amp * value_noise2(x, z, sc, seed.wrapping_add(o.wrapping_mul(17)));
+            amp_sum += amp;
+            amp *= 0.5;
+            sc *= 0.5;
+        }
+        let raw = if amp_sum > 0.0 { acc / amp_sum } else { 0.5 };
+        // Smooth contrast expansion so multi-octave value noise uses the full [0.0..1.0] range
+        // instead of clustering narrowly around 0.50..0.65!
+        (((raw - 0.5) * 1.75) + 0.5).clamp(0.0, 1.0) as f64
+    };
+    let ridged2_scaled = |x: f32, z: f32, scale: f32, seed: u32| -> f64 {
+        let s0 = scale.abs().max(1e-3);
+        let n1 = 1.0 - (2.0 * value_noise2(x, z, s0, seed) - 1.0).abs();
+        let n2 = 1.0 - (2.0 * value_noise2(x, z, s0 * 0.45, seed.wrapping_add(19)) - 1.0).abs();
+        let n3 = 1.0 - (2.0 * value_noise2(x, z, s0 * 0.20, seed.wrapping_add(37)) - 1.0).abs();
+        (0.55 * n1 * n1 + 0.30 * n2 * n2 + 0.15 * n3 * n3).clamp(0.0, 1.0) as f64
+    };
+
+    // noise2: (f64|i64, f64|i64 [, seed | scale [, seed]]) -> [0.0..1.0]
+    engine.register_fn("noise2", |x: f64, z: f64| -> f64 {
+        value_noise2(x as f32, z as f32, 1.0, 2026) as f64
+    });
+    engine.register_fn("noise2", |x: f64, z: f64, seed: i64| -> f64 {
+        value_noise2(x as f32, z as f32, 1.0, seed as u32) as f64
+    });
+    engine.register_fn("noise2", |x: f64, z: f64, scale: f64| -> f64 {
+        value_noise2(x as f32, z as f32, scale.abs().max(1e-3) as f32, 2026) as f64
+    });
     engine.register_fn("noise2", |x: f64, z: f64, scale: f64, seed: i64| -> f64 {
-        value_noise2(x as f32, z as f32, scale as f32, seed as u32) as f64
+        value_noise2(
+            x as f32,
+            z as f32,
+            scale.abs().max(1e-3) as f32,
+            seed as u32,
+        ) as f64
+    });
+    engine.register_fn("noise2", |x: f64, z: f64, scale: i64, seed: i64| -> f64 {
+        value_noise2(
+            x as f32,
+            z as f32,
+            (scale as f32).abs().max(1e-3),
+            seed as u32,
+        ) as f64
+    });
+    engine.register_fn("noise2", |x: i64, z: i64| -> f64 {
+        value_noise2(x as f32, z as f32, 16.0, 2026) as f64
+    });
+    engine.register_fn("noise2", |x: i64, z: i64, seed: i64| -> f64 {
+        value_noise2(x as f32, z as f32, 16.0, seed as u32) as f64
+    });
+    engine.register_fn("noise2", |x: i64, z: i64, scale: f64| -> f64 {
+        value_noise2(x as f32, z as f32, scale.abs().max(1e-3) as f32, 2026) as f64
+    });
+    engine.register_fn("noise2", |x: i64, z: i64, scale: f64, seed: i64| -> f64 {
+        value_noise2(
+            x as f32,
+            z as f32,
+            scale.abs().max(1e-3) as f32,
+            seed as u32,
+        ) as f64
+    });
+    engine.register_fn("noise2", |x: i64, z: i64, scale: i64, seed: i64| -> f64 {
+        value_noise2(
+            x as f32,
+            z as f32,
+            (scale as f32).abs().max(1e-3),
+            seed as u32,
+        ) as f64
+    });
+
+    // noise3: (x, y, z [, seed | scale [, seed]]) -> [0.0..1.0]
+    engine.register_fn("noise3", |x: f64, y: f64, z: f64| -> f64 {
+        value_noise3(x as f32, y as f32, z as f32, 1.0, 2026) as f64
+    });
+    engine.register_fn("noise3", |x: f64, y: f64, z: f64, seed: i64| -> f64 {
+        value_noise3(x as f32, y as f32, z as f32, 1.0, seed as u32) as f64
     });
     engine.register_fn(
         "noise3",
         |x: f64, y: f64, z: f64, scale: f64, seed: i64| -> f64 {
-            value_noise3(x as f32, y as f32, z as f32, scale as f32, seed as u32) as f64
+            value_noise3(
+                x as f32,
+                y as f32,
+                z as f32,
+                scale.abs().max(1e-3) as f32,
+                seed as u32,
+            ) as f64
         },
     );
-    engine.register_fn("fbm2", |x: f64, z: f64, seed: i64| -> f64 {
-        fbm2(x as f32, z as f32, seed as u32) as f64
+    engine.register_fn("noise3", |x: i64, y: i64, z: i64| -> f64 {
+        value_noise3(x as f32, y as f32, z as f32, 16.0, 2026) as f64
+    });
+    engine.register_fn("noise3", |x: i64, y: i64, z: i64, seed: i64| -> f64 {
+        value_noise3(x as f32, y as f32, z as f32, 16.0, seed as u32) as f64
+    });
+    engine.register_fn(
+        "noise3",
+        |x: i64, y: i64, z: i64, scale: f64, seed: i64| -> f64 {
+            value_noise3(
+                x as f32,
+                y as f32,
+                z as f32,
+                scale.abs().max(1e-3) as f32,
+                seed as u32,
+            ) as f64
+        },
+    );
+
+    // fbm2: full-contrast multi-octave noise in [0.0..1.0].
+    // Default wavelength is 32 blocks (rich hills & valleys across a 200x200 area), with explicit
+    // `(x, z, scale, octaves [, seed])` overloads supporting both int and float coordinates!
+    engine.register_fn("fbm2", move |x: f64, z: f64| -> f64 {
+        fbm2_scaled(x as f32, z as f32, 32.0, 4, 2026)
+    });
+    engine.register_fn("fbm2", move |x: f64, z: f64, seed: i64| -> f64 {
+        fbm2_scaled(x as f32, z as f32, 32.0, 4, seed as u32)
+    });
+    engine.register_fn(
+        "fbm2",
+        move |x: f64, z: f64, scale: f64, octaves: i64| -> f64 {
+            fbm2_scaled(x as f32, z as f32, scale as f32, octaves, 2026)
+        },
+    );
+    engine.register_fn(
+        "fbm2",
+        move |x: f64, z: f64, scale: f64, octaves: i64, seed: i64| -> f64 {
+            fbm2_scaled(x as f32, z as f32, scale as f32, octaves, seed as u32)
+        },
+    );
+    engine.register_fn("fbm2", move |x: i64, z: i64| -> f64 {
+        fbm2_scaled(x as f32, z as f32, 32.0, 4, 2026)
+    });
+    engine.register_fn("fbm2", move |x: i64, z: i64, seed: i64| -> f64 {
+        fbm2_scaled(x as f32, z as f32, 32.0, 4, seed as u32)
+    });
+    engine.register_fn(
+        "fbm2",
+        move |x: i64, z: i64, scale: f64, octaves: i64| -> f64 {
+            fbm2_scaled(x as f32, z as f32, scale as f32, octaves, 2026)
+        },
+    );
+    engine.register_fn(
+        "fbm2",
+        move |x: i64, z: i64, scale: f64, octaves: i64, seed: i64| -> f64 {
+            fbm2_scaled(x as f32, z as f32, scale as f32, octaves, seed as u32)
+        },
+    );
+    engine.register_fn(
+        "fbm2",
+        move |x: i64, z: i64, scale: i64, octaves: i64, seed: i64| -> f64 {
+            fbm2_scaled(x as f32, z as f32, scale as f32, octaves, seed as u32)
+        },
+    );
+    let _ = fbm2;
+
+    engine.register_fn("fbm3", |x: f64, y: f64, z: f64| -> f64 {
+        fbm3(x as f32, y as f32, z as f32, 2026) as f64
     });
     engine.register_fn("fbm3", |x: f64, y: f64, z: f64, seed: i64| -> f64 {
         fbm3(x as f32, y as f32, z as f32, seed as u32) as f64
     });
-    engine.register_fn("ridged2", |x: f64, z: f64, seed: i64| -> f64 {
-        ridged2(x as f32, z as f32, seed as u32) as f64
+    engine.register_fn("fbm3", |x: i64, y: i64, z: i64, seed: i64| -> f64 {
+        fbm3(x as f32, y as f32, z as f32, seed as u32) as f64
+    });
+    engine.register_fn("ridged2", move |x: f64, z: f64| -> f64 {
+        ridged2_scaled(x as f32, z as f32, 36.0, 2026)
+    });
+    engine.register_fn("ridged2", move |x: f64, z: f64, seed: i64| -> f64 {
+        ridged2_scaled(x as f32, z as f32, 36.0, seed as u32)
+    });
+    engine.register_fn(
+        "ridged2",
+        move |x: f64, z: f64, scale: f64, seed: i64| -> f64 {
+            ridged2_scaled(x as f32, z as f32, scale as f32, seed as u32)
+        },
+    );
+    engine.register_fn("ridged2", move |x: i64, z: i64| -> f64 {
+        ridged2_scaled(x as f32, z as f32, 36.0, 2026)
+    });
+    engine.register_fn("ridged2", move |x: i64, z: i64, seed: i64| -> f64 {
+        ridged2_scaled(x as f32, z as f32, 36.0, seed as u32)
+    });
+    let _ = ridged2;
+    engine.register_fn("hash2", |x: i64, z: i64| -> f64 {
+        hash2(x as i32, z as i32, 2026) as f64
     });
     engine.register_fn("hash2", |x: i64, z: i64, seed: i64| -> f64 {
         hash2(x as i32, z as i32, seed as u32) as f64

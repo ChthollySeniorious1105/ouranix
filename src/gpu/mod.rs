@@ -1948,18 +1948,29 @@ pub fn gpu_erode_heightmap(
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         });
 
+    let (mut min_h, mut max_h) = (f32::INFINITY, f32::NEG_INFINITY);
+    for &h in heights_in {
+        min_h = min_h.min(h);
+        max_h = max_h.max(h);
+    }
+    let relief = (max_h - min_h).max(1.0);
+    let area = total.max(1) as f32;
+
     // Run in low-contention rainfall waves (~1 droplet per 8 cells per wave) so droplets
     // realistically follow gullies carved by earlier waves without parallel atomic overshoot!
     let max_concurrent = ((total / 8).clamp(256, 8192)) as u32;
     let waves: u32 = droplets.div_ceil(max_concurrent).clamp(4, 32);
     let per_wave = droplets.div_ceil(waves);
     let str_c = strength.clamp(0.15, 3.0);
+    let relief_scale = (relief / 48.0).clamp(0.18, 1.0);
+    let density_damp = (1.8 / (droplets as f32 / area).max(1.8)).sqrt();
+    let eff_str = (str_c * relief_scale * density_damp).clamp(0.08, 3.0);
 
     for wave in 0..waves {
         let uniforms = ErosionUniforms {
             dims: [w_span as u32, d_span as u32, per_wave, 52],
-            params: [0.12, 3.6 * str_c, 0.18 * str_c, 0.20],
-            params2: [0.025, 3.2, 0.02, str_c],
+            params: [0.12, 3.6 * eff_str, 0.18 * eff_str, 0.20],
+            params2: [0.025, 3.2, 0.02, eff_str],
             seed_cfg: [seed.wrapping_add(wave.wrapping_mul(7919)), wave, 0, 0],
         };
         let u_buf = eng
@@ -2009,8 +2020,8 @@ pub fn gpu_erode_heightmap(
     eng.erosion_count.fetch_add(1, Ordering::Relaxed);
 
     let h_i32: &[i32] = bytemuck::cast_slice(&raw_h);
-    let max_cut = 16.0 * str_c;
-    let max_fill = 6.0 * str_c;
+    let max_cut = (16.0 * str_c).min((relief * 0.35 * str_c.min(1.5)).max(1.5));
+    let max_fill = (6.0 * str_c).min((relief * 0.22 * str_c.min(1.5)).max(1.0));
     let mut out_h = Vec::with_capacity(total);
     let mut out_w = Vec::with_capacity(total);
     for i in 0..total {

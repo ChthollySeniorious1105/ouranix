@@ -1775,19 +1775,35 @@ pub(super) async fn handle_capture_camera(
         };
         let aspect = width.clamp(160, max_w) as f32 / height.clamp(120, max_h) as f32;
 
-        let (mut c, l, mut eff_fov, auto_md) = if let (Some(ca), Some(la)) = (
-            args.get("cam").and_then(|v| v.as_array()),
-            args.get("look_at").and_then(|v| v.as_array()),
+        let yaw_opt = args.get("yaw").and_then(|v| v.as_f64()).map(|v| v as f32);
+        let pitch_opt = args.get("pitch").and_then(|v| v.as_f64()).map(|v| v as f32);
+        let dist_opt = args
+            .get("distance")
+            .or_else(|| args.get("dist"))
+            .and_then(|v| v.as_f64())
+            .map(|v| v as f32);
+        let explicit_look_at_opt = args
+            .get("look_at")
+            .and_then(|v| v.as_array())
+            .filter(|a| a.len() >= 3)
+            .map(|la| {
+                [
+                    la[0].as_f64().unwrap_or(0.0) as f32,
+                    la[1].as_f64().unwrap_or(70.0) as f32,
+                    la[2].as_f64().unwrap_or(0.0) as f32,
+                ]
+            });
+
+        let (mut c, l, mut eff_fov, auto_md) = if let (Some(ca), Some(l0)) = (
+            args.get("cam")
+                .and_then(|v| v.as_array())
+                .filter(|a| a.len() >= 3),
+            explicit_look_at_opt,
         ) {
             let c0 = [
                 ca[0].as_f64().unwrap_or(0.0) as f32,
                 ca[1].as_f64().unwrap_or(100.0) as f32,
                 ca[2].as_f64().unwrap_or(80.0) as f32,
-            ];
-            let l0 = [
-                la[0].as_f64().unwrap_or(0.0) as f32,
-                la[1].as_f64().unwrap_or(70.0) as f32,
-                la[2].as_f64().unwrap_or(0.0) as f32,
             ];
             let f0 = if is_ortho_req {
                 let span_est = occ_b
@@ -1833,19 +1849,43 @@ pub(super) async fn handle_capture_camera(
                 .max(b.max_z - b.min_z)
                 .max(top_y - b.min_y) as f32)
                 .max(24.0);
-            let (c0, l0) = match preset {
-                "top" => (
-                    [cx + 0.5, top_y as f32 + span * 1.15, cz + 0.5],
-                    [cx, cy, cz],
-                ),
-                "auto_opposite" => (
-                    [cx - span * 0.85, cy + span * 0.55, cz - span * 0.85],
-                    [cx, cy, cz],
-                ),
-                _ => (
-                    [cx + span * 0.85, cy + span * 0.55, cz + span * 0.85],
-                    [cx, cy, cz],
-                ),
+            let target = explicit_look_at_opt.unwrap_or([cx, cy, cz]);
+            let (c0, l0) = if yaw_opt.is_some() || pitch_opt.is_some() || dist_opt.is_some() {
+                let yaw_rad = yaw_opt.unwrap_or(45.0).to_radians();
+                let pitch_rad = pitch_opt.unwrap_or(24.5).clamp(-85.0, 85.0).to_radians();
+                let orbit_r = dist_opt.unwrap_or(span * 1.32).max(4.0);
+                let cp = pitch_rad.cos();
+                (
+                    [
+                        target[0] + orbit_r * cp * yaw_rad.sin(),
+                        target[1] + orbit_r * pitch_rad.sin(),
+                        target[2] + orbit_r * cp * yaw_rad.cos(),
+                    ],
+                    target,
+                )
+            } else {
+                match preset {
+                    "top" => (
+                        [target[0] + 0.5, top_y as f32 + span * 1.15, target[2] + 0.5],
+                        target,
+                    ),
+                    "auto_opposite" => (
+                        [
+                            target[0] - span * 0.85,
+                            target[1] + span * 0.55,
+                            target[2] - span * 0.85,
+                        ],
+                        target,
+                    ),
+                    _ => (
+                        [
+                            target[0] + span * 0.85,
+                            target[1] + span * 0.55,
+                            target[2] + span * 0.85,
+                        ],
+                        target,
+                    ),
+                }
             };
             let f0 = if is_ortho_req {
                 -ortho_scale_opt.unwrap_or(span * 0.65)
@@ -1854,9 +1894,23 @@ pub(super) async fn handle_capture_camera(
             };
             (c0, l0, f0, 0.0f32)
         } else {
+            let target = explicit_look_at_opt.unwrap_or([0.0, 64.0, 0.0]);
+            let c0 = if yaw_opt.is_some() || pitch_opt.is_some() || dist_opt.is_some() {
+                let yaw_rad = yaw_opt.unwrap_or(45.0).to_radians();
+                let pitch_rad = pitch_opt.unwrap_or(20.0).clamp(-85.0, 85.0).to_radians();
+                let orbit_r = dist_opt.unwrap_or(90.0).max(4.0);
+                let cp = pitch_rad.cos();
+                [
+                    target[0] + orbit_r * cp * yaw_rad.sin(),
+                    target[1] + orbit_r * pitch_rad.sin(),
+                    target[2] + orbit_r * cp * yaw_rad.cos(),
+                ]
+            } else {
+                [60.0, 95.0, 60.0]
+            };
             (
-                [60.0, 95.0, 60.0],
-                [0.0, 64.0, 0.0],
+                c0,
+                target,
                 if is_ortho_req {
                     -ortho_scale_opt.unwrap_or(20.0)
                 } else {
@@ -2611,6 +2665,72 @@ mod tests {
         assert_eq!(
             reloaded.parts["main_hall"].refspec_sha256.as_deref(),
             Some(locked_hash.as_str())
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_capture_camera_honors_yaw_only_orbital_position() {
+        let (st, tmp) = make_test_app_state("mcp_cam_yaw");
+        {
+            let wf = st.workflows.get_or_create(Some("ut_yaw_cam"), None);
+            let mut w = wf.world.write();
+            let sb = w.palette.get_or_insert("stone_bricks");
+            for x in -6..=6 {
+                for y in 64..=72 {
+                    for z in -6..=6 {
+                        if x == -6 || x == 6 || z == -6 || z == 6 || y == 64 || y == 72 {
+                            w.set_id(x, y, z, sb);
+                        }
+                    }
+                }
+            }
+        }
+
+        let r30 = handle_capture_camera(
+            st.clone(),
+            &json!({"yaw": 30, "width": 160, "height": 120, "images": "none"}),
+            Some("ut_yaw_cam"),
+        )
+        .await
+        .expect("capture yaw=30");
+        let r60 = handle_capture_camera(
+            st.clone(),
+            &json!({"yaw": 60, "width": 160, "height": 120, "images": "none"}),
+            Some("ut_yaw_cam"),
+        )
+        .await
+        .expect("capture yaw=60");
+
+        let j30: Value = serde_json::from_str(r30["content"][0]["text"].as_str().unwrap()).unwrap();
+        let j60: Value = serde_json::from_str(r60["content"][0]["text"].as_str().unwrap()).unwrap();
+        let c30 = j30["cam"].as_array().expect("cam30");
+        let c60 = j60["cam"].as_array().expect("cam60");
+        let l30 = j30["look_at"].as_array().expect("look30");
+
+        let dx = c60[0].as_f64().unwrap() - c30[0].as_f64().unwrap();
+        let dz = c60[2].as_f64().unwrap() - c30[2].as_f64().unwrap();
+        let sep = (dx * dx + dz * dz).sqrt();
+        assert!(
+            sep > 5.0,
+            "yaw=30 ({:?}) and yaw=60 ({:?}) MUST produce distinct camera positions (sep={:.2})",
+            c30,
+            c60,
+            sep
+        );
+
+        let a30 = (c30[0].as_f64().unwrap() - l30[0].as_f64().unwrap())
+            .atan2(c30[2].as_f64().unwrap() - l30[2].as_f64().unwrap())
+            .to_degrees();
+        let a60 = (c60[0].as_f64().unwrap() - l30[0].as_f64().unwrap())
+            .atan2(c60[2].as_f64().unwrap() - l30[2].as_f64().unwrap())
+            .to_degrees();
+        assert!(
+            (a30 - 30.0).abs() < 1.5 && (a60 - 60.0).abs() < 1.5,
+            "Expected orbital yaw ~30° and ~60°, got {:.1}° and {:.1}°",
+            a30,
+            a60
         );
 
         let _ = std::fs::remove_dir_all(&tmp);

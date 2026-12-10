@@ -1,6 +1,6 @@
 # Asset & Binary Provenance
 
-This document records the origin of bundled assets, texture handling across release versions, third-party code provenance, and local-only network behavior for **Ouranix**.
+This document records the origin of bundled assets, texture handling across release versions, third-party code provenance, and local-only network behavior for **Ouranix**. For full naming history (`Ouranos` → `Artismix` → `Ouranix`), license transitions, and why pre-`v1.3.0` tags/bundles were deleted, see [`docs/BRAND.md`](BRAND.md).
 
 ## 1. Minecraft Block Textures (Zero-Mojang-Pixels Policy)
 

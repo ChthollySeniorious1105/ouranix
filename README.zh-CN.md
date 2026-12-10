@@ -167,12 +167,12 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 
 - **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知） · **视频归档**：[`docs/VIDEOS.md`](docs/VIDEOS.md)
 - **低门槛社区贡献（无需会 Rust）**：[`showcase/`](showcase/README.md)（建筑案例） ｜ [`repro/`](repro/README.md)（最小 `< 200 KB` Bug 复现） ｜ [`tasks/`](tasks/README.md)（外部盲测题库） ｜ [`skills/`](skills/README.md)（风格 Skill） ｜ [`bench/reports/`](bench/reports/README.md)（第三方独立复跑）
-- **文档直达**：[`CHANGELOG.md`](CHANGELOG.md)（版本演进） ｜ [`docs/FAQ.md`](docs/FAQ.md)（常见问题与设计说明） ｜ [`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
+- **文档直达**：[`CHANGELOG.md`](CHANGELOG.md)（版本演进） ｜ [`docs/BRAND.md`](docs/BRAND.md)（更名与协议脉络） ｜ [`docs/FAQ.md`](docs/FAQ.md)（常见问题与设计说明） ｜ [`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
 
 <details>
 <summary>迁移兼容与已知限制</summary>
 
-- **品牌迁移（Ouranos → Artismix → Ouranix）**：历史 `.ouranos` 存档、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 与 `ovox_studio.py` 均保持向后兼容。
+- **品牌与协议脉络（Ouranos → Artismix → Ouranix）**：名字随架构阶段变化，作者归属与向后兼容性从未改变；完整更名对照、自 `v1.3.0` 起的 AGPL 过渡与 `<= v1.2.4` 旧包清理原因统一汇总在 [`docs/BRAND.md`](docs/BRAND.md)。历史 `.ouranos` 存档、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 与 `ovox_studio.py` 均保持向后兼容。
 - **MC 版本与模组**：离散支持 `1.20.1`、`1.21.1`、`1.21.11`（默认）、`26.3`；支持导入 NeoForge / Fabric / Forge `.jar` 模组与自定义资源包 `.zip` 热切换。
 - **零 Mojang 版权贴图与可选 `ffmpeg`**：仓库与发布包均不夹带原版贴图；导出 60fps MP4 运镜/生长视频需本机安装 `ffmpeg`（可用 `ouranix doctor` 一键检查）。
 

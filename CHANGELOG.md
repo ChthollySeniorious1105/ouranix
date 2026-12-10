@@ -62,4 +62,5 @@ All notable releases of **Ouranix** are summarized here.
 
 ## v1.3.x (2026-12-06)
 
-- Initial public open-source releases featuring strict zero-`unsafe-inline` script CSP, 14-tool weak-model Pure-TCP channel, watertight enclosure & structural physics audits, and clean-room CI E2E smoke tests.
+- **First `GNU AGPL-3.0-or-later` open-source release baseline** (`c21b868`, clean-room zero-Mojang-textures build). Earlier `v1.0.10`–`v1.2.4` source-available releases and `<= v1.2.4` tags were permanently removed after purging Mojang `assets/atlas.png` (`fb3ca9d`); full naming and license continuity is documented in [`docs/BRAND.md`](docs/BRAND.md) and [`docs/PROVENANCE.md`](docs/PROVENANCE.md).
+- Featured strict zero-`unsafe-inline` script CSP, 14-tool weak-model Pure-TCP channel, watertight enclosure & structural physics audits, and clean-room CI E2E smoke tests.

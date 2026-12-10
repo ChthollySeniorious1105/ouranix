@@ -27,9 +27,9 @@ Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wir
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.6.6-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
-- **Linux x64**: Extract `Ouranix-v1.6.6-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
-- **macOS Universal**: Extract `Ouranix-v1.6.6-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
+- **Windows x64**: Extract `Ouranix-v1.6.7-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
+- **Linux x64**: Extract `Ouranix-v1.6.7-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
+- **macOS Universal**: Extract `Ouranix-v1.6.7-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
 
 The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and zero-MCP quick trials (click **Wizard** to generate, inspect, and export a sample build immediately before wiring an AI client). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
 
@@ -71,8 +71,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.6
-python scripts/package_release.py --version 1.6.6
+python scripts/build_skills.py --dist release --version 1.6.7
+python scripts/package_release.py --version 1.6.7
 python scripts/test_packaging.py -v
 ```
 
@@ -149,6 +149,8 @@ Ouranix targets AI-agent developers, server admins, map makers, and technical bu
 | Local NL-to-`.litematic` generator from imported terrain schematics with guided previews | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0` (Open-source Python) | Import terrain schematics, describe single buildings or clusters in natural language, preview construction steps, and export `.litematic` |
 | Build directly inside a live Minecraft world without switching to external MCP/CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT` (Open-source NeoForge `1.21.1` mod) | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft |
 | Dedicated 3D architectural workbench & agent workflow | [Archivox](https://github.com/ariamather/Archivox) | Closed-source workbench | 3D Minecraft building workbench and agent-assisted workflow |
+
+> **Listing note**: I test the open-source projects listed here myself and report any issues I find back to their authors via GitHub issues. For reference only, not a rating.
 
 *Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs.*
 

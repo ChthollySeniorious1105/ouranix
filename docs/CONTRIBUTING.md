@@ -62,7 +62,7 @@ Run the manual `.github/workflows/build.yml` workflow for Windows x64 ZIP, Linux
 python scripts/test_packaging.py -v
 python scripts/check_docs_sync.py
 # Build a release first; on macOS build both targets listed above.
-python scripts/package_release.py --version 1.6.6
+python scripts/package_release.py --version 1.6.7
 # Optional explicit binary, excluding Skill ZIP generation:
 python scripts/package_release.py --platform linux-x64 --bin target/release/ouranix --skip-skills
 ```

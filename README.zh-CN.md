@@ -27,9 +27,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.6.6-win64.zip`，运行 **`start_ouranix.bat`**（弱模型默认运行 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.6.6-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.6.6-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.6.7-win64.zip`，运行 **`start_ouranix.bat`**（弱模型默认运行 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.6.7-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.6.7-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 内嵌 3D 视口运行在 **`http://127.0.0.1:7860/`**（顶栏可切 **EN / 中文**；离线手册 `/manual`、错误码说明 `/manual#errors`），支持实时看 Agent 施工、多分支方案对比和 3D 标点返修；暂时不接 AI 也可以点顶栏「任务向导」直接跑一份样板建筑测试渲染和导出。本地没找到 Minecraft 客户端 `.jar` 时会弹可选的 EULA 提取引导，跳过则直接使用净室程序化贴图。
 
@@ -71,8 +71,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.6
-python scripts/package_release.py --version 1.6.6
+python scripts/build_skills.py --dist release --version 1.6.7
+python scripts/package_release.py --version 1.6.7
 python scripts/test_packaging.py -v
 ```
 
@@ -149,6 +149,8 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 | 导入地形投影后用自然语言生成单体或建筑群 `.litematic` 投影 | [梦绘（menghuigit）](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0`（开源 Python 本地生成器） | 聚焦导入地形后的自然语言建筑生成（中式/中世纪/现代）与可选施工打样，输出 `.litematic` |
 | 直接在游戏内边玩边建，不想切出到外部 MCP / CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT`（开源 NeoForge `1.21.1` 模组） | 游戏内独立模组，在运行中的 Minecraft 世界里直接进行 AI 辅助建筑规划与施工 |
 | 偏好专用 3D 建筑工作台与 Agent 协作体验 | [Archivox](https://github.com/ariamather/Archivox) | 闭源工作台 | 面向 Minecraft 建筑的 3D 工作台交互与 Agent 工作流 |
+
+> **收录说明**：这里推荐的开源项目，我会实际试用，并把发现的问题以 issue 的形式反馈给原作者。仅供参考，不代表评级。
 
 *注：以上为独立社区生态索引，无任何商业赞助、关联合作或排名含义；各项目定位均按其公开仓库与文档如实整理。*
 

@@ -4429,4 +4429,247 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&tmp_lib);
     }
+
+    #[test]
+    fn test_micro_details_bilingual_search_and_style_filter() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_md_search_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&tmp);
+        let all = all_detail_recipes_with_assets(Some(&assets), &tmp);
+        assert!(!all.is_empty());
+
+        for q in ["灯", "窗", "lantern", "window"] {
+            let res = search_detail_tree_over(
+                &all,
+                &DetailSearchParams {
+                    query: Some(q.into()),
+                    limit: 10,
+                    ..Default::default()
+                },
+            );
+            assert!(
+                res["returned"].as_u64().unwrap_or(0) >= 1,
+                "bilingual micro-detail query '{q}' should match >= 1 recipe: {}",
+                res
+            );
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_micro_details_place_clamps_to_world_y_limits() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        w.reset("y_clamp_test".into(), 0, 15);
+        let voxels = vec![
+            DetailVoxel {
+                x: 0,
+                y: 0,
+                z: 0,
+                block: "minecraft:stone_bricks".into(),
+            },
+            DetailVoxel {
+                x: 0,
+                y: 1,
+                z: 0,
+                block: "minecraft:oak_planks".into(),
+            },
+            DetailVoxel {
+                x: 0,
+                y: 2,
+                z: 0,
+                block: "minecraft:lantern".into(),
+            },
+        ];
+        let bp = DetailBlueprint {
+            id: "tall_lamp",
+            name: "Tall Lamp",
+            voxels: &voxels,
+            size: [1, 3, 1],
+            anchor: [0, 0, 0],
+        };
+        let opts = PlaceDetailOptions {
+            auto_ground: false,
+            ..Default::default()
+        };
+        // Place near top Y boundary (y = 14); y=16 exceeds max_y_limit=15 and must not crash or leak above limit
+        let (rep, _) =
+            place_detail_voxels(&mut w, &bp, &[(0, 14, 0, 0)], &opts).expect("place near top");
+        assert!(rep.blocks_placed >= 1);
+        for col in w.chunks.values() {
+            for &sy in col.sections.keys() {
+                assert!(
+                    sy * 16 <= w.max_y_limit,
+                    "section y={} escaped max_y_limit={}",
+                    sy * 16,
+                    w.max_y_limit
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_micro_details_grounded_placement_zero_floating_blocks() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let floor = w.palette.get_or_insert("minecraft:stone_bricks");
+        for x in -4..=4 {
+            for z in -4..=4 {
+                w.set_id(x, 63, z, floor);
+            }
+        }
+        let voxels = vec![
+            DetailVoxel {
+                x: 0,
+                y: 0,
+                z: 0,
+                block: "minecraft:stone_brick_wall".into(),
+            },
+            DetailVoxel {
+                x: 0,
+                y: 1,
+                z: 0,
+                block: "minecraft:oak_fence".into(),
+            },
+            DetailVoxel {
+                x: 0,
+                y: 2,
+                z: 0,
+                block: "minecraft:lantern".into(),
+            },
+        ];
+        let bp = DetailBlueprint {
+            id: "grounded_post",
+            name: "Grounded Post",
+            voxels: &voxels,
+            size: [1, 3, 1],
+            anchor: [0, 0, 0],
+        };
+        let opts = PlaceDetailOptions {
+            mount: "floor".into(),
+            auto_ground: true,
+            ..Default::default()
+        };
+        // Intentionally pass floating target y = 68; auto_ground must snap cleanly onto y = 64!
+        let (rep, _) =
+            place_detail_voxels(&mut w, &bp, &[(0, 68, 0, 0)], &opts).expect("grounded place");
+        assert_eq!(rep.blocks_placed, 3);
+        assert_ne!(w.get_id(0, 64, 0), 0, "base of post must touch ground y=64");
+        assert_eq!(
+            w.get_id(0, 68, 0),
+            0,
+            "must not leave floating blocks at y=68"
+        );
+    }
+
+    #[test]
+    fn test_micro_details_rotation_90_180_270_conserves_voxel_count() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let voxels = vec![
+            DetailVoxel {
+                x: 0,
+                y: 0,
+                z: 0,
+                block: "minecraft:oak_stairs[facing=north,half=bottom]".into(),
+            },
+            DetailVoxel {
+                x: 1,
+                y: 0,
+                z: 0,
+                block: "minecraft:oak_planks".into(),
+            },
+            DetailVoxel {
+                x: 1,
+                y: 1,
+                z: 0,
+                block: "minecraft:oak_fence".into(),
+            },
+        ];
+        let bp = DetailBlueprint {
+            id: "bench_rot",
+            name: "Bench",
+            voxels: &voxels,
+            size: [2, 2, 1],
+            anchor: [0, 0, 0],
+        };
+        for rot in [0, 90, 180, 270] {
+            let mut w = World::new(&assets);
+            let opts = PlaceDetailOptions {
+                rotate_y: rot,
+                auto_ground: false,
+                ..Default::default()
+            };
+            let (rep, _) =
+                place_detail_voxels(&mut w, &bp, &[(0, 64, 0, 0)], &opts).expect("rot place");
+            assert_eq!(
+                rep.blocks_placed, 3,
+                "rotation {rot} must conserve all 3 voxels"
+            );
+            let total: usize = w.chunks.values().map(|c| c.non_air).sum();
+            assert_eq!(total, 3);
+        }
+    }
+
+    #[test]
+    fn test_micro_details_empty_inputs_return_clean_errors() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let empty_bp = DetailBlueprint {
+            id: "empty",
+            name: "Empty",
+            voxels: &[],
+            size: [0, 0, 0],
+            anchor: [0, 0, 0],
+        };
+        assert!(
+            place_detail_voxels(
+                &mut w,
+                &empty_bp,
+                &[(0, 64, 0, 0)],
+                &PlaceDetailOptions::default()
+            )
+            .is_err()
+        );
+
+        let one = [DetailVoxel {
+            x: 0,
+            y: 0,
+            z: 0,
+            block: "minecraft:stone".into(),
+        }];
+        let ok_bp = DetailBlueprint {
+            id: "one",
+            name: "One",
+            voxels: &one,
+            size: [1, 1, 1],
+            anchor: [0, 0, 0],
+        };
+        assert!(place_detail_voxels(&mut w, &ok_bp, &[], &PlaceDetailOptions::default()).is_err());
+    }
+
+    #[test]
+    fn test_micro_details_perturb_prompt_empty_and_punctuation_safe() {
+        let cfg = PromptPerturbConfig::default();
+        for s in ["", "   ", ",,,。。。!!!"] {
+            let out = perturb_prompt_chunks(s, &cfg, Some(7), None, None);
+            assert!(out["slot_template"].is_string());
+        }
+        // Determinism: identical seed produces identical slot_template and coords
+        let r1 = perturb_prompt_chunks(
+            "Song dynasty stone bridge over misty canal",
+            &cfg,
+            Some(99),
+            None,
+            None,
+        );
+        let r2 = perturb_prompt_chunks(
+            "Song dynasty stone bridge over misty canal",
+            &cfg,
+            Some(99),
+            None,
+            None,
+        );
+        assert_eq!(r1["slot_template"], r2["slot_template"]);
+        assert_eq!(r1["orthogonal_coords"], r2["orthogonal_coords"]);
+    }
 }

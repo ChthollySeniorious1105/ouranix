@@ -1960,6 +1960,7 @@ impl ModBlockModelDef {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::mesher::mesh_chunk_binary;
     use crate::mods::ModRegistry;
     use crate::raycast::render_camera_png;
@@ -3245,5 +3246,228 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_resolve_raw_model_parent_cycle_guard_terminates_cleanly() {
+        let mut files = HashMap::new();
+        files.insert(
+            "testmod:block/cycle_a".to_string(),
+            serde_json::json!({
+                "parent": "testmod:block/cycle_b",
+                "textures": { "all": "testmod:block/stone_a" }
+            }),
+        );
+        files.insert(
+            "testmod:block/cycle_b".to_string(),
+            serde_json::json!({
+                "parent": "testmod:block/cycle_a",
+                "textures": { "side": "#all" },
+                "elements": [
+                    {
+                        "from": [0, 0, 0],
+                        "to": [16, 16, 16],
+                        "faces": {
+                            "up": { "texture": "#side" }
+                        }
+                    }
+                ]
+            }),
+        );
+        // Must terminate cleanly without infinite recursion or stack overflow
+        let resolved = resolve_raw_model("testmod", "block/cycle_a", &files);
+        assert!(resolved.is_some());
+        let rm = resolved.unwrap();
+        assert_eq!(rm.elements.len(), 1);
+    }
+
+    #[test]
+    fn test_resolve_raw_model_rejects_opaque_custom_loader_without_elements() {
+        let mut files = HashMap::new();
+        files.insert(
+            "testmod:block/custom_bin".to_string(),
+            serde_json::json!({
+                "loader": "some_mod:bbmodel_loader"
+            }),
+        );
+        assert!(resolve_raw_model("testmod", "block/custom_bin", &files).is_none());
+    }
+
+    #[test]
+    fn test_map_face_uv_all_four_rotations_and_face_normals() {
+        let uv = [0.0f32, 0.0, 1.0, 1.0];
+        let p0 = map_face_uv(uv, 0, 0.0, 0.0);
+        let p1 = map_face_uv(uv, 1, 0.0, 0.0);
+        let p2 = map_face_uv(uv, 2, 0.0, 0.0);
+        let p3 = map_face_uv(uv, 3, 0.0, 0.0);
+        // Distinct corners across 0/90/180/270 rotations
+        assert_ne!(p0, p1);
+        assert_ne!(p1, p2);
+        assert_ne!(p2, p3);
+        assert_eq!(face_name_to_idx("up"), Some(FACE_UP));
+        assert_eq!(face_name_to_idx("down"), Some(FACE_DOWN));
+        assert_eq!(face_name_to_idx("invalid"), None);
+        assert_eq!(face_normal(FACE_UP), [0.0, 1.0, 0.0]);
+        assert_eq!(face_normal(FACE_DOWN), [0.0, -1.0, 0.0]);
+    }
+
+    #[test]
+    fn test_parse_and_eval_multipart_when_and_or_pipe_conditions() {
+        let bs = serde_json::json!({
+            "multipart": [
+                { "apply": { "model": "testmod:block/post" } },
+                { "when": { "north": "low|tall" }, "apply": { "model": "testmod:block/arm", "y": 0, "uvlock": true } },
+                { "when": { "OR": [ { "east": "true" }, { "west": "true" } ] }, "apply": { "model": "testmod:block/bar", "y": 90 } },
+                { "when": { "AND": [ { "waterlogged": "true" }, { "up": "true" } ] }, "apply": { "model": "testmod:block/cap" } }
+            ]
+        });
+        let plan = parse_blockstate_plan(&bs, "testmod").expect("multipart plan");
+        let BlockstateRule::Multipart(clauses) = &plan.rule else {
+            panic!("expected multipart rule");
+        };
+        assert_eq!(clauses.len(), 4);
+
+        let mut declared = BTreeMap::new();
+        declared.insert(
+            "north".to_string(),
+            vec!["none".into(), "low".into(), "tall".into()],
+        );
+        declared.insert("east".to_string(), vec!["false".into(), "true".into()]);
+        declared.insert("west".to_string(), vec!["false".into(), "true".into()]);
+        declared.insert("up".to_string(), vec!["false".into(), "true".into()]);
+        declared.insert(
+            "waterlogged".to_string(),
+            vec!["false".into(), "true".into()],
+        );
+
+        let props1 =
+            parse_spec_props("testmod:fence[north=tall,west=true,waterlogged=true,up=true]");
+        assert!(eval_when(&clauses[0].0, &props1, &declared));
+        assert!(eval_when(&clauses[1].0, &props1, &declared));
+        assert!(eval_when(&clauses[2].0, &props1, &declared));
+        assert!(eval_when(&clauses[3].0, &props1, &declared));
+
+        let props2 =
+            parse_spec_props("testmod:fence[north=none,east=false,west=false,waterlogged=false]");
+        assert!(eval_when(&clauses[0].0, &props2, &declared));
+        assert!(!eval_when(&clauses[1].0, &props2, &declared));
+        assert!(!eval_when(&clauses[2].0, &props2, &declared));
+        assert!(!eval_when(&clauses[3].0, &props2, &declared));
+    }
+
+    #[test]
+    fn test_parse_blockstate_plan_weighted_variants_and_negative_rotation_norm() {
+        let bs = serde_json::json!({
+            "variants": {
+                "facing=north": [
+                    { "model": "testmod:block/lantern", "y": -90, "x": 180, "uvlock": true },
+                    { "model": "testmod:block/lantern_alt", "y": 90 }
+                ],
+                "facing=south": { "model": "testmod:block/lantern", "y": 180 }
+            }
+        });
+        let plan = parse_blockstate_plan(&bs, "testmod").expect("variants plan");
+        let BlockstateRule::Variants(rules) = &plan.rule else {
+            panic!("expected variants rule");
+        };
+        assert_eq!(rules.len(), 2);
+        let north = rules
+            .iter()
+            .find(|(pairs, _)| pairs.iter().any(|(k, v)| k == "facing" && v == "north"))
+            .unwrap();
+        assert_eq!(north.1.rot_y, 270, "-90 deg must normalize to 270");
+        assert_eq!(north.1.rot_x, 180);
+        assert!(north.1.uvlock);
+    }
+
+    #[test]
+    fn test_parse_spec_props_handles_malformed_and_mixed_case() {
+        let empty = parse_spec_props("minecraft:stone");
+        assert!(empty.is_empty());
+        let p =
+            parse_spec_props("MyMod:Carved_Pillar[Facing=EAST, Half = TOP , broken, =val, key=]");
+        assert_eq!(p.get("facing").map(String::as_str), Some("east"));
+        assert_eq!(p.get("half").map(String::as_str), Some("top"));
+        assert_eq!(p.len(), 2);
+    }
+
+    #[test]
+    fn test_bake_for_spec_uvlock_and_element_rotation_bounds() {
+        let mut faces: [Option<CompiledFace>; 6] = [None; 6];
+        faces.fill(Some(CompiledFace {
+            tile: 42,
+            uv: [0.0, 0.0, 1.0, 1.0],
+            uv_rot: 0,
+            tint: false,
+            cullface: 255,
+        }));
+        let el = CompiledElement {
+            from: [0.25, 0.0, 0.25],
+            to: [0.75, 0.5, 0.75],
+            rot: None,
+            faces,
+        };
+        let cm = CompiledModel {
+            elements: vec![el],
+            is_uniform_full_cube: false,
+        };
+        let def = ModBlockModelDef {
+            models: vec![cm],
+            rule: BlockstateRule::Variants(vec![(
+                vec![("facing".to_string(), "east".to_string())],
+                ModelRefTransform {
+                    model_idx: 0,
+                    rot_x: 0,
+                    rot_y: 90,
+                    uvlock: true,
+                },
+            )]),
+            default_box_count: 1,
+        };
+        let declared = BTreeMap::new();
+        let baked = def
+            .bake_for_spec("testmod:cap[facing=east]", &declared, false, false, false)
+            .expect("must bake non-cube model");
+        assert_eq!(baked.boxes.len(), 1);
+        assert!(baked.boxes[0].has_rot);
+        // uvlock on rot_y=90 counter-rotates UP and DOWN faces differently
+        assert_eq!(baked.boxes[0].faces[FACE_UP].uv_rot, 3);
+        assert_eq!(baked.boxes[0].faces[FACE_DOWN].uv_rot, 1);
+    }
+
+    #[test]
+    fn test_check_uniform_full_cube_and_default_uv_ranges() {
+        let mut faces: [Option<CompiledFace>; 6] = [None; 6];
+        for (f, slot) in faces.iter_mut().enumerate() {
+            let uv = default_face_uv(f, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+            for c in uv {
+                assert!(
+                    (0.0..=1.0).contains(&c),
+                    "default_face_uv out of [0,1]: {:?}",
+                    uv
+                );
+            }
+            *slot = Some(CompiledFace {
+                tile: 7,
+                uv,
+                uv_rot: 0,
+                tint: false,
+                cullface: f as u8,
+            });
+        }
+        let full = CompiledElement {
+            from: [0.0, 0.0, 0.0],
+            to: [1.0, 1.0, 1.0],
+            rot: None,
+            faces,
+        };
+        assert!(check_uniform_full_cube(&[full]));
+        let half = CompiledElement {
+            from: [0.0, 0.0, 0.0],
+            to: [1.0, 0.5, 1.0],
+            rot: None,
+            faces,
+        };
+        assert!(!check_uniform_full_cube(&[half]));
     }
 }

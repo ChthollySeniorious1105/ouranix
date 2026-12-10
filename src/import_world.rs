@@ -800,7 +800,7 @@ fn palette_entry_to_spec(entry: &HashMap<String, NbtVal>) -> String {
     name.to_string()
 }
 
-fn decode_varints(data: &[u8], expected: usize) -> Vec<u32> {
+pub fn decode_varints(data: &[u8], expected: usize) -> Vec<u32> {
     let mut out = Vec::with_capacity(expected.min(4_000_000));
     let mut i = 0usize;
     while i < data.len() && out.len() < expected {
@@ -826,15 +826,33 @@ fn decode_varints(data: &[u8], expected: usize) -> Vec<u32> {
     out
 }
 
+/// Unpack a Litematica cross-`u64` bit-packed `BlockStates` long array into `count` palette indices.
+pub fn unpack_litematica_block_states(longs: &[i64], bits: usize, count: usize) -> Vec<u32> {
+    if bits == 0 || bits > 31 || count == 0 || longs.is_empty() {
+        return Vec::new();
+    }
+    let mask = (1u64 << bits) - 1;
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let start_bit = i * bits;
+        let li = start_bit >> 6;
+        let bo = start_bit & 63;
+        if li >= longs.len() {
+            break;
+        }
+        let mut val = (longs[li] as u64) >> bo;
+        if bo + bits > 64 && li + 1 < longs.len() {
+            val |= (longs[li + 1] as u64) << (64 - bo);
+        }
+        out.push((val & mask) as u32);
+    }
+    out
+}
+
 // ============================================================================
 // Blockstate Orientation Transform (Mirror X/Z + Clockwise Y Rotation 0/90/180/270)
 // ============================================================================
-pub(crate) fn transform_block_spec(
-    spec: &str,
-    turns_cw: i32,
-    mirror_x: bool,
-    mirror_z: bool,
-) -> String {
+pub fn transform_block_spec(spec: &str, turns_cw: i32, mirror_x: bool, mirror_z: bool) -> String {
     let t = turns_cw.rem_euclid(4);
     if t == 0 && !mirror_x && !mirror_z {
         return spec.to_string();
@@ -989,7 +1007,7 @@ pub(crate) fn transform_block_spec(
 }
 
 #[inline]
-pub(crate) fn transform_local_xz(
+pub fn transform_local_xz(
     x: i32,
     z: i32,
     w: i32,

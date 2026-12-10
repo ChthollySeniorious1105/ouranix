@@ -4300,11 +4300,11 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("ouranix_tcp_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let _ = std::fs::create_dir_all(&tmp);
-        let mods = Arc::new(RwLock::new(ModRegistry::init(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(ModRegistry::init(
             assets.clone(),
             tmp.join("mods"),
         )));
-        let library = Arc::new(RwLock::new(AssetLibrary::init(
+        let library = Arc::new(crate::lock_order::LibraryRwLock::new(AssetLibrary::init(
             tmp.join("library"),
             assets.clone(),
             None,
@@ -4340,6 +4340,9 @@ mod tests {
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(
+                crate::server::AuthExchangeStore::new(),
+            )),
         })
     }
 
@@ -4558,6 +4561,9 @@ mod tests {
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(
+                crate::server::AuthExchangeStore::new(),
+            )),
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -5244,6 +5250,478 @@ mod tests {
             assert!(w.parts.is_empty());
         }
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_unknown_op_suggests_closest_and_returns_structured_defect() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_unknown_op");
+        let mut sess = None;
+        let mut last_hash = None;
+        let r = handle_tcp_request(
+            st,
+            json!({ "id": 1, "op": "fil_box", "args": {} }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r["ok"], json!(false));
+        assert_eq!(r["top_defects"][0]["code"], json!("UNKNOWN_OP"));
+        assert!(
+            r["top_defects"][0]["did_you_mean"].is_string(),
+            "typo 'fil_box' should suggest closest op: {}",
+            r
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_auth_handshake_blocks_unauthenticated_and_unlocks_on_valid_token() {
+        let (st_raw, tmp) = crate::server::make_test_app_state("tcp_auth_gate");
+        let mut st_owned = Arc::try_unwrap(st_raw).ok().unwrap();
+        st_owned.auth_token = Some("tcp-s3cr3t-999".to_string());
+        let st = Arc::new(st_owned);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv_st = st.clone();
+        let srv = tokio::spawn(async move {
+            if let Ok((stream, _)) = listener.accept().await {
+                handle_tcp_connection(srv_st, stream).await;
+            }
+        });
+
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (r, mut w) = stream.into_split();
+        let mut lines = BufReader::new(r).lines();
+
+        // 1. Unauthenticated `status` must be rejected
+        w.write_all(b"{\"id\":1,\"op\":\"status\"}\n")
+            .await
+            .unwrap();
+        let r1: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(r1["ok"], json!(false));
+        assert_eq!(r1["top_defects"][0]["code"], json!("UNAUTHORIZED"));
+
+        // 2. Wrong auth token must fail
+        w.write_all(b"{\"id\":2,\"op\":\"auth\",\"token\":\"wrong\"}\n")
+            .await
+            .unwrap();
+        let r2: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(r2["ok"], json!(false));
+
+        // 3. Correct auth token unlocks session
+        w.write_all(b"{\"id\":3,\"op\":\"auth\",\"token\":\"tcp-s3cr3t-999\"}\n")
+            .await
+            .unwrap();
+        let r3: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(r3["ok"], json!(true));
+
+        // 4. Subsequent `status` succeeds
+        w.write_all(b"{\"id\":4,\"op\":\"status\"}\n")
+            .await
+            .unwrap();
+        let r4: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(r4["ok"], json!(true));
+
+        drop(w);
+        drop(lines);
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_malformed_json_line_returns_error_without_dropping_connection() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_malformed_json");
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv_st = st.clone();
+        let srv = tokio::spawn(async move {
+            if let Ok((stream, _)) = listener.accept().await {
+                handle_tcp_connection(srv_st, stream).await;
+            }
+        });
+
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (r, mut w) = stream.into_split();
+        let mut lines = BufReader::new(r).lines();
+
+        w.write_all(b"{not valid json\n").await.unwrap();
+        let bad: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(bad["ok"], json!(false));
+
+        // Connection stays alive for the next valid ping
+        w.write_all(b"{\"id\":2,\"op\":\"ping\"}\n").await.unwrap();
+        let ok: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(ok["ok"], json!(true));
+
+        drop(w);
+        drop(lines);
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_dispatch_geometry_set_replace_and_inspect_commands() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_geom_dispatch");
+        let mut sess = Some("geom_w".to_string());
+        let mut last_hash = None;
+
+        let r_fill = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "fill_box", "part_id": "pad", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 3, "y1": 64, "z1": 3, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_fill["ok"], json!(true));
+
+        let r_set = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "set_blocks", "part_id": "trim", "args": { "blocks": [{"x": 0, "y": 65, "z": 0, "block": "oak_planks"}] } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_set["ok"], json!(true));
+
+        let r_rep = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "replace_blocks", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 3, "y1": 64, "z1": 3, "from": "stone_bricks", "to": "deepslate_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_rep["ok"], json!(true));
+
+        let r_insp = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 4, "op": "inspect_region", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 3, "y1": 65, "z1": 3, "mode": "stats" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_insp["ok"], json!(true));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_dispatch_roof_vault_and_curve_commands() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_arch_dispatch");
+        let mut sess = Some("arch_w".to_string());
+        let mut last_hash = None;
+
+        let r_hall = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "build_structure", "part_id": "hall", "args": { "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 9, "h": 5, "d": 7 } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_hall["ok"], json!(true));
+
+        let r_roof = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "build_structure", "part_id": "roof", "args": { "kind": "parametric_roof", "cx": 0, "y": "@hall.top_y", "cz": 0, "w": 11, "d": 9, "h": 4, "roof_block": "deepslate_tile_stairs", "gable_block": "spruce_planks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            r_roof["ok"],
+            json!(true),
+            "parametric_roof failed: {}",
+            r_roof
+        );
+
+        let r_curve = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "sculpt_curve", "part_id": "arch_rib", "args": { "points": [[-4, 64, 8], [0, 68, 8], [4, 64, 8]], "radius": 0.6, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            r_curve["ok"],
+            json!(true),
+            "sculpt_curve failed: {}",
+            r_curve
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_region_lock_blocks_foreign_agent_writes() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_region_lock");
+        let mut sess = Some("lock_w".to_string());
+        let mut last_hash = None;
+
+        let claim = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "claim_region", "args": { "agent_id": "agent_a", "x0": -10, "z0": -10, "x1": 10, "z1": 10, "note": "west wing" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(claim["ok"], json!(true), "claim_region failed: {}", claim);
+
+        // Foreign agent_b attempting to write inside [-10..10] MUST be refused
+        let blocked = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "fill_box", "part_id": "intruder", "args": { "agent_id": "agent_b", "x0": 0, "y0": 64, "z0": 0, "x1": 2, "y1": 65, "z1": 2, "block": "stone" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            blocked["ok"],
+            json!(false),
+            "foreign agent must be blocked by region lock: {}",
+            blocked
+        );
+
+        // Owning agent_a succeeds cleanly
+        let allowed = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "fill_box", "part_id": "owner_pad", "args": { "agent_id": "agent_a", "x0": 0, "y0": 64, "z0": 0, "x1": 2, "y1": 64, "z1": 2, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            allowed["ok"],
+            json!(true),
+            "owner must succeed: {}",
+            allowed
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_craft_gate_blocks_all_four_export_formats_on_defects() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_gate_all_exports");
+        let mut sess = Some("defective_w".to_string());
+        let mut last_hash = None;
+
+        // Build a ground pad plus a glaring floating cluster (blocking FLOATING_BLOCKS defect)
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "fill_box", "part_id": "ground", "args": { "x0": -4, "y0": 63, "z0": -4, "x1": 4, "y1": 63, "z1": 4, "block": "grass_block" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "fill_box", "part_id": "floater", "args": { "x0": 0, "y0": 80, "z0": 0, "x1": 2, "y1": 81, "z1": 2, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+
+        for (idx, exp_op) in [
+            "export_litematic",
+            "export_schem",
+            "export_schematic",
+            "export_world",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let r = handle_tcp_request(
+                st.clone(),
+                json!({ "id": 10 + idx, "op": exp_op, "args": { "name": "blocked_try" } }),
+                &mut sess,
+                &mut last_hash,
+            )
+            .await;
+            assert_eq!(
+                r["ok"],
+                json!(false),
+                "{exp_op} MUST be blocked by Craft Gate on floating cluster: {}",
+                r
+            );
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_anchor_refs_resolve_and_fail_loud_on_missing_part() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_anchors");
+        let mut sess = Some("anchor_w".to_string());
+        let mut last_hash = None;
+
+        let r1 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "fill_box", "part_id": "plinth", "args": { "x0": -3, "y0": 64, "z0": -3, "x1": 3, "y1": 66, "z1": 3, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r1["ok"], json!(true));
+
+        let r2 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "fill_box", "part_id": "column", "args": { "x0": "@plinth.west_x", "y0": "@plinth.top_y", "z0": "@plinth.north_z", "x1": "@plinth.west_x", "y1": 70, "z1": "@plinth.north_z", "block": "spruce_log" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r2["ok"], json!(true), "anchor expression failed: {}", r2);
+
+        // Missing part anchor must fail loud
+        let r_bad = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "fill_box", "part_id": "bad", "args": { "x0": 0, "y0": "@nonexistent.top_y", "z0": 0, "x1": 1, "y1": 70, "z1": 1, "block": "stone" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            r_bad["ok"],
+            json!(false),
+            "unresolved @anchor must fail: {}",
+            r_bad
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_txn_mark_and_txn_revert_restore_voxels_and_reject_unknown_mark() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_txn_mark");
+        let mut sess = Some("txn_w".to_string());
+        let mut last_hash = None;
+
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "fill_box", "part_id": "base", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 64, "z1": 1, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let mk = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "txn_mark", "args": { "label": "after_base" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(mk["ok"], json!(true));
+
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "fill_box", "part_id": "extra", "args": { "x0": 5, "y0": 64, "z0": 5, "x1": 6, "y1": 66, "z1": 6, "block": "gold_block" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let rev = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 4, "op": "txn_revert", "args": { "label": "after_base" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(rev["ok"], json!(true));
+        let wf = st.workflows.get_or_create(Some("txn_w"), None);
+        assert_eq!(wf.world.read().get_id(5, 64, 5), 0);
+        assert_ne!(wf.world.read().get_id(0, 64, 0), 0);
+
+        let rev_bad = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 5, "op": "txn_revert", "args": { "label": "missing_mark" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(rev_bad["ok"], json!(false));
+        assert_eq!(rev_bad["top_defects"][0]["code"], json!("UNKNOWN_MARK"));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_catalog_refspec_and_resolve_world_shorthands_dispatch() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_shorthands");
+        let mut sess = Some("short_w".to_string());
+        let mut last_hash = None;
+
+        let cat = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "catalog" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(cat["ok"], json!(true));
+        assert!(cat["data"]["tcp_super_ops"].is_array());
+
+        let rs_set = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "set_refspec", "args": { "bays": 5, "declared_pose": "front" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(rs_set["ok"], json!(true), "set_refspec failed: {}", rs_set);
+
+        let rs_get = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "get_refspec" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(rs_get["ok"], json!(true), "get_refspec failed: {}", rs_get);
+
+        let rw = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 4, "op": "resolve_world", "args": {} }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(rw["ok"], json!(true), "resolve_world failed: {}", rw);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_soften_edges_and_measure_parts_dispatch() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_soften_measure");
+        let mut sess = Some("sm_w".to_string());
+        let mut last_hash = None;
+
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "fill_box", "part_id": "a", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 4, "y1": 64, "z1": 4, "block": "grass_block" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "fill_box", "part_id": "b", "args": { "x0": 6, "y0": 64, "z0": 0, "x1": 8, "y1": 66, "z1": 4, "block": "stone_bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+
+        let mp = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "measure_parts", "args": { "a": "a", "b": "b" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(mp["ok"], json!(true), "measure_parts failed: {}", mp);
+
+        let se = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 4, "op": "soften_edges", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 4, "y1": 64, "z1": 4, "block": "moss_block" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(se["ok"], json!(true), "soften_edges failed: {}", se);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

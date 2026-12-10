@@ -2601,6 +2601,42 @@ pub fn export_litematic(
     )
 }
 
+/// Encode a slice of unsigned 32-bit palette indices as Minecraft Sponge `.schem` VarInt bytes.
+pub fn encode_varints(values: &[u32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(values.len());
+    for &raw_v in values {
+        let mut v = raw_v;
+        while (v & !0x7F) != 0 {
+            out.push(((v & 0x7F) | 0x80) as u8);
+            v >>= 7;
+        }
+        out.push(v as u8);
+    }
+    out
+}
+
+/// Pack palette indices using Litematica's tightly straddling cross-`u64` bit-packing layout.
+/// Returns `(bits_per_entry, packed_i64_longs)`.
+pub fn pack_litematica_block_states(indices: &[u32], palette_len: usize) -> (usize, Vec<i64>) {
+    let mut bits = 2usize;
+    while (1usize << bits) < palette_len.max(1) {
+        bits += 1;
+    }
+    let total_longs = (indices.len() * bits).div_ceil(64);
+    let mut packed_u64 = vec![0u64; total_longs.max(1)];
+    for (i, &val) in indices.iter().enumerate() {
+        let start_bit = i * bits;
+        let li = start_bit >> 6;
+        let bo = start_bit & 63;
+        let v = val as u64;
+        packed_u64[li] |= v << bo;
+        if bo + bits > 64 {
+            packed_u64[li + 1] |= v >> (64 - bo);
+        }
+    }
+    (bits, packed_u64.into_iter().map(|v| v as i64).collect())
+}
+
 pub fn export_litematic_with_version(
     world: &World,
     bounds_opt: Option<[i32; 6]>,
@@ -2683,23 +2719,7 @@ pub fn export_litematic_with_version(
         }
     }
 
-    let mut bits = 2usize;
-    while (1usize << bits) < pal_specs.len() {
-        bits += 1;
-    }
-    let total_longs = (vol * bits).div_ceil(64);
-    let mut packed_u64 = vec![0u64; total_longs.max(1)];
-    for (i, &val) in raw_indices.iter().enumerate() {
-        let start_bit = i * bits;
-        let li = start_bit >> 6;
-        let bo = start_bit & 63;
-        let v = val as u64;
-        packed_u64[li] |= v << bo;
-        if bo + bits > 64 {
-            packed_u64[li + 1] |= v >> (64 - bo);
-        }
-    }
-    let packed_i64: Vec<i64> = packed_u64.into_iter().map(|v| v as i64).collect();
+    let (_bits, packed_i64) = pack_litematica_block_states(&raw_indices, pal_specs.len());
 
     let safe_name = sanitize_export_name(world, name_override);
     let now_ms = SystemTime::now()
@@ -3726,6 +3746,347 @@ mod tests {
                 .contains("could not sniff Minecraft DataVersion")
         );
 
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_large_palette_over_260_blocks_litematic_and_mca_cross_u64_roundtrip() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_largepal_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        // Generate > 260 distinct blockstates (forces 9-bit palette > 256 in both .litematic & Anvil .mca!)
+        let mut placed: Vec<(i32, i32, i32, String)> = Vec::new();
+        let woods = [
+            "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry",
+            "bamboo",
+        ];
+        let facings = ["north", "south", "east", "west"];
+        let halves = ["top", "bottom"];
+        let shapes = ["straight", "inner_left", "inner_right", "outer_left"];
+        let mut idx = 0i32;
+        for wood in woods {
+            for f in facings {
+                for h in halves {
+                    for sh in shapes {
+                        let spec = format!(
+                            "minecraft:{wood}_stairs[facing={f},half={h},shape={sh},waterlogged=false]"
+                        );
+                        let bid = w.palette.get_or_insert(&spec);
+                        let x = idx % 16;
+                        let z = (idx / 16) % 16;
+                        let y = 64 + (idx / 256);
+                        w.set_id(x, y, z, bid);
+                        placed.push((x, y, z, spec));
+                        idx += 1;
+                    }
+                }
+            }
+        }
+        assert!(placed.len() >= 288);
+
+        let lit = export_litematic(
+            &w,
+            None,
+            &tmp,
+            Some("big_pal_lit"),
+            Some(McVersion::V1_21_11),
+        )
+        .expect("export large-palette litematic");
+        let anvil = export_world_mc12111(
+            &w,
+            &tmp,
+            &assets,
+            Some("big_pal_mca"),
+            Some(McVersion::V1_21_11),
+        )
+        .expect("export large-palette mca");
+
+        for (label, path, offset) in [
+            ("litematic", std::path::PathBuf::from(&lit.path), [0, 64, 0]),
+            ("mca", std::path::PathBuf::from(&anvil.world_dir), [0, 0, 0]),
+        ] {
+            let opts = crate::import_world::ImportOptions {
+                offset,
+                clear_first: true,
+                ..Default::default()
+            };
+            let mut dst = World::new(&assets);
+            crate::import_world::import_world_or_schem(&mut dst, &path, &opts)
+                .unwrap_or_else(|e| panic!("{label} reimport failed: {e}"));
+            for &(x, y, z, ref expected_spec) in &placed {
+                let got = &dst.palette.vis(dst.get_id(x, y, z)).full_spec;
+                assert_eq!(got, expected_spec, "{label} mismatch at ({x},{y},{z})");
+            }
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_version_downgrade_matrix_1201_1211_12111_263_across_formats() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_vermat_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        for (x, spec) in [
+            (0, "minecraft:pale_oak_planks"),
+            (1, "minecraft:tuff_bricks"),
+            (2, "minecraft:iron_chain[axis=y]"),
+            (3, "minecraft:short_grass"),
+        ] {
+            let id = w.palette.get_or_insert(spec);
+            w.set_id(x, 64, 0, id);
+        }
+
+        for ver in [
+            McVersion::V1_20_1,
+            McVersion::V1_21_1,
+            McVersion::V1_21_11,
+            McVersion::V26_3,
+        ] {
+            let tag = ver.as_str().replace('.', "_");
+            let lit = export_litematic(&w, None, &tmp, Some(&format!("v_{tag}")), Some(ver))
+                .unwrap_or_else(|e| panic!("litematic {ver:?} failed: {e}"));
+            assert_eq!(lit.mc_version, ver.as_str());
+            assert_eq!(lit.data_version, Some(ver.data_version()));
+            let schem = export_schem_v3(&w, None, &tmp, Some(&format!("s_{tag}")), Some(ver))
+                .unwrap_or_else(|e| panic!("schem {ver:?} failed: {e}"));
+            assert_eq!(schem.mc_version, ver.as_str());
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_negative_chunk_coordinates_mca_litematic_schem_roundtrip() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_negchunk_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        let gold = w.palette.get_or_insert("minecraft:gold_block");
+        let lapis = w.palette.get_or_insert("minecraft:lapis_block");
+        // Spans negative chunks (-3, -2) -> region r.-1.-1.mca AND (-35, -35) -> r.-1.-1.mca
+        w.set_id(-35, 64, -20, gold);
+        w.set_id(-1, 65, -1, lapis);
+
+        let anvil = export_world_mc12111(
+            &w,
+            &tmp,
+            &assets,
+            Some("neg_mca"),
+            Some(McVersion::V1_21_11),
+        )
+        .expect("export neg mca");
+        assert!(
+            Path::new(&anvil.world_dir)
+                .join("region")
+                .join("r.-1.-1.mca")
+                .is_file(),
+            "negative coords must write r.-1.-1.mca"
+        );
+        let mut dst = World::new(&assets);
+        let opts = crate::import_world::ImportOptions {
+            clear_first: true,
+            ..Default::default()
+        };
+        crate::import_world::import_world_or_schem(&mut dst, Path::new(&anvil.world_dir), &opts)
+            .expect("reimport neg mca");
+        assert_eq!(
+            dst.palette.vis(dst.get_id(-35, 64, -20)).base_name,
+            "gold_block"
+        );
+        assert_eq!(
+            dst.palette.vis(dst.get_id(-1, 65, -1)).base_name,
+            "lapis_block"
+        );
+
+        let lit = export_litematic(&w, None, &tmp, Some("neg_lit"), Some(McVersion::V1_21_11))
+            .expect("export neg litematic");
+        let mut dst_l = World::new(&assets);
+        crate::import_world::import_world_or_schem(&mut dst_l, Path::new(&lit.path), &opts)
+            .expect("reimport neg litematic");
+        assert!(dst_l.chunks.values().map(|c| c.non_air).sum::<usize>() >= 2);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_empty_world_exports_return_clean_result_without_panic() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_empty_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let w = World::new(&assets);
+        // Empty worlds must return clean Err or clean Ok — never panic
+        assert!(export_litematic(&w, None, &tmp, Some("empty_lit"), None).is_err());
+        assert!(export_schem_v3(&w, None, &tmp, Some("empty_schem"), None).is_err());
+        assert!(export_legacy_schematic(&w, None, &tmp, Some("empty_legacy")).is_err());
+        let anvil = export_world_mc12111(&w, &tmp, &assets, Some("empty_mca"), None);
+        assert!(
+            anvil.is_ok(),
+            "empty Anvil export should produce valid void save"
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_legacy_schematic_112_roundtrip_stairs_logs_slabs_wool() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_leg112_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        let samples = [
+            (0, "minecraft:stone_bricks"),
+            (1, "minecraft:oak_stairs[facing=east,half=bottom]"),
+            (2, "minecraft:oak_log[axis=x]"),
+            (3, "minecraft:red_wool"),
+            (4, "minecraft:cobblestone_slab[type=top]"),
+        ];
+        for (x, spec) in samples {
+            let id = w.palette.get_or_insert(spec);
+            w.set_id(x, 64, 0, id);
+        }
+        let leg =
+            export_legacy_schematic(&w, None, &tmp, Some("leg_test")).expect("export .schematic");
+        assert!(Path::new(&leg.path).is_file());
+        let mut dst = World::new(&assets);
+        let opts = crate::import_world::ImportOptions {
+            offset: [0, 64, 0],
+            clear_first: true,
+            ..Default::default()
+        };
+        let (rep, _, _) =
+            crate::import_world::import_world_or_schem(&mut dst, Path::new(&leg.path), &opts)
+                .expect("reimport .schematic");
+        assert_eq!(rep.blocks_placed, 5);
+        assert_eq!(dst.palette.vis(dst.get_id(3, 64, 0)).base_name, "red_wool");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_schem_v3_biomes_and_block_entities_roundtrip() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_schemv3_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        let sign = w.palette.get_or_insert("minecraft:oak_sign[rotation=4]");
+        w.set_id(0, 64, 0, sign);
+        w.block_entities.insert(
+            (0, 64, 0),
+            crate::world::BlockEntityData {
+                kind: "sign".into(),
+                front_lines: vec!["SchemV3".into(), "OK".into(), "".into(), "".into()],
+                ..Default::default()
+            },
+        );
+        let cherry = w.get_or_insert_biome("minecraft:cherry_grove");
+        if let Some(col) = w.chunks.get_mut(&(0, 0)) {
+            col.biomes = [cherry; 16];
+        }
+        let sc = export_schem_v3(&w, None, &tmp, Some("sv3_rt"), Some(McVersion::V1_21_11))
+            .expect("export schem v3");
+        assert!(sc.block_entities >= 1);
+
+        let mut dst = World::new(&assets);
+        let opts = crate::import_world::ImportOptions {
+            offset: [0, 64, 0],
+            clear_first: true,
+            ..Default::default()
+        };
+        crate::import_world::import_world_or_schem(&mut dst, Path::new(&sc.path), &opts)
+            .expect("reimport schem v3");
+        assert_eq!(
+            dst.block_entities.get(&(0, 64, 0)).unwrap().front_lines[0],
+            "SchemV3"
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_full_vertical_height_span_negative_y_to_high_y_anvil_roundtrip() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_yspan_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        let deep = w.palette.get_or_insert("minecraft:deepslate_bricks");
+        let high = w.palette.get_or_insert("minecraft:quartz_block");
+        w.set_id(2, -60, 2, deep);
+        w.set_id(2, 260, 2, high);
+
+        let anvil = export_world_mc12111(
+            &w,
+            &tmp,
+            &assets,
+            Some("tall_mca"),
+            Some(McVersion::V1_21_11),
+        )
+        .expect("export tall mca");
+        let mut dst = World::new(&assets);
+        let opts = crate::import_world::ImportOptions {
+            clear_first: true,
+            ..Default::default()
+        };
+        crate::import_world::import_world_or_schem(&mut dst, Path::new(&anvil.world_dir), &opts)
+            .expect("reimport tall mca");
+        assert_eq!(
+            dst.palette.vis(dst.get_id(2, -60, 2)).base_name,
+            "deepslate_bricks"
+        );
+        assert_eq!(
+            dst.palette.vis(dst.get_id(2, 260, 2)).base_name,
+            "quartz_block"
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_negative_coordinate_block_entities_preserved_across_mca_and_litematic() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_exp_negbe_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = World::new(&assets);
+        let sign = w.palette.get_or_insert("minecraft:spruce_sign[rotation=0]");
+        w.set_id(-18, 64, -7, sign);
+        w.block_entities.insert(
+            (-18, 64, -7),
+            crate::world::BlockEntityData {
+                kind: "sign".into(),
+                front_lines: vec!["NegCoord".into(), "-18,-7".into(), "".into(), "".into()],
+                ..Default::default()
+            },
+        );
+        let anvil = export_world_mc12111(
+            &w,
+            &tmp,
+            &assets,
+            Some("neg_be_mca"),
+            Some(McVersion::V1_21_11),
+        )
+        .expect("export neg be mca");
+        let mut dst = World::new(&assets);
+        let opts = crate::import_world::ImportOptions {
+            clear_first: true,
+            ..Default::default()
+        };
+        crate::import_world::import_world_or_schem(&mut dst, Path::new(&anvil.world_dir), &opts)
+            .expect("reimport neg be mca");
+        assert_eq!(
+            dst.block_entities.get(&(-18, 64, -7)).unwrap().front_lines[0],
+            "NegCoord"
+        );
         let _ = fs::remove_dir_all(&tmp);
     }
 }

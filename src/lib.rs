@@ -31,6 +31,7 @@ pub mod import_world;
 pub mod interior;
 pub mod io_guard;
 pub mod library;
+pub mod lock_order;
 pub mod macro_arch;
 pub mod mapart;
 pub mod mc_version;

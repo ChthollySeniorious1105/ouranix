@@ -895,6 +895,9 @@ mod tests {
             capture_dedup: st.capture_dedup.clone(),
             weak_ledger: st.weak_ledger.clone(),
             mutation_ledger: Arc::new(MutationLedger::new()),
+            auth_exchange: Arc::new(parking_lot::Mutex::new(
+                crate::server::AuthExchangeStore::new(),
+            )),
         });
         let _ = handle_mcp_payload_with_profile(
             st_file,

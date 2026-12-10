@@ -315,8 +315,8 @@ fn build_isolated_replay_state(data_dir: &Path) -> (Arc<AppState>, PathBuf) {
     );
     let lib_mgr =
         crate::library::AssetLibrary::init(library_dir, assets_dir.clone(), Some(&mod_reg));
-    let mods = Arc::new(RwLock::new(mod_reg));
-    let library = Arc::new(RwLock::new(lib_mgr));
+    let mods = Arc::new(crate::lock_order::ModsRwLock::new(mod_reg));
+    let library = Arc::new(crate::lock_order::LibraryRwLock::new(lib_mgr));
     let workflows = WorkflowManager::init(assets_dir.clone(), projects_dir, mods.clone());
 
     let state = Arc::new(AppState {
@@ -343,6 +343,9 @@ fn build_isolated_replay_state(data_dir: &Path) -> (Arc<AppState>, PathBuf) {
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
     });
     (state, scratch)
 }

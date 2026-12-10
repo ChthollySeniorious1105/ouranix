@@ -9,7 +9,7 @@
 
 | Profile | Endpoint / Transport | Payload | Best For |
 | --- | --- | --- | --- |
-| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (14 core tools + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
+| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (15 tools: 14 core + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
 | **`weak` + Pure-TCP** | `tcp://127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) or `http://127.0.0.1:7860/mcp?profile=weak` | 0 MCP schema overhead (TCP) / ~14 KB (14 tools HTTP) | Fast/lightweight models (DeepSeek, Qwen-Flash, GLM, Flash-Lite). Enforces `assert_craft_pass()` export gate, `part_id` elevation ledger (`@part.top_y`, `@part.roof_y`), `pipe` batching, and `txn_mark`/`txn_revert`. |
 | **`full`** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 51 tools) | Large-context reasoning agents that want all 51 schemas upfront. |
 

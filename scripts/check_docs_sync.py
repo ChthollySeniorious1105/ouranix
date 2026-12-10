@@ -199,6 +199,12 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
         errors.append("SECURITY.md does not document Content-Security-Policy")
     if "/api/auth/session" not in sec_md or "/api/auth/session" not in sec_rs:
         errors.append("POST /api/auth/session must exist in both src/server/security.rs and SECURITY.md")
+    if "/api/auth/exchange" not in sec_md or "/api/auth/exchange" not in sec_rs:
+        errors.append("POST /api/auth/exchange must exist in both src/server/security.rs and SECURITY.md")
+    if "QUERY_TOKEN_REMOVED" not in sec_md or "QUERY_TOKEN_REMOVED" not in sec_rs:
+        errors.append("QUERY_TOKEN_REMOVED must exist in both src/server/security.rs and SECURITY.md")
+    if "Deprecated `?token=` query login used" in sec_rs:
+        errors.append("Legacy `/?token=` browser login path must remain removed from src/server/security.rs")
 
     # 2b. Strict zero-`unsafe-inline` script-src CSP & zero inline HTML event handlers
     if "script-src 'self' 'unsafe-inline'" in sec_rs:
@@ -355,7 +361,26 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if re.search(r'["\']atlas\.png["\']', txt):
             errors.append(f"{rel} still references bundled 'atlas.png'; releases must not redistribute Mojang textures")
 
-    for req_doc in ("THIRD_PARTY_NOTICES.md", "licenses/third-party-licenses.json", "licenses/THREEJS-LICENSE.txt", "docs/PROVENANCE.md", "docs/SECURITY.md", "docs/CONTRIBUTING.md"):
+    for req_doc in (
+        "THIRD_PARTY_NOTICES.md",
+        "licenses/third-party-licenses.json",
+        "licenses/THREEJS-LICENSE.txt",
+        "docs/PROVENANCE.md",
+        "docs/SECURITY.md",
+        "docs/CONTRIBUTING.md",
+        "docs/VIDEOS.md",
+        "deny.toml",
+        "showcase/README.md",
+        "showcase/TEMPLATE.md",
+        "repro/README.md",
+        "repro/TEMPLATE.md",
+        "tasks/README.md",
+        "tasks/_template/TASK_TEMPLATE.json",
+        "skills/README.md",
+        "skills/_template/SKILL.md",
+        "bench/reports/README.md",
+        "bench/reports/TEMPLATE.md",
+    ):
         p = ROOT / req_doc
         if not p.is_file():
             errors.append(f"Missing required compliance/dev document: {req_doc}")
@@ -649,6 +674,96 @@ def check_web_i18n_sync(errors: list[str]) -> None:
             )
 
 
+def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: int) -> None:
+    """Prose Number Linter: extract canonical counts from Rust/Python sources of truth and
+    verify every user-facing doc and manual HTML has zero numeric contradictions."""
+    from build_skills import discover_skills  # noqa: E402
+
+    proto_rs = (ROOT / "src" / "mcp" / "protocol.rs").read_text(encoding="utf-8", errors="ignore")
+    m_prog = re.search(r"const PROGRESSIVE_CORE_TOOLS:\s*&\[&str\]\s*=\s*&\[(.*?)\];", proto_rs, flags=re.S)
+    if not m_prog:
+        errors.append("Could not parse PROGRESSIVE_CORE_TOOLS from src/mcp/protocol.rs")
+        return
+    prog_core = len(re.findall(r'"ouranix_[a-z0-9_]+"', m_prog.group(1)))
+    prog_total = prog_core + 1  # +1 for ouranix_discover_tools
+
+    reg_rs = (ROOT / "src" / "mcp" / "registry.rs").read_text(encoding="utf-8", errors="ignore")
+    m_cv = re.search(r'pub const CONTRACT_VERSION:\s*&str\s*=\s*"([^"]+)";', reg_rs)
+    if not m_cv:
+        errors.append("Could not parse CONTRACT_VERSION from src/mcp/registry.rs")
+        return
+    contract_ver = m_cv.group(1)
+
+    n_skills = len(discover_skills())
+
+    prose_docs = (
+        "README.md",
+        "README.zh-CN.md",
+        "docs/DESIGN.md",
+        "docs/MANUAL.md",
+        "docs/CONTRIBUTING.md",
+        "web/manual.html",
+        "llms.txt",
+        "configs/README_WORKFLOWS.md",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+    )
+
+    # Patterns catching explicit claims tied to progressive / weak / skills / contract_version
+    prog_claim_re = re.compile(
+        r"(?:progressive|渐进)[^。\n;]{0,45}?\b(\d+)\s*(?:tools?\b|-tool\b|个?工具)",
+        flags=re.I,
+    )
+    weak_claim_re = re.compile(
+        r"(?:weak|弱模型)[^。\n;]{0,35}?\b(\d+)\s*(?:tools?\b|-tool\b|个?(?:精简|核心)?工具)",
+        flags=re.I,
+    )
+    skill_claim_re = re.compile(
+        r"\b(\d+)\s*(?:official\s+)?(?:built-in\s+)?skills\b|(\d+)\s*(?:套|个)\s*(?:官方|内置)?\s*Skill",
+        flags=re.I,
+    )
+    contract_re = re.compile(r'contract_version["\']?\s*[:=]\s*["\']?(\d+\.\d+\.\d+)["\']?')
+    # Catch ambiguous standalone "14 core + ouranix_discover_tools" without stating total 15
+    ambig_prog_re = re.compile(r"\(14\s*(?:core\s*tools?|核心工具)\s*\+\s*`?ouranix_discover_tools`?", flags=re.I)
+
+    for rel in prose_docs:
+        p = ROOT / rel
+        if not p.is_file():
+            errors.append(f"Prose linter missing doc: {rel}")
+            continue
+        for ln_no, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            for m in prog_claim_re.finditer(line):
+                val = int(m.group(1))
+                # Allow either progressive total (15), progressive core (14) if paired with discover, or full (51) when describing "all 51"
+                if val not in (prog_total, n_flagship):
+                    errors.append(
+                        f"{rel}:{ln_no} progressive tool count '{m.group(0)}' contradicts code truth "
+                        f"(PROGRESSIVE_TOTAL={prog_total} = {prog_core} core + discover, FULL={n_flagship})"
+                    )
+            for m in weak_claim_re.finditer(line):
+                val = int(m.group(1))
+                if val != n_weak:
+                    errors.append(
+                        f"{rel}:{ln_no} weak-mode tool count '{m.group(0)}' contradicts src/weak_mode.rs ({n_weak})"
+                    )
+            for m in skill_claim_re.finditer(line):
+                val = int(m.group(1) or m.group(2))
+                # Ignore explicit subset counts like "8 style skills" / "11 main/style" when total 12 is stated on the same line
+                if val != n_skills and str(n_skills) not in line and "style" not in line.lower() and "风格" not in line:
+                    errors.append(
+                        f"{rel}:{ln_no} skill count '{m.group(0)}' contradicts scripts/build_skills.py ({n_skills} skills)"
+                    )
+            for m in contract_re.finditer(line):
+                if m.group(1) != contract_ver:
+                    errors.append(
+                        f"{rel}:{ln_no} contract_version '{m.group(1)}' contradicts src/mcp/registry.rs ({contract_ver})"
+                    )
+            if ambig_prog_re.search(line) and str(prog_total) not in line:
+                errors.append(
+                    f"{rel}:{ln_no} uses ambiguous progressive phrasing without total '{prog_total}' "
+                    f"(use `{prog_total} tools ({prog_core} core + ouranix_discover_tools)` / `{prog_total} 个工具（{prog_core} 核心 + ouranix_discover_tools）`)"
+                )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
     ap.add_argument(
@@ -664,6 +779,7 @@ def main() -> int:
     n_weak = check_weak_manifest(errors)
     check_security_doc_code_alignment(errors)
     check_manuals_and_brand_hygiene(errors)
+    check_prose_number_consistency(errors, n_flagship, n_weak)
     check_web_i18n_sync(errors)
     check_zero_mojang_assets(errors)
     cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)

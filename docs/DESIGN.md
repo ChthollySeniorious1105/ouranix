@@ -31,7 +31,7 @@ Mojang EULA 禁止再分发 Minecraft 客户端美术资产。Ouranix 在法律�
 ### 为什么默认 `/mcp` 不再一次性吐出 51 个全量 Schema？
 全量 51 个 MCP 工具的 JSON Schema 约 `100 KB`，每次对话都会挤占上下文窗口，且显著提高中小模型选错工具、编造参数名的概率。Ouranix 将 AI 接口拆成三档：
 
-1. **`progressive`（默认 `/mcp`，15 工具）**：仅首屏暴露 14 个核心高频工具 + `ouranix_discover_tools` 按需发现器（支持按 `(tool, kind|action|preset)` 精准返回 `<= 2 KB` 扁平子 Schema + 可运行示例）；全部 51 个工具依然可直接调用，兼顾上下文经济性与完整能力。
+1. **`progressive`（默认 `/mcp`，15 个工具：14 核心 + `ouranix_discover_tools`）**：首屏仅暴露 14 个核心高频工具与 `ouranix_discover_tools` 按需发现器（支持按 `(tool, kind|action|preset)` 精准返回 `<= 2 KB` 扁平子 Schema + 可运行示例）；全部 51 个工具依然可直接调用，兼顾上下文经济性与完整能力。
 2. **`weak` + Pure-TCP `:7861`**：面向轻量/快模型（DeepSeek / Qwen-Flash / GLM 等）。Pure-TCP NDJSON 长连接彻底省去 MCP JSON-RPC 协议与 Schema 开销，同时在引擎侧提供三项「防幻觉护栏」：
    - **命名部件锚点台账（`part_id`）**：每次落成部件自动记录精确包围盒，后续部件只需传 `"y": "@hall.roof_y"` 或 `"@plinth.top_y"`，从根源消灭坐标算错导致的悬空/穿模；
    - **批量管道与事务回滚**：`pipe` 单次往返完成一组关联操作，`txn_mark` / `txn_revert` 支持失败秒级撤回；

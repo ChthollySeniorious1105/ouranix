@@ -73,13 +73,14 @@ Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`park
 **Strict Lock-Order & Off-Lock Parsing Invariants**:
 
 - Read-only / paste / scatter flows may read `library` before writing `world` (`library.read -> world.write`).
-- Save flows (`ouranix_template(action="save")`) extract a standalone staged `World` snapshot under `world.read` + `mods.read`, **drop both locks completely**, and only then acquire `library.write` to write files and thumbnails. This prevents ABBA deadlocks and keeps disk I/O off the world lock.
+- Debug/test builds enforce the ascending lock hierarchy (`Library (10)` -> `Mods (20)` -> `World (30)`) and forbid disk I/O under `world` lock at runtime via `src/lock_order.rs` (`RankedRwLock`, `assert_no_world_lock_for_io`, plus `parking_lot` deadlock detection).
+- Save flows (`ouranix_template(action="save")`) extract a standalone staged `World` snapshot under `mods.read` -> `world.read`, **drop both locks completely**, and only then acquire `library.write` to write files and thumbnails. This prevents ABBA deadlocks and keeps disk I/O off the world lock.
 - Heavy binary upload endpoints (`api_voxel_bin`, `api_import_schematic`, `api_inspect_schematic_header`, `api_import_mod`, capped at 256 MiB) decompress and parse OVOX / NBT payloads completely **off-lock inside `tokio::task::spawn_blocking`** before briefly acquiring `world.write()`.
 
 ## Security & Reliability Boundaries
 
 - **HTTP Layer (`src/server/security.rs`)**:
-  - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (supporting `Bearer`, `X-Ouranix-Token`, `?token=` -> `303` strip, `POST /api/auth/session`, and `HttpOnly` cookie).
+  - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (header/cookie-only `Bearer` / `X-Ouranix-Token` / `HttpOnly` cookie, `POST /api/auth/session`, and single-use short-TTL `POST /api/auth/exchange` -> `/?code=<nonce>` `303` strip; legacy `?token=` query auth is rejected on all routes).
   - Enforces bounded in-flight concurrency (`Semaphore(64)`) and socket-peer token-bucket rate limiting (honoring rightmost `X-Forwarded-For` only under explicit `--trusted-proxy`).
   - `catch_panic_middleware`: catches unwindable panics per-request and returns JSON `500` without leaking panic payloads or internal paths.
 - **Path & I/O Guardrails (`src/io_guard.rs`)**:

@@ -21,6 +21,7 @@ harness = false
 [features]
 default = ["embed-web"]
 embed-web = []
+lock-debug = ["parking_lot/deadlock_detection"]
 
 [dependencies]
 axum = { version = "0.8", features = ["ws", "json"] }
@@ -42,6 +43,10 @@ ureq = { version = "3", default-features = false, features = ["rustls-no-provide
 # Note: wgpu 24 unconditionally enables `wgc/vulkan` on Windows & Linux via target-cfg dependencies.
 wgpu = { version = "24", default-features = false, features = ["dx12", "metal", "wgsl"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+parking_lot = { version = "0.12", features = ["deadlock_detection"] }
+proptest = "1"
 
 [profile.release]
 opt-level = 3

@@ -79,11 +79,11 @@ fn test_mcp_batch_and_standard_probe_methods() {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_mcp_universal");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -113,6 +113,9 @@ fn test_mcp_batch_and_standard_probe_methods() {
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -235,11 +238,11 @@ fn test_v114_self_healing_error_hints_and_capture_dedup() {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_v114_dx_upgrades");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -269,6 +272,9 @@ fn test_v114_self_healing_error_hints_and_capture_dedup() {
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -362,11 +368,11 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_v120_weak_profile");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -396,6 +402,9 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Flagship Full profile still returns exact 51 tools & zero _weak_coach!
@@ -581,11 +590,11 @@ fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
                 crate::projects::now_unix()
             ));
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -615,6 +624,9 @@ fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // Seed world with a small solid block and save initial asset so paste/scatter has a real target
@@ -682,14 +694,14 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
                 std::process::id()
             ));
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(parking_lot::RwLock::new(
+            let mods = Arc::new(crate::lock_order::ModsRwLock::new(
                 crate::mods::ModRegistry::init_with_auto_mc_jar(
                     assets.clone(),
                     tmp.join("mods"),
                     false,
                 ),
             ));
-            let lib = Arc::new(parking_lot::RwLock::new(
+            let lib = Arc::new(crate::lock_order::LibraryRwLock::new(
                 crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
             ));
             let workflows =
@@ -720,6 +732,9 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
                 capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
                 weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
+        auth_exchange: Arc::new(parking_lot::Mutex::new(
+            crate::server::AuthExchangeStore::new(),
+        )),
             });
 
             // 1. Missing required param -> structured {code, message, fix}

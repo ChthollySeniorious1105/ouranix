@@ -100,7 +100,7 @@ Or add the Streamable HTTP MCP endpoint manually (run `./ouranix setup <client>`
 }
 ```
 
-- Default `/mcp` serves **`?profile=progressive`** (14 core tools + `ouranix_discover_tools`, ~16 KB schema; all 51 native tools remain directly callable or discoverable on demand).
+- Default `/mcp` serves **`?profile=progressive`** (15 tools: 14 core + `ouranix_discover_tools`, ~16 KB schema; all 51 native tools remain directly callable or discoverable on demand).
 - Load all 51 tools upfront with `?profile=full`; for lightweight or fast models, use Pure-TCP `:7861` or `?profile=weak` (14 tools with explicit `kind` enums). See [`llms.txt`](llms.txt) for full agent instructions.
 
 <details>
@@ -156,8 +156,9 @@ Ouranix is optimized for **AI-agent developers, server admins, map makers, and t
 
 ## Community & Documentation
 
-- **QQ Group: `1134551346`** (troubleshooting, build showcases, release alerts) · **GitHub**: [Issues](https://github.com/ChthollySeniorious1105/ouranix/issues) · **Bilibili**: [Live Walkthrough](https://www.bilibili.com/video/BV19ckyzBEWT/) | [Render Showcase](https://www.bilibili.com/video/BV1pnkhzEEj2/)
-- **Documentation**: [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`docs/MANUAL.md`](docs/MANUAL.md) (full manual) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing)
+- **QQ Group: `1134551346`** (troubleshooting, build showcases, release alerts) · **GitHub**: [Issues](https://github.com/ChthollySeniorious1105/ouranix/issues) · **Videos**: [`docs/VIDEOS.md`](docs/VIDEOS.md) ([Live Walkthrough](https://www.bilibili.com/video/BV19ckyzBEWT/) | [Render Showcase](https://www.bilibili.com/video/BV1pnkhzEEj2/))
+- **Contribute (No Rust Required)**: [`showcase/`](showcase/README.md) (build showcases) | [`repro/`](repro/README.md) (minimal `< 200 KB` bug reproducers) | [`tasks/`](tasks/README.md) (external `verify.py` benchmark tasks) | [`skills/`](skills/README.md) (architectural style skills) | [`bench/reports/`](bench/reports/README.md) (independent third-party benchmark reruns)
+- **Documentation**: [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`docs/MANUAL.md`](docs/MANUAL.md) (full manual) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing) | [`TODO.md`](TODO.md) (roadmap)
 
 <details>
 <summary>Compatibility, Brand History & Known Limitations</summary>

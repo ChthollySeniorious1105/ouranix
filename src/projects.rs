@@ -23,6 +23,7 @@ pub fn now_unix() -> u64 {
 /// optionally preserves and fsyncs the previous version as `<path>.bak`, and atomically renames
 /// into place with short retry backoff for transient Windows Defender / indexer locks.
 pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<(), String> {
+    crate::lock_order::assert_no_world_lock_for_io("write_file_atomic");
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Create dir failed: {}", e))?;
     }
@@ -128,19 +129,68 @@ pub struct CorruptedWorldEntry {
     pub recovery_hint: String,
 }
 
-/// Fast non-destructive integrity check for an `.ouranix` / `.ouranos` binary payload (`OUR2` / `OUR3` + zlib stream).
-pub fn validate_ovz_bytes_integrity(data: &[u8]) -> Result<(), String> {
+/// Explicit `.ouranix` format version constants (v1=`OUR2`, v2–v4=`OUR3`, v5=`OUR4` + Tagged TLV).
+pub const OVZ_FORMAT_VERSION_V5: u16 = 5;
+pub const OVZ_MAX_SUPPORTED_FORMAT_VERSION: u16 = OVZ_FORMAT_VERSION_V5;
+
+/// Tagged TLV section identifiers for `OUR4` (`formatVersion = 5`) forward-compatible containers.
+pub const OVZ_TLV_BLOCK_ENTITIES: u16 = 0x0001;
+pub const OVZ_TLV_ANNOTATIONS: u16 = 0x0002;
+pub const OVZ_TLV_DISPLAY_ENTITIES: u16 = 0x0003;
+pub const OVZ_TLV_VERSION_META: u16 = 0x0004;
+pub const OVZ_TLV_EMBEDDED_HEADS: u16 = 0x0005;
+pub const OVZ_TLV_VANILLA_ENTITIES: u16 = 0x0006;
+pub const OVZ_TLV_PARTS: u16 = 0x0007;
+pub const OVZ_TLV_VARIANTS: u16 = 0x0008;
+pub const OVZ_TLV_REFSPEC: u16 = 0x0009;
+
+/// Inspect `.ouranix` binary header magic and return logical format family:
+/// - `OUR2` -> `1`
+/// - `OUR3` -> `3` (covers v2–v4 sequential JSON tails)
+/// - `OUR4` -> explicit `u16` `formatVersion` stored at bytes `4..6` (`5`+)
+pub fn inspect_ovz_format_version(data: &[u8]) -> Result<u16, String> {
     if data.len() < 8 {
         return Err(format!(
-            "File too small ({} bytes; expected >= 8-byte OUR2/OUR3 header)",
+            "File too small ({} bytes; expected >= 8-byte OUR2/OUR3/OUR4 header)",
             data.len()
         ));
     }
-    if !matches!(&data[0..4], b"OUR2" | b"OUR3") {
-        return Err("Invalid magic header (expected OUR2 or OUR3)".to_string());
+    match &data[0..4] {
+        b"OUR2" => Ok(1),
+        b"OUR3" => Ok(3),
+        b"OUR4" => {
+            if data.len() < 12 {
+                return Err(format!(
+                    "Truncated OUR4 header ({} bytes; expected >= 12 bytes)",
+                    data.len()
+                ));
+            }
+            let fmt_ver = u16::from_le_bytes([data[4], data[5]]);
+            if fmt_ver < OVZ_FORMAT_VERSION_V5 || fmt_ver > OVZ_MAX_SUPPORTED_FORMAT_VERSION {
+                return Err(format!(
+                    "Unsupported .ouranix OUR4 formatVersion {} (this build supports v5..=v{}; upgrade Ouranix to open newer snapshots)",
+                    fmt_ver, OVZ_MAX_SUPPORTED_FORMAT_VERSION
+                ));
+            }
+            Ok(fmt_ver)
+        }
+        magic => Err(format!(
+            "Unsupported .ouranix snapshot magic {:?} (expected OUR2, OUR3, or OUR4)",
+            String::from_utf8_lossy(magic)
+        )),
     }
+}
+
+/// Fast non-destructive integrity check for an `.ouranix` / `.ouranos` binary payload (`OUR2` / `OUR3` / `OUR4` + zlib stream).
+pub fn validate_ovz_bytes_integrity(data: &[u8]) -> Result<(), String> {
+    let fmt_ver = inspect_ovz_format_version(data)?;
+    let zlib_offset = if fmt_ver >= OVZ_FORMAT_VERSION_V5 {
+        8usize
+    } else {
+        4usize
+    };
     let raw = crate::io_guard::read_zlib_bounded(
-        &data[4..],
+        &data[zlib_offset..],
         crate::io_guard::MAX_DECOMPRESSED_WORLD_SNAP_BYTES,
         "ouranix_snapshot",
     )?;
@@ -298,7 +348,7 @@ pub struct WorkflowSummary {
 pub struct WorkflowEntry {
     pub id: String,
     pub title: RwLock<String>,
-    pub world: Arc<RwLock<World>>,
+    pub world: Arc<crate::lock_order::WorldRwLock<World>>,
     pub tx_ws: broadcast::Sender<WsEvent>,
     pub status: RwLock<String>,
     pub last_activity: RwLock<String>,
@@ -323,7 +373,7 @@ impl WorkflowEntry {
         id: String,
         title: String,
         assets_dir: &Path,
-        mods: Option<&Arc<RwLock<crate::mods::ModRegistry>>>,
+        mods: Option<&Arc<crate::lock_order::ModsRwLock<crate::mods::ModRegistry>>>,
         loaded: bool,
     ) -> Self {
         let allow_auto = mods.map(|m| m.read().allow_auto_mc_jar).unwrap_or(true);
@@ -338,7 +388,7 @@ impl WorkflowEntry {
         Self {
             id,
             title: RwLock::new(title),
-            world: Arc::new(RwLock::new(w)),
+            world: Arc::new(crate::lock_order::WorldRwLock::new(w)),
             tx_ws,
             status: RwLock::new(if loaded { "idle" } else { "saved" }.to_string()),
             last_activity: RwLock::new(String::new()),
@@ -452,7 +502,7 @@ pub struct WorkflowManager {
     pub tx_global: broadcast::Sender<String>,
     pub assets_dir: PathBuf,
     pub projects_dir: PathBuf,
-    pub mods: Arc<RwLock<crate::mods::ModRegistry>>,
+    pub mods: Arc<crate::lock_order::ModsRwLock<crate::mods::ModRegistry>>,
     /// Maximum number of worlds kept resident in RAM (0 = unlimited). Excess idle worlds auto-offload to disk via LRU.
     pub max_resident_worlds: RwLock<usize>,
     /// Per-world Undo history depth limit applied to all resident/newly-created worlds.
@@ -472,7 +522,7 @@ impl WorkflowManager {
     pub fn init(
         assets_dir: PathBuf,
         projects_dir: PathBuf,
-        mods: Arc<RwLock<crate::mods::ModRegistry>>,
+        mods: Arc<crate::lock_order::ModsRwLock<crate::mods::ModRegistry>>,
     ) -> Self {
         Self::init_with_safe_mode(assets_dir, projects_dir, mods, false)
     }
@@ -480,7 +530,7 @@ impl WorkflowManager {
     pub fn init_with_safe_mode(
         assets_dir: PathBuf,
         projects_dir: PathBuf,
-        mods: Arc<RwLock<crate::mods::ModRegistry>>,
+        mods: Arc<crate::lock_order::ModsRwLock<crate::mods::ModRegistry>>,
         safe_mode: bool,
     ) -> Self {
         let _ = fs::create_dir_all(&projects_dir);
@@ -1241,7 +1291,7 @@ impl WorkflowManager {
 
     pub fn save_workflow(&self, id_opt: Option<&str>) -> Result<SavedProjectMeta, String> {
         let wf = self.get_or_create(id_opt, None);
-        let (bytes, meta, saved_rev) = {
+        let (bytes, meta, saved_rev, parts_cnt, refspec_opt) = {
             let reg = self.mods.read();
             let w = wf.world.read();
             let info = w.info();
@@ -1258,7 +1308,7 @@ impl WorkflowManager {
                 non_air_blocks: info.non_air_blocks,
                 saved_at: ts,
             };
-            (bytes, meta, w.revision)
+            (bytes, meta, w.revision, w.parts.len(), w.refspec.clone())
         };
         fs::create_dir_all(&self.projects_dir).map_err(|e| e.to_string())?;
         let bin_path = self.projects_dir.join(format!("{}.ouranix", wf.id));
@@ -1268,8 +1318,8 @@ impl WorkflowManager {
         let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
         write_file_atomic(&meta_path, meta_str.as_bytes(), true)
             .map_err(|e| format!("Save metadata failed: {}", e))?;
-        if let Some(spec) = wf.world.read().refspec.clone() {
-            let _ = crate::refspec::save_refspec_to_project(&self.projects_dir, &wf.id, &spec);
+        if let Some(ref spec) = refspec_opt {
+            let _ = crate::refspec::save_refspec_to_project(&self.projects_dir, &wf.id, spec);
         }
 
         // Manual save supersedes any temporary crash-recovery autosave snapshot
@@ -1289,7 +1339,7 @@ impl WorkflowManager {
             &wf.id,
             &bytes,
             meta.non_air_blocks,
-            wf.world.read().parts.len(),
+            parts_cnt,
             "手动保存",
             "manual",
         );
@@ -1543,11 +1593,12 @@ impl WorkflowManager {
                         .map(|s| s.created_at)
                         .unwrap_or(0);
                     if now.saturating_sub(latest_auto_ts) >= 60 {
+                        let parts_cnt = wf.world.read().parts.len();
                         let _ = self.record_snapshot_bytes(
                             &wf.id,
                             &bytes,
                             meta.non_air_blocks,
-                            wf.world.read().parts.len(),
+                            parts_cnt,
                             "自动快照",
                             "auto",
                         );
@@ -1652,10 +1703,7 @@ pub fn encode_world_ovz(world: &World) -> Result<Vec<u8>, String> {
     encode_world_ovz_with_mods(world, None)
 }
 
-pub fn encode_world_ovz_with_mods(
-    world: &World,
-    mods: Option<&crate::mods::ModRegistry>,
-) -> Result<Vec<u8>, String> {
+fn encode_core_and_biomes(world: &World, include_biomes: bool) -> Vec<u8> {
     let mut raw = Vec::with_capacity(64 * 1024);
     let name_b = world.name.as_bytes();
     raw.extend_from_slice(&(name_b.len() as u16).to_le_bytes());
@@ -1698,51 +1746,44 @@ pub fn encode_world_ovz_with_mods(
         }
     }
 
-    // OUR3 Extension: Biome palette + per-chunk 4x4 biome grids!
-    raw.extend_from_slice(&(world.biome_palette.len() as u16).to_le_bytes());
-    for bname in &world.biome_palette {
-        let bb = bname.as_bytes();
-        raw.extend_from_slice(&(bb.len() as u16).to_le_bytes());
-        raw.extend_from_slice(bb);
+    if include_biomes {
+        // Biome palette + per-chunk 4x4 biome grids
+        raw.extend_from_slice(&(world.biome_palette.len() as u16).to_le_bytes());
+        for bname in &world.biome_palette {
+            let bb = bname.as_bytes();
+            raw.extend_from_slice(&(bb.len() as u16).to_le_bytes());
+            raw.extend_from_slice(bb);
+        }
+        raw.extend_from_slice(&(world.chunks.len() as u32).to_le_bytes());
+        for (&(cx, cz), col) in &world.chunks {
+            raw.extend_from_slice(&cx.to_le_bytes());
+            raw.extend_from_slice(&cz.to_le_bytes());
+            raw.extend_from_slice(&col.biomes);
+        }
     }
-    raw.extend_from_slice(&(world.chunks.len() as u32).to_le_bytes());
-    for (&(cx, cz), col) in &world.chunks {
-        raw.extend_from_slice(&cx.to_le_bytes());
-        raw.extend_from_slice(&cz.to_le_bytes());
-        raw.extend_from_slice(&col.biomes);
-    }
+    raw
+}
 
-    // Optional custom block entities tail (JSON payload, 100% backward compatible with OUR3 readers!)
+fn collect_extension_payloads(
+    world: &World,
+    mods: Option<&crate::mods::ModRegistry>,
+) -> [(u16, Vec<u8>); 9] {
     let be_list: Vec<([i32; 3], &crate::world::BlockEntityData)> = world
         .block_entities
         .iter()
         .map(|(&(x, y, z), d)| ([x, y, z], d))
         .collect();
     let be_json = serde_json::to_vec(&be_list).unwrap_or_default();
-    raw.extend_from_slice(&(be_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&be_json);
 
-    // Optional spatial annotations tail (v0.5.0, backward compatible with OUR3 readers!)
     let ann_json = serde_json::to_vec(&world.annotations).unwrap_or_default();
-    raw.extend_from_slice(&(ann_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&ann_json);
-
-    // Optional MC 1.21.11 Display Entities tail (v0.8.0, backward compatible with OUR3 readers!)
     let disp_json = serde_json::to_vec(&world.display_entities).unwrap_or_default();
-    raw.extend_from_slice(&(disp_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&disp_json);
 
-    // Optional Target MC Version + Mod Loader metadata tail (v0.9.0, backward compatible with OUR3 readers!)
     let ver_meta = serde_json::json!({
         "mc_version": world.mc_version.as_str(),
         "mod_loader": world.mod_loader,
     });
     let vm_json = serde_json::to_vec(&ver_meta).unwrap_or_default();
-    raw.extend_from_slice(&(vm_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&vm_json);
 
-    // Optional Embedded Custom Player Head definitions tail (v1.0.10, 100% self-contained `.ouranix` snapshots!)
-    // Ensures custom heads NEVER turn into blank fallback cubes when `library/custom_heads/` is empty or moved!
     let mut head_ids: std::collections::BTreeSet<String> =
         world.embedded_custom_heads.keys().cloned().collect();
     for vis in &world.palette.id_to_vis {
@@ -1775,19 +1816,13 @@ pub fn encode_world_ovz_with_mods(
     } else {
         serde_json::to_vec(&embedded_defs).unwrap_or_default()
     };
-    raw.extend_from_slice(&(heads_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&heads_json);
 
-    // Optional Vanilla Decorative Entities tail (v1.4.2: item_frame, glow_item_frame, painting, armor_stand; backward compatible with OUR3 readers!)
     let ve_json = if world.vanilla_entities.is_empty() {
         Vec::new()
     } else {
         serde_json::to_vec(&world.vanilla_entities).unwrap_or_default()
     };
-    raw.extend_from_slice(&(ve_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&ve_json);
 
-    // Optional First-Class Named Parts tail (v1.5.0+: part_id bounds & metadata without bulky undo deltas; backward compatible with OUR3 readers!)
     let compact_parts: Vec<crate::world::WorldPartRecord> = world
         .parts
         .values()
@@ -1801,10 +1836,7 @@ pub fn encode_world_ovz_with_mods(
     } else {
         serde_json::to_vec(&compact_parts).unwrap_or_default()
     };
-    raw.extend_from_slice(&(parts_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&parts_json);
 
-    // Optional Design Variants tail (v1.5.7+: persisted A/B/C branches + thumbnails + audit snapshots; backward compatible!)
     let variants_json = if world.variants.is_empty() && world.active_variant_id.is_none() {
         Vec::new()
     } else {
@@ -1814,16 +1846,34 @@ pub fn encode_world_ovz_with_mods(
         }))
         .unwrap_or_default()
     };
-    raw.extend_from_slice(&(variants_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&variants_json);
 
-    // Optional Persisted RefSpec tail (v1.5.11+: architectural reference contract + image hashes; backward compatible!)
     let refspec_json = match world.refspec {
         Some(ref spec) => serde_json::to_vec(spec).unwrap_or_default(),
         None => Vec::new(),
     };
-    raw.extend_from_slice(&(refspec_json.len() as u32).to_le_bytes());
-    raw.extend_from_slice(&refspec_json);
+
+    [
+        (OVZ_TLV_BLOCK_ENTITIES, be_json),
+        (OVZ_TLV_ANNOTATIONS, ann_json),
+        (OVZ_TLV_DISPLAY_ENTITIES, disp_json),
+        (OVZ_TLV_VERSION_META, vm_json),
+        (OVZ_TLV_EMBEDDED_HEADS, heads_json),
+        (OVZ_TLV_VANILLA_ENTITIES, ve_json),
+        (OVZ_TLV_PARTS, parts_json),
+        (OVZ_TLV_VARIANTS, variants_json),
+        (OVZ_TLV_REFSPEC, refspec_json),
+    ]
+}
+
+pub fn encode_world_ovz_with_mods(
+    world: &World,
+    mods: Option<&crate::mods::ModRegistry>,
+) -> Result<Vec<u8>, String> {
+    let mut raw = encode_core_and_biomes(world, true);
+    for (_, payload) in collect_extension_payloads(world, mods) {
+        raw.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&payload);
+    }
 
     let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
     enc.write_all(&raw).map_err(|e| e.to_string())?;
@@ -1834,17 +1884,148 @@ pub fn encode_world_ovz_with_mods(
     Ok(out)
 }
 
-pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String> {
-    if data.len() < 8 {
-        return Err("Invalid .ouranix snapshot header".to_string());
+/// Explicit `formatVersion = 5` Tagged TLV `.ouranix` container (`OUR4` + `u16 format_version` +
+/// `u16 flags` + zlib payload with `[u32 tlv_count] ([u16 tag][u32 len][bytes])*`).
+/// Decoders skip unknown TLV tags cleanly for forward compatibility without sequential tail coupling.
+pub fn encode_world_ovz_v5(
+    world: &World,
+    mods: Option<&crate::mods::ModRegistry>,
+) -> Result<Vec<u8>, String> {
+    encode_world_ovz_v5_with_extra_tlvs(world, mods, &[])
+}
+
+/// Same as `encode_world_ovz_v5`, allowing callers/tests to append extra custom TLV records
+/// (e.g. verifying forward-compatible unknown-tag skipping).
+pub fn encode_world_ovz_v5_with_extra_tlvs(
+    world: &World,
+    mods: Option<&crate::mods::ModRegistry>,
+    extra_tlvs: &[(u16, &[u8])],
+) -> Result<Vec<u8>, String> {
+    let mut raw = encode_core_and_biomes(world, true);
+    let core_tlvs = collect_extension_payloads(world, mods);
+    let non_empty: Vec<(u16, &[u8])> = core_tlvs
+        .iter()
+        .filter(|(_, p)| !p.is_empty())
+        .map(|(t, p)| (*t, p.as_slice()))
+        .chain(extra_tlvs.iter().copied())
+        .collect();
+    raw.extend_from_slice(&(non_empty.len() as u32).to_le_bytes());
+    for (tag, payload) in non_empty {
+        raw.extend_from_slice(&tag.to_le_bytes());
+        raw.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        raw.extend_from_slice(payload);
     }
-    let is_v3 = match &data[0..4] {
-        b"OUR2" => false,
-        b"OUR3" => true,
-        _ => return Err("Invalid .ouranix snapshot magic (expected OUR2 or OUR3)".to_string()),
-    };
+
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+    enc.write_all(&raw).map_err(|e| e.to_string())?;
+    let comp = enc.finish().map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(8 + comp.len());
+    out.extend_from_slice(b"OUR4");
+    out.extend_from_slice(&OVZ_FORMAT_VERSION_V5.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // reserved flags
+    out.extend_from_slice(&comp);
+    Ok(out)
+}
+
+fn apply_ovz_extension_payload(world: &mut World, tag: u16, slice: &[u8]) {
+    if slice.is_empty() {
+        return;
+    }
+    match tag {
+        OVZ_TLV_BLOCK_ENTITIES => {
+            if let Ok(list) =
+                serde_json::from_slice::<Vec<([i32; 3], crate::world::BlockEntityData)>>(slice)
+            {
+                for (p, data) in list {
+                    world.block_entities.insert((p[0], p[1], p[2]), data);
+                }
+            }
+        }
+        OVZ_TLV_ANNOTATIONS => {
+            if let Ok(anns) = serde_json::from_slice::<Vec<crate::world::SpatialAnnotation>>(slice)
+            {
+                world.annotations = anns;
+            }
+        }
+        OVZ_TLV_DISPLAY_ENTITIES => {
+            if let Ok(disps) = serde_json::from_slice::<Vec<crate::world::DisplayEntity>>(slice) {
+                world.display_entities = disps;
+            }
+        }
+        OVZ_TLV_VERSION_META => {
+            if let Ok(vm) = serde_json::from_slice::<serde_json::Value>(slice) {
+                if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
+                    && let Ok(parsed) = crate::mc_version::McVersion::parse(vs)
+                {
+                    world.mc_version = parsed;
+                    world.palette.target_version = parsed;
+                }
+                if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
+                    world.mod_loader = crate::mc_version::normalize_mod_loader(ld);
+                }
+            }
+        }
+        OVZ_TLV_EMBEDDED_HEADS => {
+            if let Ok(defs) =
+                serde_json::from_slice::<Vec<crate::custom_heads::CustomHeadDef>>(slice)
+            {
+                for def in defs {
+                    if !def.id.is_empty() && def.decode_faces().is_ok() {
+                        world.embedded_custom_heads.insert(def.id.clone(), def);
+                    }
+                }
+            }
+        }
+        OVZ_TLV_VANILLA_ENTITIES => {
+            if let Ok(ves) = serde_json::from_slice::<Vec<crate::world::VanillaEntity>>(slice) {
+                world.vanilla_entities = ves;
+            }
+        }
+        OVZ_TLV_PARTS => {
+            if let Ok(plist) = serde_json::from_slice::<Vec<crate::world::WorldPartRecord>>(slice) {
+                world.parts.clear();
+                for p in plist {
+                    if !p.part_id.trim().is_empty() {
+                        world.parts.insert(p.part_id.clone(), p);
+                    }
+                }
+            }
+        }
+        OVZ_TLV_VARIANTS => {
+            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(slice) {
+                world.active_variant_id = val
+                    .get("active_variant_id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                if let Some(arr) = val.get("variants")
+                    && let Ok(list) =
+                        serde_json::from_value::<Vec<crate::variants::DesignVariant>>(arr.clone())
+                {
+                    world.variants = list;
+                }
+            }
+        }
+        OVZ_TLV_REFSPEC => {
+            if let Ok(mut spec) = serde_json::from_slice::<crate::refspec::RefSpec>(slice) {
+                if spec.refspec_sha256.trim().is_empty() {
+                    spec.refspec_sha256 = spec.compute_hash();
+                }
+                world.refspec = Some(spec);
+            }
+        }
+        _ => {
+            // Forward compatibility: silently skip unknown future TLV tags in v5+ containers.
+        }
+    }
+}
+
+pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String> {
+    let fmt_ver = inspect_ovz_format_version(data)?;
+    let has_biomes = fmt_ver >= 3;
+    let is_v5_tlv = fmt_ver >= OVZ_FORMAT_VERSION_V5;
+    let zlib_offset = if is_v5_tlv { 8usize } else { 4usize };
     let raw = crate::io_guard::read_zlib_bounded(
-        &data[4..],
+        &data[zlib_offset..],
         crate::io_guard::MAX_DECOMPRESSED_WORLD_SNAP_BYTES,
         "ouranix_snapshot",
     )?;
@@ -1904,11 +2085,11 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         return Err("EOF section data".into());
     }
 
-    // Pre-scan the optional OUR3 version metadata tail BEFORE normalizing the block palette so
-    // saved MC 1.20.1 / 1.21.1 worlds never suffer premature 1.21.11 normalization on load!
+    // Pre-scan the optional version metadata (OUR3 sequential tail or OUR4 v5 TLV tag `0x0004`)
+    // BEFORE normalizing the block palette so saved MC 1.20.1 / 1.21.1 worlds never suffer premature 1.21.11 normalization!
     let mut target_ver = crate::mc_version::McVersion::V1_21_11;
     let mut target_loader = "vanilla".to_string();
-    if is_v3 {
+    if has_biomes {
         let mut p = off + sec_bytes;
         if p + 2 <= raw.len()
             && let Ok(bcount) = ru16(&raw, &mut p)
@@ -1930,38 +2111,62 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                 let cbytes = (ccount as usize).saturating_mul(24);
                 if p.checked_add(cbytes).is_some_and(|end| end <= raw.len()) {
                     p += cbytes;
-                    // Skip 3 optional JSON tails: block_entities, annotations, display_entities
-                    for _ in 0..3 {
-                        if p + 4 <= raw.len() {
-                            if let Ok(tlen) = ru32(&raw, &mut p) {
-                                p = p.saturating_add(tlen as usize).min(raw.len());
+                    let mut vm_slice: Option<&[u8]> = None;
+                    if is_v5_tlv {
+                        if p + 4 <= raw.len()
+                            && let Ok(tlv_count) = ru32(&raw, &mut p)
+                        {
+                            for _ in 0..tlv_count {
+                                let (Ok(tag), Ok(tlen)) = (ru16(&raw, &mut p), ru32(&raw, &mut p))
+                                else {
+                                    break;
+                                };
+                                let tlen = tlen as usize;
+                                if p.checked_add(tlen).is_none_or(|end| end > raw.len()) {
+                                    break;
+                                }
+                                if tag == OVZ_TLV_VERSION_META {
+                                    vm_slice = Some(&raw[p..p + tlen]);
+                                    break;
+                                }
+                                p += tlen;
+                            }
+                        }
+                    } else {
+                        // OUR3: skip 3 optional sequential JSON tails: block_entities, annotations, display_entities
+                        for _ in 0..3 {
+                            if p + 4 <= raw.len() {
+                                if let Ok(tlen) = ru32(&raw, &mut p) {
+                                    p = p.saturating_add(tlen as usize).min(raw.len());
+                                } else {
+                                    ok = false;
+                                    break;
+                                }
                             } else {
                                 ok = false;
                                 break;
                             }
-                        } else {
-                            ok = false;
-                            break;
+                        }
+                        if ok
+                            && p + 4 <= raw.len()
+                            && let Ok(vm_len) = ru32(&raw, &mut p)
+                        {
+                            let vlen = vm_len as usize;
+                            if vlen > 0 && p + vlen <= raw.len() {
+                                vm_slice = Some(&raw[p..p + vlen]);
+                            }
                         }
                     }
-                    if ok
-                        && p + 4 <= raw.len()
-                        && let Ok(vm_len) = ru32(&raw, &mut p)
+                    if let Some(slice) = vm_slice
+                        && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(slice)
                     {
-                        let vlen = vm_len as usize;
-                        if vlen > 0
-                            && p + vlen <= raw.len()
-                            && let Ok(vm) =
-                                serde_json::from_slice::<serde_json::Value>(&raw[p..p + vlen])
+                        if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
+                            && let Ok(parsed) = crate::mc_version::McVersion::parse(vs)
                         {
-                            if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
-                                && let Ok(parsed) = crate::mc_version::McVersion::parse(vs)
-                            {
-                                target_ver = parsed;
-                            }
-                            if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
-                                target_loader = crate::mc_version::normalize_mod_loader(ld);
-                            }
+                            target_ver = parsed;
+                        }
+                        if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
+                            target_loader = crate::mc_version::normalize_mod_loader(ld);
                         }
                     }
                 }
@@ -2003,7 +2208,7 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         }
     }
 
-    if is_v3 && off + 2 <= raw.len() {
+    if has_biomes && off + 2 <= raw.len() {
         let bcount = ru16(&raw, &mut off)? as usize;
         let mut b_remap: Vec<u8> = Vec::with_capacity(bcount);
         for _ in 0..bcount {
@@ -2034,138 +2239,43 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                 }
             }
         }
-        if off + 4 <= raw.len() {
-            let be_len = ru32(&raw, &mut off)? as usize;
-            if be_len > 0
-                && off + be_len <= raw.len()
-                && let Ok(list) = serde_json::from_slice::<
-                    Vec<([i32; 3], crate::world::BlockEntityData)>,
-                >(&raw[off..off + be_len])
-            {
-                for (p, data) in list {
-                    world.block_entities.insert((p[0], p[1], p[2]), data);
-                }
-            }
-            off = (off + be_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let ann_len = ru32(&raw, &mut off)? as usize;
-            if ann_len > 0
-                && off + ann_len <= raw.len()
-                && let Ok(anns) = serde_json::from_slice::<Vec<crate::world::SpatialAnnotation>>(
-                    &raw[off..off + ann_len],
-                )
-            {
-                world.annotations = anns;
-            }
-            off = (off + ann_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let disp_len = ru32(&raw, &mut off)? as usize;
-            if disp_len > 0
-                && off + disp_len <= raw.len()
-                && let Ok(disps) = serde_json::from_slice::<Vec<crate::world::DisplayEntity>>(
-                    &raw[off..off + disp_len],
-                )
-            {
-                world.display_entities = disps;
-            }
-            off = (off + disp_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let vm_len = ru32(&raw, &mut off)? as usize;
-            if vm_len > 0
-                && off + vm_len <= raw.len()
-                && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[off..off + vm_len])
-            {
-                if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
-                    && let Ok(parsed) = crate::mc_version::McVersion::parse(vs)
-                {
-                    world.mc_version = parsed;
-                    world.palette.target_version = parsed;
-                }
-                if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
-                    world.mod_loader = crate::mc_version::normalize_mod_loader(ld);
-                }
-            }
-            off = (off + vm_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let heads_len = ru32(&raw, &mut off)? as usize;
-            if heads_len > 0
-                && off + heads_len <= raw.len()
-                && let Ok(defs) = serde_json::from_slice::<Vec<crate::custom_heads::CustomHeadDef>>(
-                    &raw[off..off + heads_len],
-                )
-            {
-                for def in defs {
-                    if !def.id.is_empty() && def.decode_faces().is_ok() {
-                        world.embedded_custom_heads.insert(def.id.clone(), def);
+        if is_v5_tlv {
+            if off + 4 <= raw.len() {
+                let tlv_count = ru32(&raw, &mut off)? as usize;
+                for _ in 0..tlv_count {
+                    let tag = ru16(&raw, &mut off)?;
+                    let tlen = ru32(&raw, &mut off)? as usize;
+                    if off.checked_add(tlen).is_none_or(|end| end > raw.len()) {
+                        return Err(format!(
+                            "Truncated OUR4 v5 TLV payload for tag 0x{:04x}",
+                            tag
+                        ));
                     }
+                    apply_ovz_extension_payload(world, tag, &raw[off..off + tlen]);
+                    off += tlen;
                 }
             }
-            off = (off + heads_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let ve_len = ru32(&raw, &mut off)? as usize;
-            if ve_len > 0
-                && off + ve_len <= raw.len()
-                && let Ok(ves) = serde_json::from_slice::<Vec<crate::world::VanillaEntity>>(
-                    &raw[off..off + ve_len],
-                )
-            {
-                world.vanilla_entities = ves;
-            }
-            off = (off + ve_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let parts_len = ru32(&raw, &mut off)? as usize;
-            if parts_len > 0
-                && off + parts_len <= raw.len()
-                && let Ok(plist) = serde_json::from_slice::<Vec<crate::world::WorldPartRecord>>(
-                    &raw[off..off + parts_len],
-                )
-            {
-                world.parts.clear();
-                for p in plist {
-                    if !p.part_id.trim().is_empty() {
-                        world.parts.insert(p.part_id.clone(), p);
-                    }
+        } else {
+            let sequential_tags = [
+                OVZ_TLV_BLOCK_ENTITIES,
+                OVZ_TLV_ANNOTATIONS,
+                OVZ_TLV_DISPLAY_ENTITIES,
+                OVZ_TLV_VERSION_META,
+                OVZ_TLV_EMBEDDED_HEADS,
+                OVZ_TLV_VANILLA_ENTITIES,
+                OVZ_TLV_PARTS,
+                OVZ_TLV_VARIANTS,
+                OVZ_TLV_REFSPEC,
+            ];
+            for tag in sequential_tags {
+                if off + 4 > raw.len() {
+                    break;
                 }
-            }
-            off = (off + parts_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let var_len = ru32(&raw, &mut off)? as usize;
-            if var_len > 0
-                && off + var_len <= raw.len()
-                && let Ok(val) =
-                    serde_json::from_slice::<serde_json::Value>(&raw[off..off + var_len])
-            {
-                world.active_variant_id = val
-                    .get("active_variant_id")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
-                if let Some(arr) = val.get("variants")
-                    && let Ok(list) =
-                        serde_json::from_value::<Vec<crate::variants::DesignVariant>>(arr.clone())
-                {
-                    world.variants = list;
+                let tlen = ru32(&raw, &mut off)? as usize;
+                if tlen > 0 && off.checked_add(tlen).is_some_and(|end| end <= raw.len()) {
+                    apply_ovz_extension_payload(world, tag, &raw[off..off + tlen]);
                 }
-            }
-            off = (off + var_len).min(raw.len());
-        }
-        if off + 4 <= raw.len() {
-            let rs_len = ru32(&raw, &mut off)? as usize;
-            if rs_len > 0
-                && off + rs_len <= raw.len()
-                && let Ok(mut spec) =
-                    serde_json::from_slice::<crate::refspec::RefSpec>(&raw[off..off + rs_len])
-            {
-                if spec.refspec_sha256.trim().is_empty() {
-                    spec.refspec_sha256 = spec.compute_hash();
-                }
-                world.refspec = Some(spec);
+                off = off.saturating_add(tlen).min(raw.len());
             }
         }
     }
@@ -2229,10 +2339,9 @@ mod tests {
         fs::create_dir_all(&tmp_proj).unwrap();
         fs::create_dir_all(&tmp_mods).unwrap();
 
-        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
-            assets.clone(),
-            tmp_mods.clone(),
-        )));
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init(assets.clone(), tmp_mods.clone()),
+        ));
         let mgr = WorkflowManager::init(assets.clone(), tmp_proj.clone(), mods.clone());
         let wf = mgr.get_or_create(Some("alpha"), Some("Alpha"));
         {
@@ -2298,10 +2407,9 @@ mod tests {
         fs::create_dir_all(&mods_b).unwrap();
 
         // 1. Machine A: paint a 2-layer 3D custom head, place it, and save `.ouranix`
-        let reg_a = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
-            assets.clone(),
-            mods_a,
-        )));
+        let reg_a = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init(assets.clone(), mods_a),
+        ));
         let head_def = crate::custom_heads::parse_custom_head_from_args(&serde_json::json!({
             "head_id": "test_jade_lantern",
             "custom_name": "测试翡翠宫灯",
@@ -2333,10 +2441,9 @@ mod tests {
             .expect("save head_room");
 
         // 2. Machine B: brand-new empty `library/custom_heads/` (0 persisted heads on disk!), open same `.ouranix`!
-        let reg_b = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
-            assets.clone(),
-            mods_b,
-        )));
+        let reg_b = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init(assets.clone(), mods_b),
+        ));
         assert_eq!(reg_b.read().custom_heads.len(), 0);
         let mgr_b = WorkflowManager::init(assets, proj_a.clone(), reg_b.clone());
         let wf_b = mgr_b.get_or_create(Some("head_room"), None);
@@ -2397,10 +2504,9 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("ouranix_lru_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
-            assets.clone(),
-            tmp.join("mods"),
-        )));
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods")),
+        ));
         let mgr = WorkflowManager::init(assets, tmp.join("projects"), mods);
         // Cap resident worlds at 2 and undo stack at 4
         mgr.set_memory_limits(2, 4);
@@ -2490,7 +2596,7 @@ mod tests {
             std::env::temp_dir().join(format!("ouranix_snap_recovery_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let mods = Arc::new(RwLock::new(
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
             crate::mods::ModRegistry::init_with_auto_mc_jar(
                 assets.clone(),
                 tmp.join("mods"),
@@ -2564,10 +2670,9 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
         let proj_dir = tmp.join("projects");
         fs::create_dir_all(&proj_dir).unwrap();
-        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init_safe_mode(
-            assets.clone(),
-            tmp.join("mods"),
-        )));
+        let mods = Arc::new(crate::lock_order::ModsRwLock::new(
+            crate::mods::ModRegistry::init_safe_mode(assets.clone(), tmp.join("mods")),
+        ));
 
         // Save 1 healthy world first
         {

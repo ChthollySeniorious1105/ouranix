@@ -3982,4 +3982,143 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp_mods);
         let _ = fs::remove_dir_all(&tmp_lib);
     }
+
+    #[test]
+    fn test_affordance_bilingual_zh_and_en_query_fallback() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_aff_bi_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let mods = ModRegistry::init(assets.clone(), tmp.join("mods"));
+        let idx = get_or_build_index(&mods, &assets, &tmp.join("lib"));
+
+        for query in ["瓦", "屋顶", "灯笼", "stone brick", "lantern", "wood plank"] {
+            let res = query_affordance_tree(
+                &idx,
+                &AffordanceQuery {
+                    scope: "vanilla".into(),
+                    query: Some(query.into()),
+                    limit: 8,
+                    ..Default::default()
+                },
+            );
+            assert!(
+                res["returned"].as_u64().unwrap_or(0) >= 1,
+                "bilingual query '{query}' should return >= 1 block: {}",
+                res
+            );
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_affordance_unknown_query_graceful_empty_without_panic() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_aff_unk_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let mods = ModRegistry::init(assets.clone(), tmp.join("mods"));
+        let idx = get_or_build_index(&mods, &assets, &tmp.join("lib"));
+
+        let res = query_affordance_tree(
+            &idx,
+            &AffordanceQuery {
+                scope: "vanilla".into(),
+                query: Some("zxqv_nonexistent_gibberish_99999".into()),
+                limit: 10,
+                ..Default::default()
+            },
+        );
+        assert!(
+            res.is_object(),
+            "unknown query must return JSON object: {}",
+            res
+        );
+        assert_eq!(res["returned"].as_u64().unwrap_or(0), 0);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_affordance_block_has_gravity_and_version_compat() {
+        assert!(block_has_gravity("minecraft:sand"));
+        assert!(block_has_gravity("gravel"));
+        assert!(block_has_gravity("red_concrete_powder"));
+        assert!(!block_has_gravity("minecraft:stone_bricks"));
+        assert!(!block_has_gravity("red_concrete"));
+
+        let (ok20, sub20) = check_version_compat("minecraft:pale_oak_planks", McVersion::V1_20_1);
+        assert!(!ok20);
+        assert!(sub20.is_some());
+        let (ok21, _) = check_version_compat("minecraft:stone_bricks", McVersion::V1_21_11);
+        assert!(ok21);
+    }
+
+    #[test]
+    fn test_affordance_taxonomy_labels_and_resolve_tree_path() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_aff_tree_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let mods = ModRegistry::init(assets.clone(), tmp.join("mods"));
+        let idx = get_or_build_index(&mods, &assets, &tmp.join("lib"));
+
+        let (zh, en) = taxonomy_label("by_role/roof_tile");
+        assert!(!zh.is_empty() && !en.is_empty());
+
+        let (exact_path, corrected) = resolve_tree_path(&idx, "by_role/roof_tile");
+        assert_eq!(exact_path, "by_role/roof_tile");
+        assert!(!corrected);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_affordance_shape_full_cube_filter_excludes_non_cubes() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_aff_cube_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let mods = ModRegistry::init(assets.clone(), tmp.join("mods"));
+        let idx = get_or_build_index(&mods, &assets, &tmp.join("lib"));
+
+        let res = query_affordance_tree(
+            &idx,
+            &AffordanceQuery {
+                scope: "vanilla".into(),
+                shape: Some("full_cube".into()),
+                exclude_gravity: true,
+                limit: 20,
+                ..Default::default()
+            },
+        );
+        let arr = res["blocks"].as_array().expect("blocks array");
+        assert!(!arr.is_empty());
+        for b in arr {
+            let id = b["id"].as_str().unwrap_or("");
+            assert!(!id.ends_with("_stairs") && !id.ends_with("_slab") && !id.ends_with("_fence"));
+            assert!(!b["has_gravity"].as_bool().unwrap_or(true));
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_affordance_deterministic_query_ordering_and_limit_clamp() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_aff_det_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let mods = ModRegistry::init(assets.clone(), tmp.join("mods"));
+        let idx = get_or_build_index(&mods, &assets, &tmp.join("lib"));
+
+        let q = AffordanceQuery {
+            scope: "vanilla".into(),
+            tree_path: Some("by_role/wall_body".into()),
+            limit: 5,
+            ..Default::default()
+        };
+        let r1 = query_affordance_tree(&idx, &q);
+        let r2 = query_affordance_tree(&idx, &q);
+        assert_eq!(r1["blocks"], r2["blocks"]);
+        assert!(r1["blocks"].as_array().unwrap().len() <= 5);
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

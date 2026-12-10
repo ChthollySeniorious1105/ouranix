@@ -48,8 +48,9 @@ pub(super) async fn serve_vendor(
     .await
 }
 
-/// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`)
-/// so auth tokens never have to appear in URL query strings, history, or Referer headers.
+/// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`
+/// or a single-use exchange code `{"code":"..."}` minted by `POST /api/auth/exchange`) so
+/// long-lived auth tokens never appear in URL query strings, browser history, or Referer headers.
 pub(super) async fn api_auth_session(
     State(st): State<Arc<AppState>>,
     Json(body): Json<Value>,
@@ -61,19 +62,40 @@ pub(super) async fn api_auth_session(
         )
             .into_response();
     };
-    let supplied = body
-        .get("token")
+    let code_opt = body
+        .get("code")
         .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim();
-    if !super::security::constant_time_eq(supplied, expected) {
-        return (
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let authorized = if let Some(code) = code_opt {
+        st.auth_exchange.lock().consume(code)
+    } else {
+        let supplied = body
+            .get("token")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        super::security::constant_time_eq(supplied, expected)
+    };
+    if !authorized {
+        let (code_label, msg) = if code_opt.is_some() {
+            (
+                "INVALID_OR_EXPIRED_EXCHANGE_CODE",
+                "One-time auth exchange code is invalid, expired, or already used.",
+            )
+        } else {
+            ("INVALID_AUTH_TOKEN", "Invalid auth token.")
+        };
+        let mut resp = (
             StatusCode::UNAUTHORIZED,
-            Json(json!({ "ok": false, "error": "Invalid auth token." })),
+            Json(json!({ "ok": false, "code": code_label, "error": msg })),
         )
             .into_response();
+        resp.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return resp;
     }
-    let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", supplied);
+    let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", expected);
     let mut resp = (
         StatusCode::OK,
         Json(json!({ "ok": true, "auth_required": true })),
@@ -82,6 +104,45 @@ pub(super) async fn api_auth_session(
     if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
         resp.headers_mut().append(header::SET_COOKIE, hv);
     }
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp
+}
+
+/// Mint a short-TTL, single-use browser login exchange code (`POST /api/auth/exchange`).
+/// Protected by header/cookie auth middleware so only an already-authenticated caller
+/// (`Authorization: Bearer <TOKEN>` / `X-Ouranix-Token`) can generate a temporary one-time
+/// browser handoff link (`/?code=<one_time_nonce>`).
+pub(super) async fn api_auth_exchange(
+    State(st): State<Arc<AppState>>,
+    body_opt: Option<Json<Value>>,
+) -> Response {
+    if st.auth_token.as_deref().filter(|t| !t.is_empty()).is_none() {
+        let mut resp = (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "auth_required": false })),
+        )
+            .into_response();
+        resp.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return resp;
+    }
+    let requested_ttl = body_opt
+        .and_then(|Json(v)| v.get("ttl_secs").and_then(|x| x.as_u64()))
+        .unwrap_or(super::security::DEFAULT_EXCHANGE_CODE_TTL_SECS);
+    let (code, expires_in_secs) = st.auth_exchange.lock().mint(requested_ttl);
+    let mut resp = (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "auth_required": true,
+            "code": code,
+            "expires_in_secs": expires_in_secs,
+            "login_path": format!("/?code={}", code),
+            "manual_login_path": format!("/manual?code={}", code),
+        })),
+    )
+        .into_response();
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp

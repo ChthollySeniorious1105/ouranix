@@ -298,7 +298,10 @@ pub fn sanitize_query_for_audit(query: Option<&str>) -> Value {
     let mut out = Map::new();
     for pair in q.split('&').take(MAX_OBJECT_KEYS) {
         if let Some((k, v)) = pair.split_once('=') {
-            if is_sensitive_key(k) {
+            if is_sensitive_key(k)
+                || k.eq_ignore_ascii_case("code")
+                || k.eq_ignore_ascii_case("exchange_code")
+            {
                 out.insert(k.to_string(), Value::String("[REDACTED]".to_string()));
             } else {
                 out.insert(

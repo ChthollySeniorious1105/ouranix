@@ -10,7 +10,97 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+/// Default TTL (seconds) for single-use browser login exchange codes minted by `POST /api/auth/exchange`.
+pub const DEFAULT_EXCHANGE_CODE_TTL_SECS: u64 = 60;
+const MAX_EXCHANGE_CODES: usize = 128;
+static EXCHANGE_NONCE_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+/// Bounded, short-TTL, single-use nonce store for browser first-login cookie exchange (`POST /api/auth/exchange`
+/// -> `GET /?code=<nonce>` or `POST /api/auth/session` with `{"code":"..."}`).
+#[derive(Debug, Default)]
+pub struct AuthExchangeStore {
+    entries: Vec<(String, Instant)>,
+}
+
+impl AuthExchangeStore {
+    pub fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+        }
+    }
+
+    fn prune_expired(&mut self, now: Instant) {
+        self.entries.retain(|(_, exp)| *exp > now);
+    }
+
+    fn generate_nonce() -> String {
+        use std::collections::hash_map::RandomState;
+        use std::hash::{BuildHasher, Hasher};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let pid = std::process::id();
+        let seq = EXCHANGE_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut out = String::with_capacity(48);
+        for round in 0u64..3 {
+            let mut h = RandomState::new().build_hasher();
+            h.write_u64(round);
+            h.write_u64(seq);
+            h.write_u128(nanos);
+            h.write_u32(pid);
+            out.push_str(&format!("{:016x}", h.finish()));
+        }
+        out
+    }
+
+    /// Mint a new single-use exchange code valid for `ttl_secs` (clamped to `5..=300` seconds).
+    pub fn mint(&mut self, ttl_secs: u64) -> (String, u64) {
+        let now = Instant::now();
+        self.prune_expired(now);
+        while self.entries.len() >= MAX_EXCHANGE_CODES {
+            self.entries.remove(0);
+        }
+        let clamped_ttl = ttl_secs.clamp(5, 300);
+        let code = Self::generate_nonce();
+        self.entries
+            .push((code.clone(), now + Duration::from_secs(clamped_ttl)));
+        (code, clamped_ttl)
+    }
+
+    /// Atomically validate and consume `candidate` using constant-time comparison across all active entries.
+    /// Returns `true` at most once per minted code; expired or replayed codes always return `false`.
+    pub fn consume(&mut self, candidate: &str) -> bool {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let now = Instant::now();
+        self.prune_expired(now);
+        let mut matched_idx: Option<usize> = None;
+        for (idx, (stored, _)) in self.entries.iter().enumerate() {
+            if constant_time_eq(stored, trimmed) {
+                matched_idx = Some(idx);
+            }
+        }
+        if let Some(idx) = matched_idx {
+            self.entries.remove(idx);
+            true
+        } else {
+            false
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_with_expiry_for_test(&mut self, code: String, expires_at: Instant) {
+        self.entries.push((code, expires_at));
+    }
+}
 
 /// Default maximum concurrent in-flight HTTP requests on `/api/*`, `/mcp`, `/sse`, `/messages`
 /// (matches Pure-TCP `MAX_TCP_CONNECTIONS = 64`).
@@ -423,41 +513,97 @@ pub(super) async fn security_and_cors_middleware(
             || path.starts_with("/vendor/")
             || path.starts_with("/assets/");
         if is_public_static {
-            // Deprecated legacy UI fallback: if a user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`),
-            // immediately set the HttpOnly cookie, emit `Deprecation: true` + `Warning: 299`, and 303-redirect
-            // to strip `?token=` from the URL bar. Prefer `POST /api/auth/session` so tokens never enter URLs.
+            // 3a. Completely removed legacy `?token=` login on `/` and `/manual` — never allow
+            // long-lived secrets in URL query strings (access logs / browser history / Referer).
+            if (path == "/" || path == "/manual")
+                && let Some(ref q) = query
+                && extract_query_param(q, "token").is_some()
+            {
+                drain_small_body(req).await;
+                st.audit_log.record(AuditRecord {
+                    ts_unix_ms: now_unix_ms(),
+                    channel: "http",
+                    actor: client_key,
+                    world_id: None,
+                    op: op_label,
+                    profile: None,
+                    status: "unauthorized",
+                    duration_ms: t0.elapsed().as_millis() as u64,
+                    args_summary: sanitize_query_for_audit(query.as_deref()),
+                    error: Some("Rejected removed query ?token= login on UI route".to_string()),
+                    ..Default::default()
+                });
+                let mut resp = (
+                    StatusCode::UNAUTHORIZED,
+                    Json(json!({
+                        "ok": false,
+                        "code": "QUERY_TOKEN_REMOVED",
+                        "error": "Query `?token=` browser login has been removed (URL credentials leak into access logs, history, and Referer). Mint a short-TTL one-time code via `POST /api/auth/exchange` and open `/?code=<one_time_nonce>`, or authenticate via `POST /api/auth/session` / `Authorization: Bearer <token>`."
+                    })),
+                )
+                    .into_response();
+                resp.headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                apply_security_headers(resp.headers_mut());
+                return resp;
+            }
+            // 3b. Short-TTL single-use exchange code redemption (`GET /?code=<nonce>` or `/manual?code=<nonce>`):
+            // atomically consumes the nonce, sets the `HttpOnly; SameSite=Lax` cookie, and 303-redirects
+            // to strip `?code=` from the URL bar.
             if (path == "/" || path == "/manual")
                 && method == Method::GET
                 && let Some(ref q) = query
-                && let Some(tok) = extract_query_param(q, "token")
-                && constant_time_eq(&tok, expected_token)
+                && let Some(code) = extract_query_param(q, "code")
             {
-                eprintln!(
-                    "[Ouranix SECURITY WARN] Deprecated `?token=` query login used on `{}`; migrate to `POST /api/auth/session` so credentials never hit access logs or Referer.",
-                    path
-                );
-                let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
-                let mut resp = StatusCode::SEE_OTHER.into_response();
-                if let Ok(loc) = HeaderValue::from_str(&path) {
-                    resp.headers_mut().insert(header::LOCATION, loc);
+                let consumed = st.auth_exchange.lock().consume(&code);
+                if consumed {
+                    let cookie_val = format!(
+                        "ouranix_token={}; Path=/; HttpOnly; SameSite=Lax",
+                        expected_token
+                    );
+                    let mut resp = StatusCode::SEE_OTHER.into_response();
+                    if let Ok(loc) = HeaderValue::from_str(&path) {
+                        resp.headers_mut().insert(header::LOCATION, loc);
+                    }
+                    if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+                        resp.headers_mut().append(header::SET_COOKIE, hv);
+                    }
+                    resp.headers_mut()
+                        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    apply_security_headers(resp.headers_mut());
+                    return resp;
+                } else {
+                    drain_small_body(req).await;
+                    st.audit_log.record(AuditRecord {
+                        ts_unix_ms: now_unix_ms(),
+                        channel: "http",
+                        actor: client_key,
+                        world_id: None,
+                        op: op_label,
+                        profile: None,
+                        status: "unauthorized",
+                        duration_ms: t0.elapsed().as_millis() as u64,
+                        args_summary: sanitize_query_for_audit(query.as_deref()),
+                        error: Some(
+                            "Invalid, expired, or already-consumed one-time auth exchange code"
+                                .to_string(),
+                        ),
+                        ..Default::default()
+                    });
+                    let mut resp = (
+                        StatusCode::UNAUTHORIZED,
+                        Json(json!({
+                            "ok": false,
+                            "code": "INVALID_OR_EXPIRED_EXCHANGE_CODE",
+                            "error": "One-time auth exchange code is invalid, expired, or already used. Mint a fresh code via `POST /api/auth/exchange`."
+                        })),
+                    )
+                        .into_response();
+                    resp.headers_mut()
+                        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    apply_security_headers(resp.headers_mut());
+                    return resp;
                 }
-                if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
-                    resp.headers_mut().append(header::SET_COOKIE, hv);
-                }
-                resp.headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-                resp.headers_mut().insert(
-                    header::HeaderName::from_static("deprecation"),
-                    HeaderValue::from_static("true"),
-                );
-                resp.headers_mut().insert(
-                    header::WARNING,
-                    HeaderValue::from_static(
-                        r#"299 - "Query ?token= is deprecated; authenticate via POST /api/auth/session or Authorization: Bearer header""#,
-                    ),
-                );
-                apply_security_headers(resp.headers_mut());
-                return resp;
             }
         } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
             let supplied_query_token = query
@@ -466,9 +612,9 @@ pub(super) async fn security_and_cors_middleware(
                 .is_some();
             drain_small_body(req).await;
             let err_msg = if supplied_query_token {
-                "Query `?token=` authentication is deprecated and rejected on API/MCP/SSE/WS endpoints (credentials leak into access logs & Referer). Send `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`."
+                "Query `?token=` authentication has been removed (credentials leak into access logs & Referer). Send `Authorization: Bearer <token>`, `X-Ouranix-Token`, mint a one-time browser code via `POST /api/auth/exchange`, or login via `POST /api/auth/session`."
             } else {
-                "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`)."
+                "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, `POST /api/auth/exchange`, or `POST /api/auth/session`)."
             };
             st.audit_log.record(AuditRecord {
                 ts_unix_ms: now_unix_ms(),
@@ -481,7 +627,7 @@ pub(super) async fn security_and_cors_middleware(
                 duration_ms: t0.elapsed().as_millis() as u64,
                 args_summary: sanitize_query_for_audit(query.as_deref()),
                 error: Some(if supplied_query_token {
-                    "Rejected deprecated query ?token= on API/MCP/SSE/WS endpoint".to_string()
+                    "Rejected removed query ?token= on API/MCP/SSE/WS endpoint".to_string()
                 } else {
                     "Missing or invalid Ouranix auth token".to_string()
                 }),
@@ -490,7 +636,7 @@ pub(super) async fn security_and_cors_middleware(
             let body = if supplied_query_token {
                 json!({
                     "ok": false,
-                    "code": "QUERY_TOKEN_DEPRECATED",
+                    "code": "QUERY_TOKEN_REMOVED",
                     "error": err_msg,
                 })
             } else {
@@ -508,7 +654,7 @@ pub(super) async fn security_and_cors_middleware(
                 resp.headers_mut().insert(
                     header::WARNING,
                     HeaderValue::from_static(
-                        r#"299 - "Query ?token= is deprecated and rejected on API/MCP/SSE/WS endpoints; send Authorization: Bearer <token>, X-Ouranix-Token, or POST /api/auth/session""#,
+                        r#"299 - "Query ?token= has been removed; use Authorization: Bearer <token>, X-Ouranix-Token, POST /api/auth/exchange, or POST /api/auth/session""#,
                     ),
                 );
             }

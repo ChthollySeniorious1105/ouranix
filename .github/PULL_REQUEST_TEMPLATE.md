@@ -10,6 +10,7 @@
 - [ ] New feature (`feat`)
 - [ ] Refactor / Performance (`refactor` / `perf`)
 - [ ] Documentation / Skills (`docs`)
+- [ ] Community Contribution (`showcase/` · `repro/` · `tasks/` · `skills/` · `bench/reports/` · `docs/VIDEOS.md`)
 - [ ] Tests / CI / Packaging (`test` / `ci`)
 
 ## Verification & Quality Gates / 自测与质量门禁
@@ -17,7 +18,7 @@
 - [ ] `cargo fmt --all -- --check`
 - [ ] `cargo clippy --locked --all-targets -- -D warnings`
 - [ ] `OURANIX_NO_AUTO_MC_JAR=1 cargo test --locked`
-- [ ] `python scripts/check_docs_sync.py` & `python scripts/test_packaging.py -v`
+- [ ] `python scripts/check_docs_sync.py` & `python scripts/test_packaging.py -v` & `node scripts/test_web_studio.mjs`
 - [ ] **Clean-room & Security**: No copyrighted Mojang assets tracked, no `unsafe` Rust code, and strict zero-`'unsafe-inline'` CSP / zero inline HTML `on*=` handlers preserved (if touching WebUI).
 
 ## Evidence (Optional) / 实测对比或截图（可选）

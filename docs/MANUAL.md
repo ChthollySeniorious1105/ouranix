@@ -28,7 +28,7 @@
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，约 16 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖引擎侧多分支决策 `ouranix_design_choice`、宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、闭环修复 `ouranix_fix`、词块微扰与 375 微结构库 |
+| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，约 16 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖引擎侧多分支决策 `ouranix_design_choice`、宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、闭环修复 `ouranix_fix`、词块微扰与 375 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 | **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个核心工具**（含 `ouranix_build_rotated` 及 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解，精简写入回执 `<= 1.5 KB`），自动注入中性几何默认值与结构完整性导出门禁 |
 
@@ -109,7 +109,7 @@ ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|cla
 ## 3. AI 客户端接入配置（MCP / Pure-TCP）
 
 先确保已启动 `ouranix serve`（HTTP 端口 `7860`，Pure-TCP 端口 `7861`）。支持在 URL 中按需附加参数：
-- 默认按需披露（`progressive`，~16 KB，全部 51 工具可直接调用或经 `ouranix_discover_tools` 按需展开）：`http://127.0.0.1:7860/mcp`
+- 默认按需披露（`progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，~16 KB，全部 51 工具可直接调用）：`http://127.0.0.1:7860/mcp`
 - 一次展开全部 51 工具：`http://127.0.0.1:7860/mcp?profile=full`（支持按域裁剪 `?domains=world,build,audit`）
 - 弱模型 14 工具：`http://127.0.0.1:7860/mcp?profile=weak`
 - 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`（可同时组合 `?profile=weak&world=my_city`）
@@ -477,8 +477,8 @@ ouranix serve --allow-remote --auth-token my_secret_token
 # 若部署在 Nginx/Caddy 反向代理或 SSH 隧道后方，显式保留回环绑定并启用可信代理 XFF 归因：
 ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token my_secret_token
 ```
-- 浏览器访问 Ouranix Studio：`http://<服务器IP>:7860/?token=my_secret_token`（自动写入 `HttpOnly` Cookie 完成全站与 WebSocket 鉴权）；
-- 远程 MCP 客户端：在请求头带 `Authorization: Bearer my_secret_token`（或 URL 加 `?token=my_secret_token`）；
+- 浏览器访问 Ouranix Studio：通过 `POST /api/auth/session`（JSON 体 `{"token":"my_secret_token"}`）直接写入 `HttpOnly` Cookie，或先带 `Authorization: Bearer my_secret_token` 调用 `POST /api/auth/exchange` 换取 60 秒一次性 `code`，再访问 `http://<服务器IP>:7860/?code=<one_time_code>` 自动兑换 Cookie 并 `303` 剥离 URL 参数（已彻底移除不安全的 `?token=` 查询参数登录）；
+- 远程 MCP 客户端：仅在请求头带 `Authorization: Bearer my_secret_token` 或 `X-Ouranix-Token: my_secret_token`；
 - 远程 Pure-TCP Python SDK：`OuranixTCP("<服务器IP>", 7861, token="my_secret_token")` 或 `ouranix tcp --host <IP> --token my_secret_token`。
 
 **Q9. 导出 60fps MP4 环绕/生长视频提示找不到 `ffmpeg`，或遇到异常如何快速排查反馈？**  

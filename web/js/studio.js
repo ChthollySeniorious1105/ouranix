@@ -4,11 +4,12 @@ import { initClientJarModal } from '/js/client_jar_modal.js';
 import { initPartsHistoryPanel } from '/js/parts_history_panel.js';
 import { initTaskWizard } from '/js/task_wizard.js';
 
-// Defense-in-depth: strip any `?token=` query parameter from address bar / history immediately.
-if (window.location.search && /(?:^|[?&])token=/.test(window.location.search)) {
+// Defense-in-depth: strip any `?token=` or `?code=` query parameter from address bar / history immediately.
+if (window.location.search && /(?:^|[?&])(?:token|code)=/.test(window.location.search)) {
   try {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('token');
+    cleanUrl.searchParams.delete('code');
     window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
   } catch (_) {}
 }

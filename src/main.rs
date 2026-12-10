@@ -773,8 +773,8 @@ async fn main() {
             let lib_mgr =
                 library::AssetLibrary::init(library_dir, assets_dir.clone(), Some(&mod_reg));
             let boot_lib_count = lib_mgr.index.len();
-            let mods = Arc::new(RwLock::new(mod_reg));
-            let library = Arc::new(RwLock::new(lib_mgr));
+            let mods = Arc::new(ouranix::lock_order::ModsRwLock::new(mod_reg));
+            let library = Arc::new(ouranix::lock_order::LibraryRwLock::new(lib_mgr));
             let workflows = WorkflowManager::init_with_safe_mode(
                 assets_dir.clone(),
                 projects_dir,
@@ -834,6 +834,9 @@ async fn main() {
                 capture_dedup: Arc::new(ouranix::mcp::CaptureDedupCache::new()),
                 weak_ledger: Arc::new(weak_mode::WeakLedger::new()),
                 mutation_ledger: Arc::new(ouranix::mcp::MutationLedger::new()),
+                auth_exchange: Arc::new(parking_lot::Mutex::new(
+                    ouranix::server::AuthExchangeStore::new(),
+                )),
             });
 
             // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)

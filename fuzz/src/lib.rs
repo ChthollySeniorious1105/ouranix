@@ -1,4 +1,4 @@
-//! Reusable fuzzing harnesses sharing Ouranix's production `src/io_guard.rs` implementation.
+//! Reusable fuzzing harnesses sharing Ouranix's production `crates/ouranix-io/src/io_guard.rs` implementation.
 //!
 //! Run on nightly with cargo-fuzz:
 //!   cargo +nightly fuzz run fuzz_nbt
@@ -8,7 +8,7 @@
 //! Verify harness compilation & seed smoke tests on stable Rust:
 //!   cargo test --manifest-path fuzz/Cargo.toml --lib
 
-#[path = "../../src/io_guard.rs"]
+#[path = "../../crates/ouranix-io/src/io_guard.rs"]
 pub mod io_guard;
 
 use std::io::Cursor;

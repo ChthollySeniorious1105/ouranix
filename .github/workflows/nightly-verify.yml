@@ -30,10 +30,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nightly-release-
 
-      - name: Run FULL Rust test suite in --release --locked mode
+      - name: Run FULL Rust workspace test suite in --release --locked mode
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
-        run: cargo test --release --locked -- --nocapture
+        run: cargo test --workspace --release --locked -- --nocapture
 
   supply-chain-sweep:
     name: Nightly Supply-Chain Audit (cargo-deny + cargo-audit)
@@ -72,7 +72,7 @@ jobs:
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
         run: |
-          cargo llvm-cov --locked --lcov --output-path lcov.info
+          cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only | tee coverage-summary.txt
 
       - name: Upload coverage artifacts

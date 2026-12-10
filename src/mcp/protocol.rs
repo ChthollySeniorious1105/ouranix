@@ -1093,13 +1093,7 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
 }
 
 /// Normalize incoming MCP tool names: silently accepts legacy `ouranos_*` aliases as `ouranix_*`.
-pub fn canonical_tool_name(tool: &str) -> std::borrow::Cow<'_, str> {
-    if let Some(rest) = tool.strip_prefix("ouranos_") {
-        std::borrow::Cow::Owned(format!("ouranix_{}", rest))
-    } else {
-        std::borrow::Cow::Borrowed(tool)
-    }
-}
+pub use ouranix_mcp::canonical_tool_name;
 
 pub async fn execute_tool_with_profile(
     state: Arc<AppState>,

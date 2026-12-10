@@ -1,38 +1,17 @@
 # Ouranix Engineering & Community Roadmap (`TODO.md`)
 
-> 本清单追踪 Ouranix 当前尚未完成的中长期工程重构、社区开放贡献通道，以及明确不做/暂缓的架构边界。已完成的安全加固、测试/CI 体系、`.ouranix` v1–v5 迁移矩阵、文档 Prose Linter、运行期锁序守卫与夜间工作流均已落盘并由 CI 持续守护。
+> 本清单追踪 Ouranix 当前的长期演进方向、社区开放贡献通道，以及明确不做/暂缓的架构边界。此前规划的安全加固（P0）、12 个巨石文件模块化拆分 + 4-Crate Cargo Workspace + `--cfg loom` 并发模型检测（P1）、测试密度/属性测试/供应链审计/v1–v5 迁移矩阵（P2）、文档 Prose Linter（P3）、运行期锁序守卫与夜间工作流（P4）、5 个零 Rust 社区贡献目录（P5）均已落盘并由 CI 持续守护。
 >
-> 当前基线（`v1.6.6-test.1` / 稳定基线 `v1.6.5` · `main`）：单 Crate `188,024` 行 Rust（`127` 个文件），`329` 项 Rust 自动化测试（`309` 单元 + `20` 集成，含 `proptest` 属性测试与 `.ouranix` `v1`–`v5` 迁移矩阵；另有 `22` 项 Python 评测/校验单测与 `scripts/test_web_studio.mjs` 前端冒烟/全局守卫），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`），`14` 个弱模型 Pure-TCP 工具。
+> 当前基线（`v1.6.6` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），全部 12 个超大逻辑模块已拆至单文件 ≤ 1,500 行，`335` 项 Rust 自动化测试（含 `proptest` 属性测试、`.ouranix` `v1`–`v5` 迁移矩阵与 `--cfg loom` 穷举并发检测；另有 `22` 项 Python 评测/校验单测与 `scripts/test_web_studio.mjs` 前端冒烟/全局守卫），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`），`14` 个弱模型 Pure-TCP 工具。
 
 ---
 
-## P1 · 拆分巨石文件与 Cargo Workspace 演进
+## 中长期 Workspace 进一步演进（按需推进，非阻断）
 
-**现状核查**：当前全引擎仍在单个 Crate 内（`188,024` 行），前 12 个超大源文件全部超过 `3,400` 行，维护与新贡献者上手成本较高：
+当前已完成首批无环叶 Crate 抽离（`crates/ouranix-core`、`crates/ouranix-io`、`crates/ouranix-mcp`），后续可在功能稳定窗口期按需继续拆出更上层 Crate：
 
-| 文件 | 行数 | 体积 | 当前单测数 | 建议拆分方向 |
-| --- | ---: | ---: | ---: | --- |
-| [`src/tcp_weak.rs`](src/tcp_weak.rs) | 5,727 | 221 KB | 17 | `tcp_weak/{mod,protocol,pipe_tx,dispatch,handlers/*}.rs` |
-| [`src/import_world.rs`](src/import_world.rs) | 5,134 | 188 KB | 7 | `import_world/{mod,nbt,litematic,sponge,legacy,anvil,transform}.rs` |
-| [`src/micro_details/mod.rs`](src/micro_details/mod.rs) | 4,675 | 164 KB | 11 | 按细部家族拆分子模块（门窗、檐口、家具、装饰） |
-| [`src/raycast.rs`](src/raycast.rs) | 4,654 | 175 KB | 8 | `raycast/{mod,dda,shading,sheets,block_preview,overlay}.rs` |
-| [`src/affordance/mod.rs`](src/affordance/mod.rs) | 4,124 | 141 KB | 10 | 拆分索引构建、词桥检索、面属性推理 |
-| [`src/export_mca.rs`](src/export_mca.rs) | 4,092 | 146 KB | 12 | `export/{mca,litematic,schem,nbt_writer,version_compat}.rs` |
-| [`src/mods.rs`](src/mods.rs) | 4,040 | 165 KB | 6 | `mods/{mod,jar_loader,blockstate,cache,search,resource_pack}.rs` |
-| [`src/weak_mode.rs`](src/weak_mode.rs) | 3,703 | 155 KB | 8 | `weak_mode/{mod,manifest,coach,gate}.rs` |
-| [`src/arch_geom.rs`](src/arch_geom.rs) | 3,651 | 143 KB | 5 | 按建筑几何族拆 Roof / Vault / Stair / Interior |
-| [`src/botanical.rs`](src/botanical.rs) | 3,511 | 133 KB | 5 | `botanical/{mod,trees,rocks,water,paths_bridges}.rs` |
-| [`src/library.rs`](src/library.rs) | 3,475 | 133 KB | 5 | `library/{mod,index,paste_snap,scatter,packs,starter_seeds}.rs` |
-| [`src/mod_models.rs`](src/mod_models.rs) | 3,475 | 127 KB | 11 | 拆分 JSON 解析、UV/旋转烘焙、multipart 合成 |
-
-- [ ] **阶段一：Crate 内无行为变更模块化拆分（单文件目标 ≤ 1,500 行）**
-  - 优先拆 Top 5：`src/tcp_weak.rs` → `src/import_world.rs` → `src/raycast.rs` → `src/micro_details/mod.rs` → `src/mods.rs`。
-  - **执行纪律**：挑选短窗口冻结冲突功能后纯机械拆分，严格遵守“重构 PR 不夹带行为变更”原则；每次拆完必须过 `cargo test --locked` + `cargo clippy --all-targets -- -D warnings`。
-- [ ] **阶段二：Cargo Workspace 拆分（降低增量编译耗时与 Bus Factor）**
-  - 目标分层：`ouranix-core`（World / Palette / Ops / Audit）、`ouranix-io`（NBT / `.ouranix` / `.litematic` / `.schem` / `.mca`）、`ouranix-render`（Raycast / Mesher / GPU）、`ouranix-mcp`（Schema 注册表 / 协议分发）、`ouranix-server`（HTTP / WS / TCP / 安全中间件）、`ouranix-cli`（主二进制入口）。
-  - 优先拆出 `ouranix-io` 与 `ouranix-mcp`（对外边界最清晰、测试复用收益最高）。
-- [ ] **阶段三（前置依赖 Workspace 锁抽象完成）：`--cfg loom` 穷举并发交错检测**
-  - 当前已在 Debug/测试构建落盘运行期锁序断言与 `parking_lot` 死锁探测（[`src/lock_order.rs`](src/lock_order.rs)）；Workspace 拆分并抽离 `world` / `library` / `mods` / `decisions` / `workflows` / `region_locks` 轻量锁抽象后，补充独立 `--cfg loom` 穷举模型检测。
+- [ ] 将渲染管线（`src/raycast/`、`src/mesher.rs`、`src/gpu/`、`src/studio_render.rs`）按需抽离为 `crates/ouranix-render`。
+- [ ] 将 HTTP / WS / Pure-TCP 服务层（`src/server/`、`src/tcp_weak/`）与 CLI 入口（`src/main.rs`）按需拆分为 `crates/ouranix-server` + `crates/ouranix-cli`。
 
 ---
 

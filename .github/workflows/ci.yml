@@ -42,18 +42,18 @@ jobs:
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --all -- --check
 
-      - name: Cargo check (bin + tests + benches + no-default-features)
+      - name: Cargo check (workspace bin + tests + benches + no-default-features)
         run: |
-          cargo check --tests --benches
+          cargo check --workspace --tests --benches
           cargo check --no-default-features --tests
 
-      - name: Cargo clippy (full default lints, deny warnings)
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Cargo clippy (workspace full default lints, deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run full Rust unit & integration test suite (zero-Mojang clean-room mode)
+      - name: Run full Rust unit & integration test suite (workspace, zero-Mojang clean-room mode)
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
-        run: cargo test -- --nocapture
+        run: cargo test --workspace -- --nocapture
 
       - name: Run fuzz crate unit & adversarial smoke tests (libFuzzer targets run via cargo-fuzz)
         run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
@@ -112,3 +112,8 @@ jobs:
           OURANIX_NO_AUTO_MC_JAR: "1"
         run: |
           cargo test --release --locked --test determinism_parallel --test property_invariants --test ouranix_format_migration -- --nocapture
+
+      - name: Run exhaustive --cfg loom concurrency model-checking suite (ouranix-core)
+        env:
+          RUSTFLAGS: "--cfg loom"
+        run: cargo test --locked -p ouranix-core --test loom_concurrency -- --nocapture

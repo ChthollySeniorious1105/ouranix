@@ -158,7 +158,7 @@ Ouranix 主要面向需要**确定性体素编译、独立物理验收、原子�
 
 - **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知） · **视频归档**：[`docs/VIDEOS.md`](docs/VIDEOS.md)（[实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)）
 - **低门槛社区贡献（无需会 Rust）**：[`showcase/`](showcase/README.md)（建筑案例） ｜ [`repro/`](repro/README.md)（最小 `< 200 KB` Bug 复现） ｜ [`tasks/`](tasks/README.md)（外部盲测题库） ｜ [`skills/`](skills/README.md)（风格 Skill） ｜ [`bench/reports/`](bench/reports/README.md)（第三方独立复跑）
-- **文档直达**：[`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
+- **文档直达**：[`docs/FAQ.md`](docs/FAQ.md)（常见问题与直白回应） ｜ [`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
 
 <details>
 <summary>迁移兼容与已知限制</summary>

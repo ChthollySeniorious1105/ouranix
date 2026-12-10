@@ -106,11 +106,11 @@ function selectDir(idx, btn) {
 
 function renderMcpConfig() {
   const client = document.getElementById('mcpClientSel').value;
-  const profile = (document.getElementById('mcpProfileSel')?.value || 'full').trim();
+  const profile = (document.getElementById('mcpProfileSel')?.value || 'progressive').trim();
   const port = (document.getElementById('mcpPortInp').value || '7860').trim();
   const world = (document.getElementById('mcpWorldInp').value || '').trim();
   const params = [];
-  if (profile === 'weak') params.push('profile=weak');
+  if (profile === 'full') params.push('profile=full');
   if (world) params.push(`world=${encodeURIComponent(world)}`);
   const q = params.length ? `?${params.join('&')}` : '';
   const httpUrl = `http://127.0.0.1:${port}/mcp${q}`;
@@ -118,7 +118,7 @@ function renderMcpConfig() {
   let out = '';
   if (client === 'tcp') {
     const wArg = world ? `, world="${world}"` : ', world="my_weak_build"';
-    out = `# Pure-TCP Weak 直连（默认监听 tcp://127.0.0.1:7861，零 MCP 协议开销）\n` +
+    out = `# Pure-TCP 脚本/评测直连（默认监听 tcp://127.0.0.1:7861，零 MCP 协议开销）\n` +
       `# 1) Python SDK (scripts/ouranix_tcp.py):\n` +
       `from ouranix_tcp import OuranixTCP\nwith OuranixTCP("127.0.0.1", 7861${wArg}) as c:\n    print(c.status())\n\n` +
       `# 2) 原生 CLI 命令行：\n` +
@@ -142,7 +142,7 @@ function renderMcpConfig() {
     out = `# Legacy SSE 端点\n` + JSON.stringify({ mcpServers: { ouranix: { url: sseUrl } } }, null, 2);
   } else {
     const args = ['mcp-stdio', '--port', String(port)];
-    if (profile === 'weak') args.push('--profile', 'weak');
+    if (profile === 'full') args.push('--profile', 'full');
     if (world) args.push('--world', world);
     out = `# Stdio 桥接（请将 command 改为本机 ouranix 绝对路径）\n` +
       JSON.stringify({ mcpServers: { ouranix: { command: 'C:\\Path\\To\\Ouranix\\ouranix.exe', args } } }, null, 2);

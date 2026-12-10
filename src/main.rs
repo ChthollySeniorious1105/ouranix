@@ -21,7 +21,7 @@ mod update;
 #[command(
     name = "ouranix",
     version,
-    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, MCP Server (progressive / weak / full profiles), Pure-TCP Engine, and Offline Renderer")
+    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, MCP Server (progressive default; full legacy/debug only), Pure-TCP Transport, and Offline Renderer")
 )]
 struct Cli {
     /// Runtime data root (or OURANIX_DATA_DIR); release builds default to the executable directory
@@ -49,10 +49,10 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
-        /// Default MCP tool profile: `progressive` (default ~16 KB / 15 tools + on-demand `ouranix_discover_tools`), `full` (complete 51-tool upfront manifest), or `weak` (14-tool guided 6-stage mode). Always overridable per-URL via ?profile=progressive|full|weak.
+        /// Default MCP tool profile: `progressive` (default ~16 KB / 15 tools + on-demand `ouranix_discover_tools`) or `full` (legacy/debug only: complete 51-tool upfront manifest). (`weak` is retired -> 410 Gone.)
         #[arg(long, default_value = "progressive", overrides_with = "profile")]
         profile: String,
-        /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
+        /// Native Pure-TCP NDJSON server port (0 disables; script/eval transport). Zero MCP overhead; shares live Ouranix Studio 3D state.
         #[arg(long, default_value_t = 7861, overrides_with = "tcp_port")]
         tcp_port: u16,
         /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and defaults `--host` to `0.0.0.0` if omitted (explicit `--host 127.0.0.1` stays loopback-only). Combine with `--auth-token` for protected remote access.
@@ -80,7 +80,7 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         safe_mode: bool,
     },
-    /// Send NDJSON commands directly to the Pure-TCP Weak-Mode engine (default 127.0.0.1:7861) with zero MCP overhead
+    /// Send NDJSON commands directly to the Pure-TCP transport (default 127.0.0.1:7861) with zero MCP overhead
     Tcp {
         #[arg(long, default_value = "127.0.0.1")]
         host: String,
@@ -107,7 +107,7 @@ enum Commands {
         /// Optional dedicated workflow/world ID so multiple agents build in parallel!
         #[arg(long)]
         world: Option<String>,
-        /// Optional MCP profile override (`progressive` | `full` | `weak`)
+        /// Optional MCP profile override (`progressive` default | `full` legacy/debug only; `weak` is retired)
         #[arg(long)]
         profile: Option<String>,
     },
@@ -230,7 +230,7 @@ enum Commands {
         /// HTTP/Studio/MCP port to check
         #[arg(long, default_value_t = 7860)]
         port: u16,
-        /// Pure-TCP Weak-Mode port to check (0 skips)
+        /// Pure-TCP NDJSON transport port to check (0 skips)
         #[arg(long, default_value_t = 7861)]
         tcp_port: u16,
         /// Skip GPU probe and test CPU Rayon fallback status
@@ -379,7 +379,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
             world.map(|w| format!(" --world {}", w)).unwrap_or_default()
         );
         println!(
-            "  Pure-TCP Weak   (弱模型零MCP纯TCP直连 / Python SDK):      tcp://127.0.0.1:7861 (NDJSON | {} tcp | python ouranix_tcp.py)",
+            "  Pure-TCP        (脚本/评测零MCP纯TCP直连 / Python SDK):   tcp://127.0.0.1:7861 (NDJSON | {} tcp | python ouranix_tcp.py)",
             exe_s
         );
     }
@@ -690,6 +690,10 @@ async fn main() {
                     eprintln!("[Ouranix SECURITY WARN] {warn}");
                 }
             }
+            if weak_mode::McpProfile::is_retired_weak_query(Some(&profile)) {
+                eprintln!("[Ouranix] {}", weak_mode::RETIRED_WEAK_PROFILE_MIGRATION);
+                std::process::exit(2);
+            }
             let def_prof = weak_mode::McpProfile::parse(Some(&profile))
                 .unwrap_or(weak_mode::McpProfile::Progressive);
             weak_mode::set_default_profile(def_prof);
@@ -989,12 +993,11 @@ async fn main() {
                 );
             }
             println!(
-                "Ouranix v{} (AGPL-3.0) running at http://{}/ (Access: {} | Textures: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranix v{} (AGPL-3.0) running at http://{}/ (Access: {} | Textures: {} | MCP HTTP: http://{}/mcp | Pure-TCP: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
                 access_label,
                 boot_atlas_source,
-                addr,
                 addr,
                 tcp_label,
                 addr,
@@ -1074,6 +1077,10 @@ async fn main() {
                 && !w.trim().is_empty()
             {
                 qparts.push(format!("world={}", w.trim()));
+            }
+            if weak_mode::McpProfile::is_retired_weak_query(profile.as_deref()) {
+                eprintln!("[Ouranix] {}", weak_mode::RETIRED_WEAK_PROFILE_MIGRATION);
+                std::process::exit(2);
             }
             if let Some(ref p) = profile
                 && !p.trim().is_empty()
@@ -1994,7 +2001,7 @@ async fn run_tcp_cli(
 ) -> Result<(), String> {
     let stream = tokio::net::TcpStream::connect((host, port)).await.map_err(|e| {
         format!(
-            "Cannot connect to Ouranix Pure-TCP Weak engine at {}:{}: {}. Please start Ouranix first (start_ouranix_weak.bat / ouranix serve).",
+            "Cannot connect to Ouranix Pure-TCP transport at {}:{}: {}. Please start Ouranix first (start_ouranix.bat / ./start_ouranix.sh / ouranix serve).",
             host, port, e
         )
     })?;
@@ -2188,14 +2195,14 @@ mod main_tests {
 
     #[test]
     fn launcher_defaults_allow_explicit_scalar_overrides() {
-        for (default_profile, profile) in [("full", "weak"), ("weak", "full")] {
+        for (default_profile, profile) in [("full", "progressive"), ("progressive", "full")] {
             for overrides in [
                 vec!["--port", "18760", "--tcp-port", "0", "--profile", profile],
                 vec![
                     "--port=18760",
                     "--tcp-port=0",
-                    if profile == "weak" {
-                        "--profile=weak"
+                    if profile == "progressive" {
+                        "--profile=progressive"
                     } else {
                         "--profile=full"
                     },

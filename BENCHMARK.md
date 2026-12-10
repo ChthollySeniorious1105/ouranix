@@ -7,6 +7,7 @@
 > 2. **当前全部为作者实跑基线，尚无外部第三方独立复跑**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚未收集独立第三方复跑与真实人类 L3 盲选样本。仓库完整公开题库、产物、原始 JSON 与一键复现命令，同时支持任意第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
 > 3. **净室独立校验 ≠ 自动化真实游戏客户端 E2E**：[`bench/verify.py`](bench/verify.py) 证明的是“独立于 Ouranix 引擎的第三方 NBT/位压缩解码器能够解析产物并通过物理/空间门禁”，**并非**自动化启动 Mojang 官方 Minecraft Java 客户端 + Litematica 模组的端到端加载测试（官方客户端/服务端 JAR 受 Mojang EULA 约束，不纳入开源净室 CI；详见第 3 节本机手动加载步骤）。
 > 4. **零伪造数据**：所有尚未完成外部独立复跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
+> 5. **产品配置对照声明**：**This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.**
 
 ---
 
@@ -61,13 +62,13 @@ python bench/eval_agents.py \
 | 20 题冻结题库（`suite_v1`） | ✔ 已冻结（20 题 / 224 谓词） | 含外部盲测目录协议 `--suite <dir>` |
 | 偏好采集遥测（`decision_choices.jsonl` v2 + `/api/decisions/choices`） | ✔ 已上线并通过 CI E2E | 自动提取 `(chosen > rejected)` 成对样本 |
 | 作者自跑·零谓词泄露（`rubric_blind_author_run`，2 Arm × 20 题） | ✔ 已采集（`40/40` 完整覆盖） | 已收录 `DeepSeek Flash` 与 `Gemini 4 Neon Xhigh` 两套产物与合并对账报告 [`combined_report.md`](examples/eval_runs/combined_report.md)（**跨栈对照，非第三方盲测**） |
-| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **PENDING（待采集，0 伪造数据）** | 当前两套自跑仅证明「合同可复现」；审美判断与独立外部盲测待真实人类投票与第三方评测者补齐 |
+| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **盲评站已就绪 · 外部投票待采集（0 伪造数据）** | 已内置 20 题一键双盲投票站 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（端口 `7861`）与 40 张统一无水印白天盲评图（`renders_blind/`）；实测投票与外部第三方复跑待收集 |
 
 ### 1.5 双 Arm × 20 题零谓词泄露自跑对账记录（Ouranix `v1.6.1` · 跨栈对照）
 
 > **四项透明边界声明**：
 > 1. **“零谓词泄露自跑” ≠ “第三方盲测”**：以下两套结果均属于 **`rubric_blind_author_run`**（建造 Agent 仅接收中性委托 `prompt`、不看 L1 谓词与 `verify.py`，但题库、技能包与运行环境均由作者提供），**只证明「合同可复现」，不证明「审美优劣」或「独立第三方盲测」**。
-> 2. **跨栈对比，非控制变量纯模型对比**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是 **`Model + Interface + Skill Stack`** 组合交付能力（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
+> 2. **产品配置对照，非裸模型评测（This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.）**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是各档位模型搭配推荐栈的 **`Model + Interface + Skill Stack`** 组合交付表现（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
 > 3. **成本遥测为半成品（明确标出口径）**：两套运行的 `tokens_in/out` **均未埋点**（manifest 中 `0` 表示 `uninstrumented`，非零消耗）；`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
 > 4. **自动对账**：`bench/eval_agents.py` 已拆分 **`l0_and_l1_full_pass_count`**（严格 L0+L1 双满）与 **`l1_all_passed_count` / `l1_full_pass_count`**（纯 L1 满格），并在汇总时校验与 `cells[]` 逐格一致，避免文档与 JSON 统计不一致。
 
@@ -89,6 +90,23 @@ python bench/eval_agents.py \
   - 合并对账：[`combined_suite_v1_manifest.json`](examples/eval_runs/combined_suite_v1_manifest.json) ｜ [`combined_report.md`](examples/eval_runs/combined_report.md) ｜ [`combined_report.json`](examples/eval_runs/combined_report.json)
   - DeepSeek Flash 包：[`README.md`](examples/eval_runs/deepseek_flash/README.md) ｜ [`COMPARISON.md`](examples/eval_runs/deepseek_flash/COMPARISON.md) ｜ [`report.md`](examples/eval_runs/deepseek_flash/report.md) ｜ [`contact-sheet.png`](examples/eval_runs/deepseek_flash/contact-sheet.png)
   - Gemini 4 Neon Xhigh 包：[`README.md`](examples/eval_runs/gemini_4_neon_xhigh/README.md) ｜ [`report.md`](examples/eval_runs/gemini_4_neon_xhigh/report.md) ｜ [`manifest.json`](examples/eval_runs/gemini_4_neon_xhigh/manifest.json)
+  - 历史 Weak Profile 归档夹具（仅评测用）：[`bench/fixtures/weak_profile/`](bench/fixtures/weak_profile/README.md)（公共 `?profile=weak` 已下线返回 `410 Gone`，Pure-TCP `:7861` 传输保留）
+
+### 1.6 一键部署 20 题 L3 人类双盲投票站（端口 `7861`）
+
+为了把 L3 人类审美偏好从 `PENDING` 变成可审计的公开统计数字，仓库内置了零外部依赖的 20 题双盲投票服务 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（附一键启动器 [`scripts/start_blind_eval_7861.bat`](scripts/start_blind_eval_7861.bat) / [`scripts/start_blind_eval_7861.sh`](scripts/start_blind_eval_7861.sh)）：
+
+```bash
+# 一键部署到 7861 端口（若本机同时运行 ouranix serve，可停掉 TCP 7861 或传 --port 指定其他端口）
+python scripts/blind_eval_web.py --host 0.0.0.0 --port 7861
+```
+
+- **真双盲与统一无水印渲染（WebP + 可复现清单）**：两套 Arm 全部 40 份 `.litematic` 已使用完全一致的 `ouranix render --view front_right --quality vanilla --time-of-day day --width 960 --height 600 --no-gpu` 渲染并压缩为统一无水印白天 WebP 盲评图（`examples/eval_runs/*/renders_blind/T01..T20.webp`，共 ~2.2 MB），同目录附带 [`renders_blind/manifest.json`](examples/eval_runs/deepseek_flash/renders_blind/manifest.json) 记录每题产物 SHA-256、Arm 哈希、渲染命令、引擎版本与 WebP 编码参数以便第三方复现；网页 DOM、API 与图片 URL 均使用随机一次性令牌（`/api/img/<token>`），零模型名/文件名泄露。
+- **防刷票与隐私保护**：
+  - **一浏览器一票**：服务端签发 `HttpOnly` 随机 `voter_id` Cookie，同一浏览器对同一题重复提交返回 `409 ALREADY_VOTED`；
+  - **IP Hash 限额**：对来源 IP 加服务启动盐做 SHA-256 截断哈希（不落盘明文 IP），单 IP 投票轮数上限可由 `--max-ballots-per-ip` 配置（默认 `3`，超限返回 `429 IP_BALLOT_LIMIT`；反代部署可显式加 `--trust-proxy`）；
+  - **滑动窗口限流**：每 IP 每分钟请求与投票速率双重滑动窗口限流（超限返回 `429 RATE_LIMITED` + `Retry-After`）。
+- **直接对接 `bench/eval_agents.py --pairwise`**：网页内置实时 Wilson 95% 置信区间 + Bradley-Terry 排行榜（支持中英切换），点击导出 `/api/export/votes.jsonl` 即可获得已剔除 IP Hash 的标准盲评 JSONL，直接喂给 `python bench/eval_agents.py --suite examples/tasks/suite_v1 --runs examples/eval_runs/combined_suite_v1_manifest.json --pairwise votes.jsonl`。
 
 <details>
 <summary>展开查看 <code>Gemini 4 Neon Xhigh</code> 20 题逐题实测明细、产物下载与实拍图链接（<code>T01</code>–<code>T20</code> · <code>verify.py v1.2</code>）</summary>

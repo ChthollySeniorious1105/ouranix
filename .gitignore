@@ -21,6 +21,7 @@ assets/.atlas_diag.json
 /mods/
 /library/
 /resourcepacks/
+/blind_eval_data/
 ouranix_config.json
 ouranos_config.json
 .env

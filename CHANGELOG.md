@@ -4,6 +4,23 @@ All notable releases of **Ouranix** are summarized here.
 
 > **Release channel note**: Unstable pre-release archives (`vX.Y.Z-test.N`) are pruned periodically from GitHub Releases to avoid accidental downloads, while stable milestones and version history remain recorded in this file and in git tags.
 
+## v1.7.0 (2026-12-11)
+
+- **BREAKING: Retired Public `?profile=weak` MCP Entrypoint (`HTTP 410 Gone`) & Scoped `full` Profile**:
+  - Public HTTP/SSE endpoints (`GET/POST /mcp?profile=weak`, `GET /sse?profile=weak`, `POST /messages?profile=weak`) now return **`410 Gone`** (`PROFILE_WEAK_REMOVED`) with JSON migration guidance pointing to default `/mcp` (`progressive`, 15 tools: 14 core + `ouranix_discover_tools`) + `skills/ouranix_weak/SKILL.md` or Pure-TCP `:7861`; CLI `--profile weak` exits cleanly with code `2` and migration guidance.
+  - Marked `?profile=full` as **`legacy/debug only`** and removed it from Quick Start; removed `start_ouranix_weak.{bat,sh,command}` from repo root and release archives; archived the legacy 14-tool schema into [`bench/fixtures/weak_profile/`](bench/fixtures/weak_profile/README.md) (eval-only).
+  - Kept `skills/ouranix_weak/SKILL.md` (prompt layer) and Pure-TCP `:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) intact for scripted and benchmark workflows.
+- **Programmable Geometry DSL & Deterministic Rhai Budget (`ouranix_eval_sculpt`)**:
+  - Added `src/ops_geom/rhai_arch_fns.rs` registering 17 Rhai architectural & SDF functions (`mirror_x/z/xz`, `radial_set`, `repeat_linear`, `bezier3`, `bezier_tube`, `polygon_fill`, `revolve`, `hollow_revolve`, `loft_y`, `sd_box/sphere/cylinder/torus/capsule`, `smin`, `smax`) with blockstate orientation transforms, plus `part_id`, `replace_part`, and `auto_resolve` support so capable models can write arbitrary geometry beyond the 33 preset primitives.
+  - Added `deterministic: true` (`timeout_ms: 0`) instruction/block-budget-only execution (defaulted in `ouranix replay`), recorded `budget_mode`, `max_operations`, `operations_executed`, `max_blocks`, and `timeout_ms` in receipts, and separated `TIMEOUT` from `FAIL`.
+- **Skill Lightening, `physical_only=true`, and Studio One-Time Token Human Appeals**:
+  - Downgraded rigid aesthetic numeric proxies (`silhouette_tiers >= 3`, `footprint_boxiness <= 78%`, `overhang >= 6%`, etc.) in `skills/` from hard laws to optional weak-model defaults; added `physical_only: true` on `audit_craft` to check physical invariants without style-proxy advisories.
+  - Added `ouranix_inspect_region(mode="appeal_audit")` (`request` / `await` / `resolve` / `status` / `clear`): suspected false-positive blocking defects require `>= 2` multiview PNG renders (or `>= 1` `turnaround`/`multiscale`/`ortho` contact sheet) and an explicit **Ouranix Studio human click** that mints a one-time CSPRNG `approval_token` bound to `(decision_id, world.revision)`. Direct agent `resolve` calls without a valid Studio-minted token (including bare `human_confirmed=true`) and MCP `ouranix_design_choice(action="answer")` bypasses are strictly rejected; redeemed waivers expire immediately if any voxel is modified.
+- **20-Task L3 Blind Evaluation Web App & Reproducible WebP Renders (`scripts/blind_eval_web.py`)**:
+  - Added standalone zero-dependency L3 blind voting web server (`scripts/blind_eval_web.py`, not bundled into release archives), 40 uniform zero-watermark daytime renders compressed to WebP (`2.20 MiB` total vs `15.20 MiB` PNG) with reproducible `renders_blind/manifest.json` SHA-256 manifests, one-vote-per-browser HttpOnly cookie (`409`), salted SHA-256 IP hash ballot cap (`429`), sliding-window rate limit (`429`), live Wilson 95% CI + Bradley-Terry leaderboard, `eval_agents.py --pairwise` JSONL export, and explicit product-configuration comparison scope disclosures.
+- **Release Packaging Streamlining**: Release skill packaging now ships ONLY `Ouranix-v1.7.0-Skills-All.zip` alongside the 3 portable platform bundles (`win64`, `linux-x64`, `macos-universal`).
+- **Provenance & Demo**: Added [`docs/BRAND.md`](docs/BRAND.md) (brand & license continuity) and [`scripts/demo_audit_fix.py`](scripts/demo_audit_fix.py) (30-second broken -> 3-step fix -> verify demo).
+
 ## v1.6.8 (2026-12-10)
 
 - **Verifier & Engine L0 Calibration (`40/40` agreement)**:

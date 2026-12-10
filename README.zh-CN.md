@@ -6,7 +6,7 @@
 
 **面向 AI Agent 与技术型创作者的本地可验证 Minecraft 建筑引擎。**
 
-原生 Rust 确定性体素编译 · 物理门禁审计与自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
+原生 Rust 确定性体素编译与可编程 Rhai 几何 · 物理门禁审计、自动修复与 Studio 一次性令牌人工复核 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（默认 `progressive`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
 
 | 江南水榭园林 | 哥特尖顶大教堂 |
 | --- | --- |
@@ -15,7 +15,7 @@
 [下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) ｜ [快速启动与 MCP 接入](#快速启动与-mcp-接入) ｜ [基准评测与独立校验](BENCHMARK.md) ｜ [生态与选型参考](#生态与选型参考) ｜ [`llms.txt`](llms.txt) ｜ [FAQ](docs/FAQ.md) ｜ [QQ 交流群：1134551346](#社区与文档)
 
 > **为什么不做端到端 3D 体素扩散，而改走确定性编译？（前期失败复盘：[`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：做 Ouranix 之前，我们在 32 GB 单卡上训了四代原生 3D 体素扩散模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），结果还是过不了 Minecraft 的可建造底线：只要有 2–3% 的单格误差，楼梯朝向/正反、屋脊和室内通道就会坏掉，而且版权干净的 3D 数据集也很缺。失败过程按 MIT 协议开源在 [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)，这也是 Ouranix 把 AI 规划、确定性 Rust 编译和独立物理验收拆开做的原因。  
-> **独立验收**：零依赖 `.litematic` / `.schem` 校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（[`BENCHMARK.md`](BENCHMARK.md)）
+> **独立验收与评测口径**：零依赖 `.litematic` / `.schem` 校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（[`BENCHMARK.md`](BENCHMARK.md)）。*This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.*
 
 ---
 
@@ -27,9 +27,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.6.8-win64.zip`，运行 **`start_ouranix.bat`**（弱模型默认运行 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.6.8-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.6.8-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.7.0-win64.zip`，运行 **`start_ouranix.bat`**。
+- **Linux x64**：解压 `Ouranix-v1.7.0-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.7.0-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix.sh start_ouranix.command`）。
 
 **更新已有安装**：若 `ouranix --help` 尚未列出 `update`，请先手动安装一次带此命令的版本。之后先停止运行中的 Ouranix，再在安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。有新版时输入 `Y`，程序会下载上游发布包、校验 SHA-256 并替换可执行文件；直接回车或输入 `N` 则取消。工程、配置和启动脚本不会被覆盖。
 
@@ -62,6 +62,9 @@ python scripts/verify_web.py --host 127.0.0.1 --port 7870
 
 # 20 题多 Agent 与真实人类偏好（decision_choices.jsonl）评测引擎（支持外部第三方盲测题库 --suite <dir>）
 python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
+
+# 20 题 L3 人类双盲投票网页一键部署（默认 7861 端口，一浏览器一票 + IP Hash + 限流）
+python scripts/blind_eval_web.py --host 0.0.0.0 --port 7861
 ```
 
 开发验证与打包（详见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)）：
@@ -73,8 +76,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.8
-python scripts/package_release.py --version 1.6.8
+python scripts/build_skills.py --dist release --version 1.7.0
+python scripts/package_release.py --version 1.7.0
 python scripts/test_packaging.py -v
 ```
 
@@ -103,7 +106,7 @@ python scripts/test_packaging.py -v
 ```
 
 - 默认 `/mcp` 为 **`?profile=progressive`**（15 个工具：14 核心 + `ouranix_discover_tools`，~16 KB；全部 51 个原生工具均可直接调用或按需发现）。
-- 一次展开全部 51 工具：`?profile=full`；轻量 / 快模型推荐 Pure-TCP `:7861` 或 `?profile=weak`（14 工具 + 完整 `kind` 枚举）。详见 [`llms.txt`](llms.txt)。
+- 轻量/快模型请直接用默认 `/mcp`（`progressive` 15 工具）配 `skills/ouranix_weak/SKILL.md`，脚本与评测直连继续使用 **Pure-TCP `:7861`**（`scripts/ouranix_tcp.py` / `ouranix tcp`）。*（旧公共入口 `?profile=weak` 已下线并返回 `410 Gone`，原 14 工具 schema 归档于 [`bench/fixtures/weak_profile/`](bench/fixtures/weak_profile/README.md)；完整接入与旧版调试选项见 [`llms.txt`](llms.txt)。）*
 
 <details>
 <summary>Pure-TCP Python SDK 示例与远程鉴权</summary>
@@ -135,7 +138,8 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ## 核心能力
 
 - **双语 3D Studio 与多分支选稿**：单二进制内嵌 Three.js WebGL2 视口，启动后异步提取本机 `.jar` 贴图；Studio 和离线手册都支持 **中文 / EN** 切换、4 套本地参数化向导、崩溃恢复以及 `ouranix_design_choice`（服务端按建筑轴采 2–4 稿出图，在 Studio 右下角用 `1–4` 键对比并原子提交）。
-- **物理审计与自动修复**：内置 `audit_craft` 与 `ouranix_fix`，自动修浮空簇、重力无支撑、屋顶漏洞和封死房间；导出的文件也可以直接丢给零依赖独立脚本 [`bench/verify.py`](bench/verify.py) 验。
+- **可编程几何内核与参数化图元**：33 种参数化建筑原语（`ouranix_build_structure`）与可编程 Rhai 几何内核（`ouranix_eval_sculpt`）并存；强模型可直接调用 `mirror_x/z/xz`、`radial_set`、`repeat_linear`、`bezier3`、`bezier_tube`、`polygon_fill`、`revolve`、`hollow_revolve`、`loft_y`、SDF 原语 `sd_*` 与平滑融合 `smin`/`smax`（支持 `part_id` / `replace_part` / `auto_resolve`）自由建模，不受预设图元边界约束。
+- **物理审计、自动修复与 Studio 一次性令牌人工复核**：内置 `audit_craft`（支持 `physical_only=true` 只检物理底线、屏蔽风格代理建议）与 `ouranix_fix` 自动修浮空簇、重力无支撑、屋顶漏洞和封死房间；遇到疑似误杀时，模型须先完成多视图 PNG 自查再调用 `ouranix_inspect_region(mode="appeal_audit")` 上报，由人工在 Ouranix Studio 点击批准签发绑定 `(decision_id, world.revision)` 的一次性 `approval_token` 后方可兑现豁免（严禁 Agent 自批，且任何体素修改即刻失效）。导出文件还可交给独立校验脚本 [`bench/verify.py`](bench/verify.py) 与 20 题 L3 双盲投票站（`scripts/blind_eval_web.py`）复核。
 - **多格式导出与配方回放**：支持 Java 存档 `.zip`（含原存档 `.mca` 备份写回与 `session.lock` 检查）、`Litematica v6/v7`、`.schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、逐层说明书 `.html`、生存 BOM 以及 `.recipe.json` 确定性回放。
 
 ---

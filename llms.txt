@@ -7,11 +7,13 @@
 
 ## 1. Choosing the Right Profile (Start Here)
 
-| Profile | Endpoint / Transport | Payload | Best For |
+| Profile / Transport | Endpoint / Transport | Payload | Best For |
 | --- | --- | --- | --- |
-| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (15 tools: 14 core + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
-| **`weak` + Pure-TCP** | `tcp://127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) or `http://127.0.0.1:7860/mcp?profile=weak` | 0 MCP schema overhead (TCP) / ~14 KB (14 tools HTTP) | Fast/lightweight models (DeepSeek, Qwen-Flash, GLM, Flash-Lite). Enforces `assert_craft_pass()` export gate, `part_id` elevation ledger (`@part.top_y`, `@part.roof_y`), `pipe` batching, and `txn_mark`/`txn_revert`. |
-| **`full`** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 51 tools) | Large-context reasoning agents that want all 51 schemas upfront. |
+| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (15 tools: 14 core + `ouranix_discover_tools`) | Default for all MCP agents (strong or lightweight). Pair with `skills/ouranix_weak/SKILL.md` for lightweight models. All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
+| **`full` *(legacy/debug only)*** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 51 tools) | Legacy/debug only: exposes all 51 schemas upfront for schema debugging or legacy MCP harnesses lacking progressive discovery. |
+| **Pure-TCP Transport** *(not an MCP profile)* | `tcp://127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) | 0 MCP schema overhead (NDJSON) | Scripted & benchmark runs (e.g. `suite_v1` eval arms, Python loops). Enforces `assert_craft_pass()` export gate, `part_id` elevation ledger (`@part.top_y`, `@part.roof_y`), `pipe` batching, and `txn_mark`/`txn_revert`. |
+
+> **Retired `?profile=weak`**: Public `?profile=weak` / `--profile weak` endpoints now return **HTTP `410 Gone`** (`PROFILE_WEAK_REMOVED`) with migration instructions to `/mcp` (`progressive`) + `skills/ouranix_weak/SKILL.md` or Pure-TCP `:7861`. The historical 14-tool schema is archived in `bench/fixtures/weak_profile/` for evaluation only.
 
 - Parallel workspace isolation: append `?world=<world_id>` on HTTP MCP or pass `"world": "<world_id>"` in Pure-TCP frames.
 - Compact tool receipts: pass `compact: true` where supported to shrink verbose JSON responses.
@@ -44,7 +46,7 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
    - Sculpt terrain (`ouranix_sculpt_terrain`) and query/anchor ground height via `part_id` (`@site.top_y`) or `ouranix_query_surface`.
 2. **Massing & Default-ON Interactive Design Branches**:
    - Assign `part_id` to every major volume (`plinth`, `hall`, `roof`, `tower`) and pass `@<part_id>.top_y` / `@<part_id>.roof_y` for stacked parts so nothing floats or clips.
-   - Use `hall_box` (with `porch_side`, `jetty`, `balcony_side`), `parametric_roof`, `east_asian_roof`, `parametric_vault`, `cga_facade`, `macro_massing`, `site_grounding`, `interior_structure` instead of bare `fill_box` cubes.
+   - Use `hall_box` (with `porch_side`, `jetty`, `balcony_side`), `parametric_roof`, `east_asian_roof`, `parametric_vault`, `cga_facade`, `macro_massing`, `site_grounding`, `interior_structure`, **OR write custom unrestricted geometry directly in `ouranix_eval_sculpt`** (`mirror_x/z/xz`, `radial_set`, `repeat_linear`, `bezier3`, `bezier_tube`, `polygon_fill`, `revolve`, `hollow_revolve`, `loft_y`, `sd_box/sphere/cylinder/torus/capsule`, `smin`, `smax`, with `part_id`, `replace_part`, and `auto_resolve`).
    - **Default-ON Collaborative Choice (unless user asks for autonomous one-shot completion)**: At meaningful trade-off milestones (roof silhouette, massing setback, facade palette), call `ouranix_design_choice(action="draft", spec=..., axes=[...])` (lightweight receipt, server-rendered thumbnails, zero raw image bloat) -> `action="ask"` (accepts optional `task_id`, `agent_id`, `model`, `round` telemetry tags) -> `action="await"`. If `fallback: true` (`ws_clients == 0`), present the numbered options + computed trade-offs in chat alongside `studio_url` and commit the user's pick via `action="answer"`. Real human preference & audit-divergence telemetry is persisted to `decision_choices.jsonl` and queryable via `GET /api/decisions/choices`. Number of decision rounds is decided by the user in conversation.
 3. **Weathering, Landscape & Connection Resolution**:
    - Weather exposed walls via `ouranix_replace_blocks(gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)`.
@@ -56,7 +58,9 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
      - Pure-TCP: `{"op":"audit_see","args":{"mode":"vanilla"|"parts_color","preset":"hero_3q"}}`.
    - Every architectural write MUST pass `part_id` (`NO_NAMED_PARTS` is a hard `FAIL` on builds with `parts_count == 0`).
    - `96×96` is the recommended sweet spot for richly articulated architecture; for `512×512` districts, verify `ENCLOSURE_LEAKS == 0` and `UNREACHABLE_SEALED_INTERIOR == 0` across every building via `ouranix_fix`.
+   - Capable models that want only physical/constructability gates without optional style-proxy advisories can pass `physical_only: true` to `ouranix_inspect_region(mode="audit_craft")`.
    - If `blocking_defects` is non-empty, run `ouranix_fix(defect_code=...)` (idempotent on `PASS`; check `ok` and re-audit).
+   - **False-Positive Audit Appeal (Studio One-Time Token Required)**: If a blocking defect is a suspected false positive, inspect `>= 2` multiview PNG renders (or `>= 1` `turnaround`/`multiscale`/`ortho` contact sheet) first, then call `ouranix_inspect_region(mode="appeal_audit", action="request", defect_codes=[...], evidence_views=[...], rationale=...)` -> wait for a human reviewer to click Approve in Ouranix Studio (which mints a one-time `approval_token` bound to `(decision_id, world.revision)`) -> `action="await"` -> `action="resolve"` with that `approval_token`. Requests without a valid Studio-minted token (including bare `human_confirmed=true`) are strictly rejected. Approved waivers pin to exact `world.revision` and auto-expire immediately if any voxel changes.
 5. **Save & Export**:
    - Call `ouranix_save_world`, then export requested deliverables (`ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_world` for `.mca` / `bom_md` / `blueprint_html`).
 

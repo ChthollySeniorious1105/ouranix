@@ -1,6 +1,6 @@
 # Ouranix Architecture Overview
 
-Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, multi-profile AI MCP (`progressive` default / `full` 51-tool / `weak` 14-tool) & Pure-TCP server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
+Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, AI MCP server (`progressive` default; `?profile=full` legacy/debug only; legacy `?profile=weak` retired with `410 Gone`) & Pure-TCP (`:7861`) transport server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
 
 ## High-Level Topology
 
@@ -19,12 +19,12 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
                   │ assets / world / mcp  │  │  Recovery + Receipt │
                   └──────┬────────┬───────┘  └──────┬──────────────┘
                          │        │                 │
-            Full (51)    │        │ Weak (14)       │
-          ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
-          │   src/mcp/      │   │   src/weak_mode/    │
-          │ manifest.json / │   │  Alive-Silhouette & │
-          │ contracts.rs /  │   │  Hard Craft Gates   │
-          │ protocol.rs     │   └──────────┬──────────┘
+            Progressive / Full  │        │ Pure-TCP Craft Gate
+          ┌─────────────────────▼──┐   ┌─▼────────────────────┐
+          │       src/mcp/         │   │   src/weak_mode/     │
+          │ manifest.json /        │   │  audit_craft &       │
+          │ contracts.rs /         │   │  Pure-TCP Craft Gate │
+          │ protocol.rs            │   └──────────┬───────────┘
           │ dispatch_io/    │              │
           │ tool_template/  │              │
           │ tool_camera/    │              │
@@ -61,7 +61,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 ### Modular Subdirectories
 
 - `src/tcp_weak/`: `mod.rs` (TCP listener, auth handshake & session state), `catalog.rs`, `receipt.rs`, `dispatch.rs`, `pipe_tx.rs` (atomic multi-step pipe rollback), `sculpt.rs`, `tests.rs`.
-- `src/weak_mode/`: `mod.rs` (`McpProfile`, 14-tool weak manifest & arg augmentation), `heuristics.rs` (terrain/liveliness/defect-budget helpers), `audit.rs` (`run_craft_audit*`), `ledger.rs` (ASCII silhouette & 6-stage `WeakLedger`), `tests.rs`.
+- `src/weak_mode/`: `mod.rs` (`McpProfile` public `progressive`/`full` + retired `410 Gone` check + internal Pure-TCP craft-gate arg augmentation; archived 14-tool eval schema lives in `bench/fixtures/weak_profile/`), `heuristics.rs` (terrain/liveliness/defect-budget helpers), `audit.rs` (`run_craft_audit*` with `physical_only` & revision-pinned `AuditWaiver`), `ledger.rs` (ASCII silhouette & 6-stage `WeakLedger`), `tests.rs`.
 - `src/import_world/`: `mod.rs` (`ImportOptions` & reports), `nbt.rs` (bounded NBT reader), `transform.rs` (coord & orientation transforms), `entities.rs`, `legacy.rs` (1.12 flattener), `schematics.rs` (`.litematic`/`.schem`/`.schematic`/`.nbt`), `anvil.rs`, `tests.rs`.
 - `src/export_mca/`: `mod.rs` (`NbtBuf` & palette/biome writers), `entities.rs`, `anvil.rs` (full saves & in-place Anvil patching), `schematics.rs` (`.schem` v3, `.litematic` v6/v7, legacy `.schematic`), `tests.rs`.
 - `src/raycast/`: `mod.rs` (camera presets & shading), `dda.rs`, `sheets.rs` (orthographic/isometric/multiscale sheets), `overlay.rs`, `block_preview.rs`, `tests.rs`.
@@ -81,7 +81,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 - `src/palette/`: `mod.rs` (core `Palette` loader, spec normalization & lookup), `shapes.rs` (`BlockShape`, fluid height corners, neighbor connectivity), `vanilla_models.rs` (Mojang baked non-cube 3D models), `geometry.rs` (tinting & sub-voxel box generation), `mod_compat.rs` (live mod connections & copycat baking), `catalog.rs` (item/swatch/search color catalog), `tests.rs`.
 - `src/enclosure/`: `mod.rs` (shared helpers & re-exports), `airtight.rs` (`run_enclosure_audit` & `seal_world_enclosure`), `east_asian_roof.rs` (`build_east_asian_roof` & cross-dynasty spline profiles), `chinese_timber.rs` (`build_chinese_column_grid` & `run_chinese_audit`), `attachments.rs` (`BlockAttachmentRule` & gravity/support physics audit), `tests.rs`.
 - `src/ops/`: `mod.rs` (noise & JSON helpers), `terrain.rs` (hydraulic erosion, terrain sculpting, sky islands, forest scatter), `blocks.rs` (`fill_box` & `set_blocks` with volume guards), `structure_args.rs` (kind registry, alias normalization & dispatcher), `structures_core.rs` (`plinth`, `hall_box`, `cyl_tower`), `structures_roofs.rs` (`roof_*` primitives), `structures_site.rs` (`arch_bridge`, `colonnade`, `staircase`, `chimney`, `gear_wheel`, `courtyard_wall`, `mega_spire`), `tests.rs`.
-- `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
+- `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_arch_fns.rs` (programmable symmetry, Bezier, loft, revolve & SDF Rhai geometry helpers), `rhai_sculpt.rs` (sandboxed Rhai sculpting + `part_id`/`auto_resolve` + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
 - `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
 - `src/craft_eval/`: `mod.rs` (shared voxel/component helpers, weighted heuristic aggregation, pairwise variant comparison), `material.rs` (register classification & family/continuity noise gates), `geometry.rs` (roof silhouette, eave overhang & rhythm/symmetry), `spatial.rs` (interior walkability & reachability), `intent.rs` (verifiable Intent Ledger), `fixer/` (`mod.rs`, `access.rs`, `tests.rs`), `tests.rs` (CI perturbation suite).
 - `src/mcp/`: `contracts.rs` (typed serde parameter validators, fail-loud block/dimension/`@ref` checks & API contract tests), `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera/` (`mod.rs`, `vision_presets.rs`, `studio_presets.rs`, `tests.rs`).

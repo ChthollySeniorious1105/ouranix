@@ -56,9 +56,10 @@ description: >-
 - **三级树「一对多共性学习」+ 无硬词池词块微扰（默认开启）**：开工前调 `ouranix_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`（或 `perturb_prompt` / `study_library_cluster`），抽取 `shared_invariants` + `variation_axes` 原创第 `N+1` 个作品（不照搬原样），并按无损开槽与纯物理坐标 `orthogonal_coords` 拓展创意；**要求严格字面执行时传 `perturb_prompt=false`**。一级 `list_mod_blocks` 支持 7 维树路径与 368 维语义检索并附 `family_cluster_summary`。
 - **中式/东亚古建弹性比例**：小体量（短跨 `≤14`）保 `0.5~1.5` 格轻盈薄檐（`double_rafter=false`、可关 `rafter_structure=false`），中体量（`15~26`）`1.5~2.5` 格单层檐椽，仅宏伟大殿（`≥28`）展开 `2.5~4` 格五层重椽；屋面大瓦忌高反差平瓦斑马噪点（CIELAB 渐变留给墙体/台基/山石）。
 - **微雕、模组预检与双路径审图**：精细拱券/线脚给 `eval_sculpt` / `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true`（单格单材质编译，1~2 格多材质薄飞檐尖请直写显式方块状态）；用模组方块前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 验真图与 `MISSING` 标记；日常交替 `vanilla` / `cinematic`（导出前跑 `text_audit` 查漏；仅纯文本无视觉模型走 `preset="ascii_views"` + `text_audit` 分支）。
-- **零光板平墙、真气密与大型建筑群强制旋转增熵**：
-  - **严禁光板平墙**：即使走色彩流涂装，**也绝不允许用纯平单色大光板墙面（`≥ 6×6` 零凹凸）靠颜色渐变糊弄立体感**——任何可见外墙（含建筑群内侧配楼与主楼中段墙面）都必须配备外凸骨架/壁柱（`d=+1`）、腰线、深凹窗框或中心焦点；在半砖上放置蜡烛/花盆/灯笼时，半砖必须设为 `[type=top]` 防止悬空 `0.5` 格。
-  - **大型建筑群必须旋转破正交增熵**：建造多栋建筑群、街区或复合圣殿时，禁止全图建筑 100% 锁死在 0°/90° 棋盘网格中死板堆砌（除非用户明确要求对称中轴）；必须混合使用 `ouranix_build_rotated(kind="rotate_bounds"|"pitched_hall", yaw=15..45)`、`macro_massing(wings=[{..., yaw: ...}])` 与曲线 `urban_parcel_fabric` 对次级体量做必要方向旋转与退线错位，提升空间熵；导出前必跑 `inspect_region(mode="text_audit"|"audit_macro")` 清零 `FLAT_BLANK_WALL_PANEL`、`RIGID_CLUSTER_GRID` 与 `ROOF_OPEN_HOLE` / 穹顶气密漏风。
+- **可编程几何突破原语上限**：自由曲面、螺旋尖塔、异形拱肋、旋转穹顶与 SDF 有机融合优先用 `ouranix_eval_sculpt`（内置 `mirror_x/z/xz`、`radial_set`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、`sd_*`、`smin`/`smax`，支持 `part_id`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`）；审检物理底线可传 `inspect_region(mode="audit_craft", physical_only=true)` 屏蔽风格启发式噪音。若奇幻/悬空艺术造型触发阻断误杀，须先自审多视图渲染后走 `inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 上报人工多视图审核确认放行（绑定当前 `revision`，严禁擅自自批）。
+- **立面层次与建筑群朝向（默认风格建议，按题材覆盖）**：
+  - 一般渐变立面建议配合结构骨线、腰线或凹进窗框形成体量光影，但也允许极简/雕塑/现代主义题材按构图保留干净素面；在半砖上放蜡烛/花盆/灯笼时，半砖必须设为 `[type=top]` 防止悬空 `0.5` 格。
+  - 有机街区或奇幻群落可借助 `ouranix_build_rotated`、`macro_massing(yaw=...)` 与 `urban_parcel_fabric` 做错落退线；礼制对称轴线或现代网格街区按题材保持规整即可。导出前确保屋顶气密与结构无悬空，视觉美感通过 `capture_camera` 原版/光影双看图与 `ouranix_design_choice` 把关。
 - **版本与停止规则**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），不臆造不存在的原版方块 ID；用户要求停止或直接导出时，立刻结束迭代并保存/导出。
 
 ---

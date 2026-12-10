@@ -124,7 +124,13 @@ pub struct ReplayStepOutcome {
     pub action: String,
     pub transport: &'static str,
     pub ok: bool,
+    /// Explicit outcome status: `"ok"` | `"timeout"` | `"fail"` (keeps TIMEOUT separate from FAIL).
+    pub status: &'static str,
     pub duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_operations: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -137,6 +143,8 @@ pub struct ReplayReport {
     pub mc_version: String,
     pub seed: u64,
     pub steps_executed: usize,
+    pub timeout_count: usize,
+    pub fail_count: usize,
     pub non_air_blocks: usize,
     pub chunk_count: usize,
     pub unique_states: usize,
@@ -489,34 +497,60 @@ pub async fn replay_recipe(
                     obj.entry("part_id".to_string())
                         .or_insert_with(|| json!(pid));
                 }
+                // Deterministic benchmark/replay invariant: default `ouranix_eval_sculpt` to
+                // instruction/block-budget-only execution (`deterministic: true`, `timeout_ms: 0`)
+                // unless the recipe step explicitly pins a wall-clock `timeout_ms`.
+                if tool_name == "ouranix_eval_sculpt" && !obj.contains_key("timeout_ms") {
+                    obj.entry("deterministic".to_string())
+                        .or_insert_with(|| json!(true));
+                }
             }
+            let step_timeout_ms = args_obj.get("timeout_ms").and_then(|v| v.as_u64());
+            let step_max_ops = args_obj.get("max_operations").and_then(|v| v.as_u64());
             match crate::mcp::execute_tool(state.clone(), tool_name, &args_obj, Some(&wid)).await {
                 Ok(resp) => {
+                    let parsed_opt = resp
+                        .get("content")
+                        .and_then(|c| c.as_array())
+                        .and_then(|a| a.first())
+                        .and_then(|x| x.get("text"))
+                        .and_then(|t| t.as_str())
+                        .and_then(|s| serde_json::from_str::<Value>(s).ok());
+                    let eff_timeout = parsed_opt
+                        .as_ref()
+                        .and_then(|p| p.get("timeout_ms"))
+                        .and_then(|v| v.as_u64())
+                        .or(step_timeout_ms);
+                    let eff_max_ops = parsed_opt
+                        .as_ref()
+                        .and_then(|p| p.get("max_operations"))
+                        .and_then(|v| v.as_u64())
+                        .or(step_max_ops);
                     if let Some(ref bind) = step.save_as {
-                        let parsed = resp
-                            .get("content")
-                            .and_then(|c| c.as_array())
-                            .and_then(|a| a.first())
-                            .and_then(|x| x.get("text"))
-                            .and_then(|t| t.as_str())
-                            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                            .unwrap_or(resp);
-                        vars.insert(bind.clone(), parsed);
+                        vars.insert(bind.clone(), parsed_opt.unwrap_or(resp));
                     }
                     step_outcomes.push(ReplayStepOutcome {
                         index: idx,
                         action: tool_name.to_string(),
                         transport: "mcp",
                         ok: true,
+                        status: "ok",
                         duration_ms: t0.elapsed().as_millis() as u64,
+                        timeout_ms: eff_timeout,
+                        max_operations: eff_max_ops,
                         error: None,
                     });
                 }
                 Err(e) => {
+                    let is_timeout =
+                        e.contains("RHAI_TIMEOUT") || e.contains("\"status\":\"TIMEOUT\"");
                     let _ = fs::remove_dir_all(&scratch);
                     return Err(format!(
-                        "Replay step #{} ({}) failed: {}",
-                        idx, tool_name, e
+                        "Replay step #{} ({}) {}: {}",
+                        idx,
+                        tool_name,
+                        if is_timeout { "TIMEOUT" } else { "failed" },
+                        e
                     ));
                 }
             }
@@ -571,7 +605,10 @@ pub async fn replay_recipe(
                 action: op_name.to_string(),
                 transport: "tcp",
                 ok: true,
+                status: "ok",
                 duration_ms: t0.elapsed().as_millis() as u64,
+                timeout_ms: None,
+                max_operations: None,
                 error: None,
             });
         }
@@ -800,13 +837,20 @@ pub async fn replay_recipe(
 
     let _ = fs::remove_dir_all(&scratch);
     let metrics_matched = metric_mismatches.is_empty();
+    let timeout_count = step_outcomes
+        .iter()
+        .filter(|s| s.status == "timeout")
+        .count();
+    let fail_count = step_outcomes.iter().filter(|s| s.status == "fail").count();
     Ok(ReplayReport {
-        ok: !opts.strict || metrics_matched,
+        ok: (!opts.strict || metrics_matched) && timeout_count == 0 && fail_count == 0,
         schema: recipe.schema.clone(),
         name: recipe.name.clone(),
         mc_version: recipe.mc_version.clone(),
         seed,
         steps_executed: step_outcomes.len(),
+        timeout_count,
+        fail_count,
         non_air_blocks,
         chunk_count,
         unique_states,

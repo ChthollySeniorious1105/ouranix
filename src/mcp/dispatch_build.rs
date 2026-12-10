@@ -755,6 +755,121 @@ pub(super) async fn dispatch(
                 }
                 return Ok(text_ok(rep));
             }
+            if mode_lc == "appeal_audit" {
+                let action = args
+                    .get("action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("request")
+                    .trim()
+                    .to_ascii_lowercase();
+                match action.as_str() {
+                    "request" | "submit" => {
+                        let rep = crate::decisions::run_request_audit_appeal(
+                            state.clone(),
+                            arg_world,
+                            args,
+                        )
+                        .await?;
+                        return Ok(text_ok(rep));
+                    }
+                    "await" | "wait" => {
+                        let dec_id = args
+                            .get("decision_id")
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .ok_or("appeal_audit(action='await') requires 'decision_id'")?;
+                        let timeout_ms = args
+                            .get("timeout_sec")
+                            .and_then(|v| v.as_u64())
+                            .map(|s| s.saturating_mul(1000))
+                            .or_else(|| args.get("timeout_ms").and_then(|v| v.as_u64()))
+                            .unwrap_or(60_000)
+                            .clamp(200, 120_000);
+                        let rec = state
+                            .workflows
+                            .decisions
+                            .await_decision(dec_id, timeout_ms)
+                            .await
+                            .ok_or_else(|| {
+                                format!("Audit appeal decision '{}' not found", dec_id)
+                            })?;
+                        let approval_token = rec
+                            .audit_after
+                            .as_ref()
+                            .and_then(|a| a.get("approval_token"))
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
+                        return Ok(text_ok(json!({
+                            "ok": true,
+                            "mode": "appeal_audit",
+                            "action": "await",
+                            "decision_id": rec.id,
+                            "status": rec.status,
+                            "approval_token": approval_token,
+                            "decision": rec.compact_json(state.port),
+                        })));
+                    }
+                    "resolve" | "approve" | "reject" => {
+                        let resp = crate::decisions::run_resolve_audit_appeal(
+                            state.clone(),
+                            arg_world,
+                            args,
+                            action.as_str(),
+                        )
+                        .await?;
+                        return Ok(text_ok(resp));
+                    }
+                    "status" => {
+                        let w = wf.world.read();
+                        let active = w
+                            .audit_waiver
+                            .as_ref()
+                            .filter(|aw| aw.world_revision == w.revision)
+                            .cloned();
+                        let expired = w
+                            .audit_waiver
+                            .as_ref()
+                            .is_some_and(|aw| aw.world_revision != w.revision);
+                        let pending_view = w
+                            .pending_audit_appeal
+                            .as_ref()
+                            .filter(|p| !p.token_consumed);
+                        return Ok(text_ok(json!({
+                            "ok": true,
+                            "mode": "appeal_audit",
+                            "action": "status",
+                            "world_id": wf.id,
+                            "world_revision": w.revision,
+                            "waiver_active": active.is_some(),
+                            "waiver_expired": expired,
+                            "audit_waiver": active,
+                            "studio_token_issued": pending_view
+                                .map(|p| p.approval_token.is_some())
+                                .unwrap_or(false),
+                            "pending_audit_appeal": pending_view,
+                        })));
+                    }
+                    "clear" => {
+                        let mut w = wf.world.write();
+                        w.audit_waiver = None;
+                        w.pending_audit_appeal = None;
+                        return Ok(text_ok(json!({
+                            "ok": true,
+                            "mode": "appeal_audit",
+                            "action": "clear",
+                            "world_id": wf.id,
+                            "world_revision": w.revision,
+                        })));
+                    }
+                    other => {
+                        return Err(format!(
+                            "Unknown appeal_audit action '{}'; expected 'request' | 'await' | 'resolve' | 'status' | 'clear'",
+                            other
+                        ));
+                    }
+                }
+            }
             if mode_lc == "set_intent" {
                 let intent_val = args.get("intent").unwrap_or(args);
                 let ledger: crate::craft_eval::IntentLedger =

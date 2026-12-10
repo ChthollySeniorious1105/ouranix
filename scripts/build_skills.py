@@ -95,16 +95,8 @@ def write_skill_zip(zip_path: Path, skill_dirs: list[Path]) -> str:
 
 def build_dist(dist_dir: Path, version: str) -> dict[str, str]:
     all_skills = discover_skills()
-    by_name = {d.name: d for d in all_skills}
-    style_skills = [d for d in all_skills if d.name.startswith("ouranix_style_")]
-
     packs: list[tuple[str, list[Path]]] = [
         (f"Ouranix-v{version}-Skills-All.zip", all_skills),
-        (f"Ouranix-v{version}-Skill-Survival.zip", [by_name["ouranix_architect_survival"]]),
-        (f"Ouranix-v{version}-Skill-Color.zip", [by_name["ouranix_architect_color"]]),
-        (f"Ouranix-v{version}-Skill-Complex.zip", [by_name["ouranix_architect_complex"]]),
-        (f"Ouranix-v{version}-Skills-All-Styles-8pack.zip", style_skills),
-        (f"Ouranix-v{version}-Skill-Weak.zip", [by_name["ouranix_weak"]]),
     ]
 
     hashes: dict[str, str] = {}
@@ -175,7 +167,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build, install, or audit self-contained Ouranix skill bundles")
     ap.add_argument("--check", action="store_true", help="Verify single-source-of-truth integrity (no duplicate copies)")
     ap.add_argument("--dist", type=Path, help="Output directory for release skill ZIPs")
-    ap.add_argument("--version", default="1.6.8", help="Version tag for ZIP filenames")
+    ap.add_argument("--version", default="1.7.0", help="Version tag for ZIP filenames")
     ap.add_argument("--install", type=Path, help="Install self-contained skill folders into target directory")
     ap.add_argument("--skills", nargs="*", help="Optional subset of skill names for --install")
     args = ap.parse_args()

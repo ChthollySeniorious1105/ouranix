@@ -1062,19 +1062,79 @@ pub fn run_craft_audit_with_options(
         }
     }
 
-    let blocking_defects: Vec<Value> = defects
+    let physical_only = args
+        .get("physical_only")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    let raw_blocking_defects: Vec<Value> = defects
         .iter()
         .filter(|d| d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
         .cloned()
         .collect();
-    let advisories: Vec<Value> = defects
+
+    // Check revision-pinned human-approved false-positive audit waiver (`world.revision == waiver.world_revision`).
+    // Any voxel edit increments `world.revision` and immediately invalidates prior waivers.
+    let active_waiver = world
+        .audit_waiver
+        .as_ref()
+        .filter(|w| w.world_revision == world.revision);
+    let waiver_expired = world
+        .audit_waiver
+        .as_ref()
+        .is_some_and(|w| w.world_revision != world.revision);
+
+    let mut blocking_defects: Vec<Value> = Vec::with_capacity(raw_blocking_defects.len());
+    let mut waived_defects: Vec<Value> = Vec::new();
+    for d in raw_blocking_defects {
+        let code = d.get("code").and_then(|v| v.as_str()).unwrap_or("");
+        let is_waived = active_waiver.is_some_and(|w| {
+            w.waived_codes
+                .iter()
+                .any(|wc| wc == "*" || wc.eq_ignore_ascii_case(code))
+        });
+        if is_waived {
+            waived_defects.push(d);
+        } else {
+            blocking_defects.push(d);
+        }
+    }
+    let waiver_active = active_waiver.is_some() && !waived_defects.is_empty();
+
+    let all_advisories: Vec<Value> = defects
         .iter()
         .filter(|d| !d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
         .cloned()
         .collect();
+    let advisories_suppressed = if physical_only {
+        all_advisories.len()
+    } else {
+        0
+    };
+    let advisories: Vec<Value> = if physical_only {
+        Vec::new()
+    } else {
+        all_advisories
+    };
+    let visible_defects: Vec<Value> = if physical_only {
+        blocking_defects.clone()
+    } else {
+        let mut v = blocking_defects.clone();
+        v.extend(advisories.iter().cloned());
+        v
+    };
+    let visible_hints: Vec<String> = if physical_only {
+        action_hints
+            .into_iter()
+            .filter(|h| !h.starts_with("Optional polish:"))
+            .collect()
+    } else {
+        action_hints
+    };
     let defect_budget = build_defect_budget(&blocking_defects, &advisories);
 
-    let verdict = if hard_fail {
+    let effective_hard_fail = hard_fail && !blocking_defects.is_empty();
+    let verdict = if effective_hard_fail {
         "FAIL"
     } else if blocking_defects.is_empty() {
         "PASS"
@@ -1084,7 +1144,19 @@ pub fn run_craft_audit_with_options(
 
     let mut out = json!({
         "mode": "audit_craft",
-        "scoring_model": if include_benchmark_score { "structural_gate_plus_bench_regression" } else { "structural_gate_only" },
+        "physical_only": physical_only,
+        "physical_gates_passed": !effective_hard_fail && blocking_defects.is_empty(),
+        "advisories_suppressed": advisories_suppressed,
+        "waiver_active": waiver_active,
+        "waiver_expired": waiver_expired,
+        "waived_defects": waived_defects,
+        "scoring_model": if physical_only {
+            "physical_gates_only"
+        } else if include_benchmark_score {
+            "structural_gate_plus_bench_regression"
+        } else {
+            "structural_gate_only"
+        },
         "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
         "audit_scope": if explicit_bounds.is_some() { "explicit_bounds" } else if arch_scope.is_some() { "arch_edit_bounds" } else { "world_bounds" },
         "verdict": verdict,
@@ -1137,14 +1209,17 @@ pub fn run_craft_audit_with_options(
         "silhouette_ascii": silhouette_ascii,
         "blocking_defects": blocking_defects,
         "advisories": advisories,
-        "defects": defects,
-        "action_hints": action_hints
+        "defects": visible_defects,
+        "action_hints": visible_hints
     });
     if include_benchmark_score {
         out["structural_score"] = json!(structural_score);
         out["positive_total"] = signed_json["positive_total"].clone();
         out["negative_loss"] = signed_json["negative_loss"].clone();
         out["positive_axes"] = signed_json["positive_axes"].clone();
+    }
+    if let Some(w) = active_waiver {
+        out["audit_waiver"] = json!(w);
     }
     if let Some(ir) = signed_json.get("intent_report") {
         out["intent_report"] = ir.clone();

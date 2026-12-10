@@ -2,7 +2,7 @@
 
 > **Method & Scope Disclosure (Non-Controlled, Author Rubric-Blind Runs)**
 > - **Not a third-party blind evaluation**: Both arms were run by the author on the author's frozen `examples/tasks/suite_v1` (20 tasks, 224 binary predicates). Each builder agent saw only the neutral task `prompt` (**rubric-blind**, zero predicate leakage), not third-party holdout tasks.
-> - **Cross-stack comparison, NOT pure model comparison**: `DeepSeek Flash` ran via **Pure-TCP (`:7961`) + `ouranix_weak` (14 tools)**, whereas `Gemini 4 Neon Xhigh` ran via **MCP HTTP progressive (`15/51` tools) + `ouranix_architect_survival` / `ouranix_architect_complex` / per-category `ouranix_style_*` skills**. This table compares **`Model + Interface + Skill Stack`** together.
+> - **Product-configuration comparison, NOT a bare-model benchmark**: **This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.** `DeepSeek Flash` ran via **Pure-TCP (`:7961`) + `ouranix_weak` (14 tools)**, whereas `Gemini 4 Neon Xhigh` ran via **MCP HTTP progressive (`15/51` tools) + `ouranix_architect_survival` / `ouranix_architect_complex` / per-category `ouranix_style_*` skills**. This table compares **`Model + Interface + Skill Stack`** together.
 > - **Reproducible contract floor ≠ aesthetic verdict**: L3 real human preference (`decision_choices.jsonl`) and blind pairwise votes remain **`PENDING`** for both arms.
 > - **Single source of truth**: All `v1.2` figures below are strictly reconciled with [`examples/eval_runs/combined_report.json`](../combined_report.json) (`python bench/eval_agents.py --suite examples/tasks/suite_v1 --runs examples/eval_runs/combined_suite_v1_manifest.json`).
 

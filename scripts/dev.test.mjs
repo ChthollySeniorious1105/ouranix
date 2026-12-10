@@ -77,7 +77,7 @@ test('real Vite proxy follows resolved CLI ports across config restarts', { time
       const address = server.httpServer.address();
       assert.equal(server.config.server.proxy['^/ws(\\?|$)'].target, `http://127.0.0.1:${actualPort}`);
       assert.equal(server.config.server.proxy['^/ws(\\?|$)'].ws, true);
-      for (const endpoint of ['/api/info', '/assets/atlas_meta.json', '/mcp?profile=weak', '/sse', '/messages']) {
+      for (const endpoint of ['/api/info', '/assets/atlas_meta.json', '/mcp?profile=progressive', '/sse', '/messages']) {
         const response = await fetch(`http://127.0.0.1:${address.port}${endpoint}`, { signal: AbortSignal.timeout(3000) });
         assert.equal(response.status, 200, endpoint);
         assert.deepEqual(await response.json(), { path: endpoint });

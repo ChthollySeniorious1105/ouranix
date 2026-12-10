@@ -1519,6 +1519,7 @@ pub(super) async fn api_decisions_answer(
         &by,
         reason,
         prune_others,
+        true,
     )
     .await
     {

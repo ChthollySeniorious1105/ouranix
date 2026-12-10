@@ -8,41 +8,28 @@ fn test_world() -> World {
 }
 
 #[test]
-fn test_v120_weak_manifest_compact_and_audit_craft_catches_prison_box() {
-    let wm = weak_tools_manifest();
-    let arr = wm.as_array().unwrap();
-    assert_eq!(arr.len(), 14);
-    let raw_len = serde_json::to_string(&wm).unwrap().len();
-    assert!(
-        raw_len < 20_000,
-        "Weak manifest should stay compact (<20KB) even with full kind enums, got {}",
-        raw_len
+fn test_v120_retired_weak_query_detection_and_audit_craft_catches_prison_box() {
+    // Public `?profile=weak` aliases are retired and never parsed into a live HTTP profile
+    for alias in [
+        "weak", "WEAK", "flash", "lite", "guided", "coach", "weak_ver",
+    ] {
+        assert!(
+            McpProfile::is_retired_weak_query(Some(alias)),
+            "Expected retired weak alias detection for '{alias}'"
+        );
+        assert_eq!(
+            McpProfile::parse(Some(alias)),
+            None,
+            "Retired weak alias '{alias}' must never parse into an active public MCP profile"
+        );
+    }
+    assert_eq!(
+        McpProfile::parse(Some("progressive")),
+        Some(McpProfile::Progressive)
     );
-    // Verify constrained-decoding JSON Schema enums are present on `kind`, `profile`, `mode`, `format`!
-    let bs = arr
-        .iter()
-        .find(|t| t["name"] == "ouranix_build_structure")
-        .unwrap();
-    let kinds = bs["inputSchema"]["properties"]["kind"]["enum"]
-        .as_array()
-        .expect("weak ouranix_build_structure.kind MUST declare JSON Schema enum");
-    assert!(
-        kinds.len() >= 30
-            && kinds.iter().any(|k| k == "hall_box")
-            && kinds.iter().any(|k| k == "parametric_roof"),
-        "Expected >=30 canonical kinds in weak enum, got {}",
-        kinds.len()
-    );
-    let st = arr
-        .iter()
-        .find(|t| t["name"] == "ouranix_sculpt_terrain")
-        .unwrap();
-    assert!(st["inputSchema"]["properties"]["profile"]["enum"].is_array());
-    let br = arr
-        .iter()
-        .find(|t| t["name"] == "ouranix_build_rotated")
-        .unwrap();
-    assert!(br["inputSchema"]["properties"]["kind"]["enum"].is_array());
+    assert_eq!(McpProfile::parse(Some("full")), Some(McpProfile::Full));
+    assert!(!McpProfile::is_retired_weak_query(Some("progressive")));
+    assert!(!McpProfile::is_retired_weak_query(Some("full")));
 
     // Reproduce flat grey prison box + floating cap + cobble desert
     let mut w = test_world();
@@ -226,11 +213,6 @@ fn test_v120_sculpted_build_and_neutral_courtyard_pass_audit_craft() {
 
 #[test]
 fn test_weak_export_gate_cannot_be_bypassed_by_model_arg() {
-    let manifest_txt = serde_json::to_string(&weak_tools_manifest()).unwrap();
-    assert!(
-        !manifest_txt.contains("bypass_craft_gate"),
-        "Weak tools manifest must NOT expose bypass_craft_gate to AI models!"
-    );
     let w = test_world();
     let ledger = WeakLedger::new();
     let res = ledger.enforce_export_gate(
@@ -240,7 +222,7 @@ fn test_weak_export_gate_cannot_be_bypassed_by_model_arg() {
     );
     assert!(
         res.is_err(),
-        "Passing bypass_craft_gate=true must NEVER bypass Weak Mode quality gate!"
+        "Passing bypass_craft_gate=true must NEVER bypass Pure-TCP craft gate!"
     );
 }
 
@@ -592,12 +574,7 @@ fn test_audit_mountain_isolation_and_advisory_non_blocking_gate() {
     assert!(rep_auto.get("quality_score").is_none());
     assert!(rep_auto.get("structural_score").is_none());
     assert!(rep_auto_bench.get("craft_grade").is_none());
-    assert!(
-        !serde_json::to_string(&weak_tools_manifest())
-            .unwrap()
-            .contains("OBJECTIVE CRAFT GATE")
-    );
-    assert!(!weak_server_instructions().contains("objective"));
+    assert!(!progressive_server_instructions().contains("objective"));
 
     // 4. Audit 4.5: Bounded WeakLedger LRU eviction cap <= 64 worlds (scoped per AppState!)
     for i in 0..80 {
@@ -816,4 +793,101 @@ fn test_default_audit_disables_scores_grades_ignores_include_score_and_emits_def
     assert!(bench_rep["structural_score"].is_number());
     assert!(bench_rep.get("craft_score").is_none());
     assert!(bench_rep.get("craft_grade").is_none());
+}
+
+#[test]
+fn test_audit_craft_physical_only_suppresses_aesthetic_advisories_keeps_physical_gates() {
+    let mut w = test_world();
+    let _ = crate::ops::op_sculpt_terrain(
+        &mut w,
+        &json!({ "cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63 }),
+    );
+    crate::ops::op_build_structure(
+        &mut w,
+        &json!({
+            "kind": "hall_box", "cx": 0, "y": 64, "cz": 0,
+            "w": 13, "h": 9, "d": 11, "preset": "livable",
+            "wall": "stone_bricks", "trim": "deepslate_bricks",
+            "door_side": "south", "arch_door": "semicircle", "detail_level": "high"
+        }),
+    )
+    .unwrap();
+    w.record_part_from_last_tx("minimal_hall", "build_structure", "hall_box");
+
+    // Default audit emits optional aesthetic/style advisories (e.g. foliage/overhang/weathering)
+    let rep_default = run_craft_audit(&w, &json!({})).unwrap();
+    let default_adv_len = rep_default["advisories"]
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(0);
+    assert!(
+        default_adv_len >= 1,
+        "Expected at least 1 optional advisory on bare hall: {}",
+        rep_default
+    );
+
+    // `physical_only: true` suppresses all non-blocking aesthetic proxy advisories
+    let rep_phys = run_craft_audit(&w, &json!({ "physical_only": true })).unwrap();
+    assert_eq!(rep_phys["physical_only"], json!(true));
+    assert_eq!(rep_phys["scoring_model"], json!("physical_gates_only"));
+    assert_eq!(rep_phys["advisories"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        rep_phys["advisories_suppressed"].as_u64().unwrap(),
+        default_adv_len as u64
+    );
+
+    // Physical blocking defects (floating masonry) MUST still be caught in `physical_only: true`!
+    w.begin_tx("inject_float", false);
+    let sb = w.palette.get_or_insert("stone_bricks");
+    w.set_id(0, 82, 0, sb);
+    w.set_id(1, 82, 0, sb);
+    let _ = w.commit_tx();
+
+    let rep_float = run_craft_audit(&w, &json!({ "physical_only": true })).unwrap();
+    assert_eq!(rep_float["physical_gates_passed"], json!(false));
+    assert_eq!(rep_float["advisories"].as_array().unwrap().len(), 0);
+    let codes: Vec<&str> = rep_float["blocking_defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        codes.contains(&"FLOATING_BLOCKS"),
+        "physical_only must still enforce FLOATING_BLOCKS: {:?}",
+        codes
+    );
+
+    // Human-approved revision-pinned waiver clears appealed false-positive gate ONLY at exact revision!
+    let rev_at_approval = w.revision;
+    w.audit_waiver = Some(crate::world::AuditWaiver {
+        decision_id: "dec-appeal-1".into(),
+        world_revision: rev_at_approval,
+        waived_codes: vec!["FLOATING_BLOCKS".into()],
+        evidence_views: vec!["front.png".into(), "back.png".into()],
+        model_rationale: "Verified intentional floating lantern arch across front & back views"
+            .into(),
+        reviewer_note: "Human confirmed multiview renders look intentional".into(),
+        approved_by: "human_studio".into(),
+        approved_at: 1_700_000_000,
+    });
+    let rep_waived = run_craft_audit(&w, &json!({ "physical_only": true })).unwrap();
+    assert_eq!(rep_waived["verdict"], json!("PASS"));
+    assert_eq!(rep_waived["export_allowed"], json!(true));
+    assert_eq!(rep_waived["waiver_active"], json!(true));
+    assert_eq!(rep_waived["waiver_expired"], json!(false));
+    assert_eq!(rep_waived["waived_defects"].as_array().unwrap().len(), 1);
+    assert!(rep_waived.get("audit_waiver").is_some());
+
+    // Editing ANY single voxel after human approval increments `revision` and MUST expire the waiver immediately!
+    w.begin_tx("sneak_edit", false);
+    w.set_id(2, 64, 0, sb);
+    let _ = w.commit_tx();
+    assert_ne!(w.revision, rev_at_approval);
+
+    let rep_expired = run_craft_audit(&w, &json!({ "physical_only": true })).unwrap();
+    assert_eq!(rep_expired["waiver_active"], json!(false));
+    assert_eq!(rep_expired["waiver_expired"], json!(true));
+    assert_eq!(rep_expired["export_allowed"], json!(false));
+    assert_eq!(rep_expired["physical_gates_passed"], json!(false));
 }

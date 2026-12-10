@@ -18,9 +18,11 @@ description: >-
 
 ---
 
-## 铁律红线（绝对优先）
+## 硬性约束与可选风格建议
 
-> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格建议、比例参考、配色习惯、工具路线或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的“铁律”否决或擅自篡改用户的明确指令（仅系统安全与合法合规边界除外）。
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格建议、比例参考、配色习惯、工具路线或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的建议否决或擅自篡改用户的明确指令（仅物理结构安全与合法合规边界除外）。
+>
+> **物理底线 vs 可选审美启发式**：只有**物理与可造性门禁**（0 浮空、0 悬空重力方块、0 屋顶漏孔、室内可达、合法方块 ID）是硬性底线；下文中的立面进深、建筑群偏转角、配色比例等属于**默认风格启发式（非考核 KPI）**——当目标题材本身是极简清水混凝土方盒、礼制正交院落或古典对称神庙时，直接按题材比例设计，勿为凑几何指标硬加赘余装饰。强模型可直接用 `ouranix_eval_sculpt` 写自定义几何，并在 `inspect_region(mode="audit_craft", physical_only=true)` 下只看物理红线。
 
 0. **主动上网查真实资料 + `v1.6.0` 精确参数查证**：
    - 遇到具体历史/地域建筑流派、真实地标或陌生题材，**只要环境具备联网搜索/浏览能力，动工前应主动多上网查阅真实建筑资料、立面比例、平面格局、构造细节与实景参考图**，以真实视觉比例为准、不死套硬编码数值（离线环境按建筑常识推进）。
@@ -31,7 +33,7 @@ description: >-
    - **大建筑（`>= 32` 格）三阶流**：① `macro_massing(phase="greybox", wings=[...])` + `capture_camera(preset="multiscale")` 审远景剪影、第五立面、中观立面与 1.62m 人视四联图；② 切 `phase="meso"|"detailed"`（或 `cga_facade` / `multi_wing_roof` / `urban_parcel_fabric`）；③ 大墙用 `replace_blocks(macro_painting=true, exclude_gravity=true)` 刷宽笔触风化；④ 终审跑 `inspect_region(mode="audit_macro"|"text_audit")`。
    - **中式/东亚古建弹性比例与零漏风审计**：飞檐厚度必须随柱高/短跨缩放——小体量（柱高 `4~6`、短跨 `≤14`）保 `0.5~1.5` 格轻薄檐（`double_rafter=false`、可关 `rafter_structure=false`、剪边 `0~1`）；中体量（`15~26`）用 `1.5~2.5` 格单层檐椽；仅宏伟大殿（柱高 `≥11`、短跨 `≥28`）展开完整五层重椽（`2.5~4` 格）。规整殿堂用 `chinese_column_grid(clear_stale_columns=true)` + `east_asian_roof`（同窑口 3D 凹凸瓦垄、忌平瓦斑马噪点）；`audit_chinese` / `audit_enclosure` 作诊断助手（视觉比例高于刷分），封闭漏风可用 `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` 局部补封。
    - **通用几何、室内软装与真骨架园林**：曲面顶/拱顶/穹顶/玫瑰窗用 `parametric_roof` / `parametric_vault`；室内楼板/柱网/防碰头楼梯/语义软装用 `interior_structure(furnish=true, room_type|story_rooms=...)`；斜向无破洞构筑用 `build_rotated`；自定义截面沿 3D 曲线放样用 `sculpt_curve(loft_bounds=...)`；自然造景用 `tree` / `garden_rock` / `waterfall` / `garden_path` / `garden_bridge` 与 `scatter_forest`（告别棒棒糖球树）。
-   - **微雕与批量流式写入**：细节拱券/倒角/线脚给 `eval_sculpt` 或 `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true` 自动编译单格单材质楼梯/半砖/活板门/栅栏（**勿用于 1~2 格多材质薄飞檐尖，此类直写显式方块状态**）；表层风化用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`；复杂程序化群落搭配 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py)（`OuranixCanvas(world_id=...)`）分段 `flush`。
+   - **可编程几何 DSL（突破预制图元边界）**：预制 `build_structure` 仅作常用零件加速，不是造型上限；需要异形拱券、玫瑰窗、肋架穹顶、双曲面、洋葱顶、扭转尖塔或自由多边形平面时，优先用 `ouranix_eval_sculpt`（内置 `mirror_x/z/xz`、`radial_set`、`repeat_linear`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、`sd_box/sphere/cylinder/torus/capsule`、`smin`/`smax`，支持 `part_id`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`）直接用代码写几何；复杂程序化群落亦可搭配 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) 分段 `flush`。表层风化按需用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`。
    - **三级树「一对多共性学习」+ 无硬词池词块微扰（默认开启）**：
      - 开工前优先调 `ouranix_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`（或单调 `action="perturb_prompt"` / `study_library_cluster`）：引擎按熵种子抽 2~8 个差异范例（省略原始体素），输出 **`shared_invariants` + `variation_axes`** 供原创第 `N+1` 个设计（禁止 1:1 照抄）；同步无损拆块概率开槽并抽取未锁定物理坐标 `orthogonal_coords`（地势/朝向/体量/时节），由模型自主扩充不设硬编码词池。**若用户要求严格字面执行，传 `perturb_prompt=false`（或关 Ouranix Studio `🎲` 开关）即可直通**。一级 `list_mod_blocks` 自动返回 `family_cluster_summary`；格式塔四律仅作启发，允许可控随机混搭。
 
@@ -40,9 +42,10 @@ description: >-
    - 随时交替使用 `quality="vanilla", time_of_day="day"`（无滤镜验真实色差与轮廓）与 `quality="cinematic"`（验光影氛围）；查室内与檐底善用 `clip_y`、`preset="interior_rooms"|"underside"` 及 `inspect_region(mode="text_audit"|"audit_interior"|"audit_micro"|"audit_floating")`，并鼓励用户在 Studio 按 `F` 切 **1.62m 第一人称漫步**验动线。
    - **纯文本/无视觉模型分流**：多模态模型必须看真实渲染图；仅在无视觉纯文本模型下改用 `capture_camera(preset="ascii_views")` + `inspect_region(mode="text_audit")` + CIELAB 求解 + 模组视觉摘要。
 
-3. **反平庸、零光板平墙与大型建筑群强制旋转增熵（No Flat Blank Walls / No Rigid Grid Stacking）**：
-   - **零光板平墙铁律（旗舰模式同样强制）**：**严禁任何可见建筑外墙（含主楼两翼中段、侧墙、背墙与城内配楼）出现 `≥ 6×6` 的零凹凸纯平单色光板墙！**每面宽立面必须做 3~6 格进深的外凸壁柱/扶壁（`d=+1`）、水平腰线、深凹带框窗洞与中心门廊焦点；严禁在默认下半砖（`[type=bottom]`）上直接摆蜡烛/花盆/灯笼导致悬空 `0.5` 格（桌台半砖一律用 `[type=top]`）。
-   - **大型建筑群强制方向旋转与增加空间熵**：建造城市、镇落、庄园群落或多栋复合建筑群时，**禁止所有建筑死板锁死在 0°/90° 正交棋盘网格中机械堆砌**（除非用户明确要求故宫式礼制中轴或曼哈顿正交街区）！必须对部分次级建筑、角亭、侧翼、商业街区或防御折墙执行**有意的非正交角度旋转（`±15° / 22.5° / 30° / 45°`）与退线错位**：善用 `ouranix_build_rotated(kind="rotate_bounds"|"pitched_hall"|"hollow_box", yaw=...)`、`macro_massing(wings=[{..., yaw: 25}])` 与曲线 `urban_parcel_fabric` 拉开朝向熵与体量节奏，终审用 `text_audit` / `audit_macro` 清零 `FLAT_BLANK_WALL_PANEL`、`RIGID_CLUSTER_GRID` 与 `ROOF_OPEN_HOLE` / `ENCLOSURE_LEAKS`（详见 [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md)）。
+3. **立面层次与建筑群布局建议（可选默认，按建筑题材覆盖）**：
+   - **立面进深默认建议**：除非极简主义、野兽派或特定光滑体块题材明确需要整面素墙，一般传统/奇幻/写实建筑的宽立面建议配备壁柱/扶壁、腰线、凹进窗洞与入口焦点以形成真实光影；**物理防悬空要求**：在半砖上放置蜡烛/花盆/灯笼时，半砖必须设为 `[type=top]` 防止悬空 `0.5` 格。
+   - **建筑群朝向节奏默认建议**：有机古镇、山城或自然庄园可通过次级建筑斜转（`ouranix_build_rotated` / `macro_massing(yaw=...)`）与退线错位打破机械排布；礼制中轴宫殿、正交棋盘街区或现代规划区则按题材保持正交秩序即可。终审用 `audit_craft(physical_only=true)` 守住物理红线，结合实拍图与 `ouranix_design_choice` 把关审美（进深技巧参考 [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md)）。
+   - **误杀多视图人工申诉通道**：仅当阻断门禁确属误杀时，须先自行渲染并核查 `≥ 2` 张多角度视图（或 `turnaround` / `multiscale` 多视拼图），再调 `ouranix_inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 上报人工核验多视图并由人类明确放行（严禁模型自行批准）；放行严格绑定当前 `world.revision`，后续任意改块即自动失效。
 
 4. **严禁“拉平水泥墩丑地基”**：
    - 坡地/崖壁严禁向下糊一面实心光板石墩！缓坡嵌土、中坡退台、绝壁做开放拱券底层 / 粗木斜撑吊脚楼 / 凿崖嵌壁廊道。

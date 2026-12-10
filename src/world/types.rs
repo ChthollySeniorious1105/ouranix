@@ -608,6 +608,42 @@ pub struct WorldPartRecord {
     pub refspec_sha256: Option<String>,
 }
 
+/// Revision-pinned human-approved waiver allowing export past verified false-positive audit gates.
+/// Automatically expires the moment ANY voxel is modified (`world.revision != world_revision`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditWaiver {
+    pub decision_id: String,
+    pub world_revision: u64,
+    pub waived_codes: Vec<String>,
+    pub evidence_views: Vec<String>,
+    pub model_rationale: String,
+    pub reviewer_note: String,
+    pub approved_by: String,
+    pub approved_at: u64,
+}
+
+/// Pending false-positive appeal awaiting explicit human multiview confirmation in Studio.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingAuditAppeal {
+    pub decision_id: String,
+    pub world_revision: u64,
+    pub appealed_codes: Vec<String>,
+    pub evidence_views: Vec<String>,
+    pub model_rationale: String,
+    pub created_at: u64,
+    /// One-time CSPRNG approval token minted ONLY when a human clicks Approve in Ouranix Studio.
+    /// Bound strictly to `(decision_id, world_revision)` and invalidated immediately upon redemption or edit.
+    /// Skipped from serialization so it can never leak into `status` JSON or `.ouranix` snapshots.
+    #[serde(skip)]
+    pub approval_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_by_studio_actor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio_reviewer_note: Option<String>,
+    #[serde(default)]
+    pub token_consumed: bool,
+}
+
 /// Result of resetting a single named part: `(removed_part, restored_voxel_count, dirty_chunks)`.
 pub type PartResetOutcome = (WorldPartRecord, usize, HashSet<(i32, i32)>);
 

@@ -6,7 +6,7 @@
 
 **A local Rust voxel engine for verifiable Minecraft architecture, built for AI agents and technical builders.**
 
-Deterministic voxel compilation · structural audits & auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast, minimap, terrain, and erosion) · `GNU AGPL-3.0-or-later`
+Deterministic voxel compilation & programmable Rhai geometry · physical audits, auto-repair & Studio-token human-gated appeals · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` default) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast, minimap, terrain, and erosion) · `GNU AGPL-3.0-or-later`
 
 | Jiangnan Courtyard Pavilion | Gothic Spire Cathedral |
 | --- | --- |
@@ -15,7 +15,7 @@ Deterministic voxel compilation · structural audits & auto-repair · independen
 [Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
 
 > **Why Deterministic Compilation Instead of 3D Diffusion? (Postmortem: [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before writing Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M). Even 2–3% per-voxel noise breaks stair `facing`/`half` states, roof ridges, and walkable interiors, and clean copyright-safe 3D datasets are hard to come by. The MIT-licensed notes in [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI) explain why Ouranix splits agent planning from deterministic Rust compilation and independent verification.  
-> **Verifier**: Zero-dependency `.litematic` / `.schem` checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) ([`BENCHMARK.md`](BENCHMARK.md))
+> **Verifier & Benchmark Scope**: Zero-dependency `.litematic` / `.schem` checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) ([`BENCHMARK.md`](BENCHMARK.md)). *This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.*
 
 ---
 
@@ -27,9 +27,9 @@ Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wir
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.6.8-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
-- **Linux x64**: Extract `Ouranix-v1.6.8-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
-- **macOS Universal**: Extract `Ouranix-v1.6.8-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
+- **Windows x64**: Extract `Ouranix-v1.7.0-win64.zip` and run **`start_ouranix.bat`**.
+- **Linux x64**: Extract `Ouranix-v1.7.0-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
+- **macOS Universal**: Extract `Ouranix-v1.7.0-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix.sh start_ouranix.command`).
 
 **Updating an existing installation:** If `ouranix --help` does not list `update` yet, install a release containing it manually once. Then stop running instances and run `./ouranix update` (Windows PowerShell: `.\ouranix.exe update`). Enter `Y` to download and verify the upstream release before replacing the executable; Enter or `N` cancels. Projects, settings and launcher scripts are left alone.
 
@@ -62,6 +62,9 @@ python scripts/verify_web.py --host 127.0.0.1 --port 7870
 
 # 20-task multi-agent & human-preference (decision_choices.jsonl) evaluation harness (supports external blind --suite <dir>)
 python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
+
+# One-click 20-task L3 blind human-preference voting web app (port 7861, cookie + IP hash + rate limit)
+python scripts/blind_eval_web.py --host 0.0.0.0 --port 7861
 ```
 
 Development checks and release packaging (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)):
@@ -73,8 +76,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.8
-python scripts/package_release.py --version 1.6.8
+python scripts/build_skills.py --dist release --version 1.7.0
+python scripts/package_release.py --version 1.7.0
 python scripts/test_packaging.py -v
 ```
 
@@ -103,7 +106,7 @@ Or add the Streamable HTTP MCP endpoint manually (run `./ouranix setup <client>`
 ```
 
 - Default `/mcp` serves **`?profile=progressive`** (15 tools: 14 core + `ouranix_discover_tools`, ~16 KB schema; all 51 native tools remain directly callable or discoverable on demand).
-- Load all 51 tools upfront with `?profile=full`; for lightweight or fast models, use Pure-TCP `:7861` or `?profile=weak` (14 tools with explicit `kind` enums). See [`llms.txt`](llms.txt) for full agent instructions.
+- For lightweight/fast models, pair default `/mcp` (`progressive`) with `skills/ouranix_weak/SKILL.md`, or use **Pure-TCP `:7861`** (`scripts/ouranix_tcp.py` / `ouranix tcp`) for scripted & eval workflows. *(Legacy `?profile=weak` is retired and returns `410 Gone`; its 14-tool schema is archived in [`bench/fixtures/weak_profile/`](bench/fixtures/weak_profile/README.md). See [`llms.txt`](llms.txt) for full agent instructions and legacy/debug options.)*
 
 <details>
 <summary>Pure-TCP Python SDK Example & Remote Auth</summary>
@@ -135,7 +138,8 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ## Core Capabilities
 
 - **Bilingual 3D Studio & Design Branches**: Single binary with an embedded Three.js WebGL2 viewport, async local `.jar` texture extraction, live **English / 中文** UI switching (Studio and offline manual), 4 local parametric wizards, crash recovery, and `ouranix_design_choice` (samples 2–4 variants with server-rendered thumbnails; compare in Studio with keys `1–4` and commit atomically).
-- **Physical Audits & Auto-Repair**: Built-in `audit_craft` checks and `ouranix_fix` repair floating clusters, unsupported gravity blocks, roof pinholes, and sealed rooms. Exported schematics can also be checked independently with [`bench/verify.py`](bench/verify.py).
+- **Programmable Geometry & Preset Primitives**: Combine 33 parametric structure primitives (`ouranix_build_structure`) with unrestricted Rhai architectural geometry in `ouranix_eval_sculpt` (`mirror_x/z/xz`, `radial_set`, `repeat_linear`, `bezier3`, `bezier_tube`, `polygon_fill`, `revolve`, `hollow_revolve`, `loft_y`, SDF primitives `sd_*`, smooth blends `smin`/`smax`, plus `part_id` / `replace_part` / `auto_resolve`).
+- **Physical Audits, Auto-Repair & Studio-Token Human Appeals**: Built-in `audit_craft` (with `physical_only=true` to check physical invariants without style-proxy advisories) and `ouranix_fix` repair floating clusters, unsupported gravity blocks, roof pinholes, and sealed rooms. Suspected false-positive blocking gates can be appealed only after multiview PNG inspection via `ouranix_inspect_region(mode="appeal_audit")`: a human must click Approve in Ouranix Studio to mint a one-time `approval_token` bound to `(decision_id, world.revision)` (agents cannot self-approve with `human_confirmed=true`), and approved waivers expire immediately if any voxel is modified. Exported schematics can also be checked independently with [`bench/verify.py`](bench/verify.py) and evaluated in the 20-task L3 blind voting web app (`scripts/blind_eval_web.py`).
 - **Exports & Replay**: Minecraft Java world saves `.zip` (including in-place `.mca` patching with `session.lock` checks), `Litematica v6/v7` (`.litematic`), Sponge `.schem`, legacy `.schematic`, `.glb` (glTF 2.0), offline 3D showcase `.html`, layer-by-layer blueprint `.html`, survival shulker BOMs, and deterministic `.recipe.json` replays.
 
 ---

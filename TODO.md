@@ -2,14 +2,14 @@
 
 > 这里记录 Ouranix 尚未完成的高优先级计划、社区贡献入口以及明确不改的边界。历史已落地项详见 [`CHANGELOG.md`](CHANGELOG.md)。
 >
-> 当前基线（`v1.6.8` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`235` 个 `.rs` 源码文件（共 `7.13 MB`，`>= 100 KB` 文件数为 `0`），`357` 项 Rust 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测与 `ouranix update` 测试；另有 `23` 项 Python 评测/校验单测、`6` 项打包单测和 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`），`14` 个弱模型 Pure-TCP 工具。
+> 当前基线（`v1.7.0` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`236` 个 `.rs` 源码文件（`>= 100 KB` 文件数为 `0`），`361` 项 Rust 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测、可编程 Rhai 几何与确定性预算、Studio 一次性令牌人工申诉与 `?profile=weak -> 410 Gone` 合同测试；另有 `35` 项 Python 评测/盲评/打包单测与 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`；`?profile=full` 仅供 legacy/debug；`?profile=weak` 已下线返回 `410 Gone`，原 14 工具 schema 归档于 `bench/fixtures/weak_profile/`），保留 Pure-TCP `:7861` 脚本/评测通道。
 
 ---
 
 ## 待办事项（评测可信度与外部复跑）
 
-- [ ] **补齐 Token 成本真实遥测（消除 `tokens: uninstrumented`）**：在 `bench/eval_agents.py` 与 `manifest.json` 流程中接入请求/响应 Token 统计，使 `Pure-TCP (weak)` 与 `MCP HTTP progressive (15/51)` 的调用回合及真实费用可横向对比。
-- [ ] **完成 `suite_v1` 全量 20 题 L3 人类偏好盲评（消除 `PENDING (0 votes)`）**：产出全套 20 题盲评图对（不限于精选 6 组展示图），运行 `decision_choices.jsonl` 与 `--pairwise` 计算 Wilson 95% 置信区间胜率。
+- [ ] **补齐 Token 成本真实遥测（消除 `tokens: uninstrumented`）**：在 `bench/eval_agents.py` 与 `manifest.json` 流程中接入请求/响应 Token 统计，使 `Pure-TCP` 与 `MCP HTTP progressive (15/51)` 的调用回合及真实费用可横向对比。
+- [ ] **收集 `suite_v1` 全量 20 题 L3 外部人类双盲投票（消除 `PENDING (0 votes)`）**：20 题一键双盲投票站（[`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)，端口 `7861`，含一浏览器一票 + IP Hash + 限流 + 40 张统一无水印白天盲评图 `renders_blind/`）已上线，待公网部署收集真实外部人类投票并合入 `--pairwise` Wilson 95% CI 报告。
 - [ ] **征集至少 2 份外部第三方独立复跑报告合入 `bench/reports/`**：改变目前仅靠作者自跑（`rubric_blind_author_run`）的局面，明确附带复跑命令与失败用例留档。
 
 ---

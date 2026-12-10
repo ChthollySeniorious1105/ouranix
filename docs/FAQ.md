@@ -56,7 +56,7 @@ python scripts/check_docs_sync.py
 
 - `/mcp` 默认启用 **`progressive` profile**，仅暴露 **15 个工具（14 个核心工具 + `ouranix_discover_tools`）**；
 - 需要特定 `kind` 或高阶动作时，调用 `ouranix_discover_tools` 仅按需返回单个 `kind` **≤ 2 KB** 的扁平子 Schema 与最小可运行示例，不会把全部 51 个工具一次性塞入上下文；
-- 轻量/快速模型还可选用仅含 **14 个工具** 的 `?profile=weak` 或 Pure-TCP 通道。
+- 轻量/快速模型直接使用默认 `/mcp` 配 `skills/ouranix_weak/SKILL.md`，或在脚本/评测场景直连 Pure-TCP `:7861` 通道（旧 `?profile=weak` 已下线返回 `410 Gone`，其历史 14 工具 schema 归档于 `bench/fixtures/weak_profile/`）。
 
 ---
 

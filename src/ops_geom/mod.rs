@@ -4,6 +4,7 @@ use serde_json::Value;
 mod geometry;
 mod inspect;
 mod replace_and_be;
+mod rhai_arch_fns;
 mod rhai_sculpt;
 #[cfg(test)]
 mod tests;

@@ -46,16 +46,14 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
         executable.chmod(0o755)
 
     if platform == "win64":
-        launchers: tuple[str, ...] = ("start_ouranix.bat", "start_ouranix_weak.bat")
+        launchers: tuple[str, ...] = ("start_ouranix.bat",)
     elif platform == "macos-universal":
         launchers = (
             "start_ouranix.sh",
-            "start_ouranix_weak.sh",
             "start_ouranix.command",
-            "start_ouranix_weak.command",
         )
     else:
-        launchers = ("start_ouranix.sh", "start_ouranix_weak.sh")
+        launchers = ("start_ouranix.sh",)
     for filename in (*launchers, "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         destination = bundle_dir / filename
         shutil.copy2(ROOT / filename, destination)
@@ -98,10 +96,10 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
         "Stop the running instance before upgrading. Preserve projects/, library/, mods/,\n"
         "resourcepacks/, client_jars/, exports/, assets/, and ouranix_config.json.\n"
         "Extract upgrades to a new folder and move your data, or keep a separate --data-dir.\n\n"
-        "Windows: start_ouranix.bat (or start_ouranix_weak.bat).\n"
+        "Windows: start_ouranix.bat.\n"
         "macOS: double-click start_ouranix.command (or run ./start_ouranix.sh in Terminal).\n"
-        "Linux: ./start_ouranix.sh (or ./start_ouranix_weak.sh).\n"
-        "If executable bits were lost: chmod +x ouranix start_ouranix*.sh start_ouranix*.command\n"
+        "Linux: ./start_ouranix.sh.\n"
+        "If executable bits were lost: chmod +x ouranix start_ouranix.sh start_ouranix.command\n"
         "macOS only, if Gatekeeper blocks a trusted download: xattr -dr com.apple.quarantine .\n"
         "Set OURANIX_NO_BROWSER=1 for headless launch. HTTP defaults to 7860, TCP to 7861.\n",
         encoding="utf-8",
@@ -243,7 +241,7 @@ def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix releases (Python 3.11+)")
-    parser.add_argument("--version", default="1.6.8")
+    parser.add_argument("--version", default="1.7.0")
     default_platform = "win64" if os.name == "nt" else "macos-universal" if sys.platform == "darwin" else "linux-x64"
     parser.add_argument("--platform", choices=PLATFORMS, default=default_platform)
     parser.add_argument("--bin", type=Path, help="Explicit release executable (honors CARGO_TARGET_DIR otherwise)")

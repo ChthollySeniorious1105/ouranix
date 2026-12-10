@@ -44,6 +44,7 @@ class PackagingTests(unittest.TestCase):
                 self.assertEqual(list((bundle / "library").iterdir()), [])
                 self.assertFalse((bundle / "web").exists())
                 self.assertFalse(any(path.suffix in (".jar", ".png") for path in bundle.rglob("*")))
+                self.assertFalse(any("blind_eval" in path.name for path in bundle.rglob("*")))
                 self.assertFalse(any(path.name.startswith("audit.jsonl") for path in bundle.rglob("*")))
                 self.assertTrue((bundle / "skills" / "ouranix_weak" / "ouranix_tcp.py").is_file())
                 self.assertTrue((bundle / "licenses" / "third-party-licenses.json").is_file())
@@ -51,10 +52,11 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue((bundle / "MANUAL.md").is_file())
                 suffix = ".bat" if platform == "win64" else ".sh"
                 self.assertTrue((bundle / f"start_ouranix{suffix}").is_file())
+                self.assertFalse((bundle / f"start_ouranix_weak{suffix}").exists())
                 if platform == "macos-universal":
-                    for name in ("start_ouranix.command", "start_ouranix_weak.command"):
-                        self.assertTrue((bundle / name).is_file())
-                        self.assertNotIn(b"\r", (bundle / name).read_bytes())
+                    self.assertTrue((bundle / "start_ouranix.command").is_file())
+                    self.assertNotIn(b"\r", (bundle / "start_ouranix.command").read_bytes())
+                    self.assertFalse((bundle / "start_ouranix_weak.command").exists())
                 else:
                     self.assertFalse((bundle / "start_ouranix.command").exists())
                 if platform != "win64":
@@ -69,9 +71,7 @@ class PackagingTests(unittest.TestCase):
             for name in (
                 "ouranix",
                 "start_ouranix.sh",
-                "start_ouranix_weak.sh",
                 "start_ouranix.command",
-                "start_ouranix_weak.command",
                 "ouranix_tcp.py",
             ):
                 info = archive.getinfo(f"{bundle.name}/{name}")
@@ -87,7 +87,7 @@ class PackagingTests(unittest.TestCase):
         archive_path = self.root / "bundle.tar.gz"
         release.write_bundle_tar(bundle, archive_path)
         with tarfile.open(archive_path) as archive:
-            for name in ("ouranix", "start_ouranix.sh", "start_ouranix_weak.sh"):
+            for name in ("ouranix", "start_ouranix.sh"):
                 self.assertEqual(archive.getmember(f"{bundle.name}/{name}").mode, 0o755)
             for info in archive.getmembers():
                 self.assertEqual((info.uid, info.gid, info.uname, info.gname), (0, 0, "", ""))
@@ -124,6 +124,10 @@ class PackagingTests(unittest.TestCase):
                     self.assertEqual(bundle_art["filename"], archive.name)
                     self.assertEqual(bundle_art["sha256"], release.sha256_file(archive))
                     self.assertEqual(bundle_art["bytes"], archive.stat().st_size)
+                    # Release skill packaging must emit ONLY Skills-All.zip (never split zips or blind eval)
+                    skill_dist = self.root / f"skills_check_{platform}"
+                    hashes = release.build_dist(skill_dist, version)
+                    self.assertEqual(list(hashes.keys()), [f"Ouranix-v{version}-Skills-All.zip"])
                     before = archive.read_bytes()
                     smoke.side_effect = RuntimeError("smoke failed")
                     with self.assertRaisesRegex(RuntimeError, "smoke failed"):
@@ -153,9 +157,7 @@ class PackagingTests(unittest.TestCase):
         env = {**os.environ, "OURANIX_NO_BROWSER": "1", "OURANIX_PORT": "18760", "OURANIX_TCP_PORT": "0"}
         for script, profile in (
             ("start_ouranix.sh", "full"),
-            ("start_ouranix_weak.sh", "weak"),
             ("start_ouranix.command", "full"),
-            ("start_ouranix_weak.command", "weak"),
         ):
             for overrides in ([], ["--port", "18762", "--profile", "full"], ["--port=18763", "--tcp-port=0"]):
                 result = subprocess.run([

@@ -227,6 +227,7 @@ async fn handle_design_choice(
                 by,
                 reason,
                 prune_others,
+                false,
             )
             .await
             .map_err(|e| e.message())?;

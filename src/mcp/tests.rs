@@ -418,31 +418,31 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             .unwrap();
             assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 51);
 
-            // 2. Weak profile returns 14 compact tools (<20.0 KB, with complete kind JSON Schema enum!)
-            let weak_list = handle_mcp_payload_with_profile(
+            // 2. Default Progressive profile returns 15 compact tools (14 core + ouranix_discover_tools, <24 KB)
+            let prog_list = handle_mcp_payload_with_profile(
                 st.clone(),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
                 None,
-                crate::weak_mode::McpProfile::Weak,
+                crate::weak_mode::McpProfile::Progressive,
             )
             .await
             .unwrap();
-            let weak_tools_arr = weak_list["result"]["tools"].as_array().unwrap();
-            assert_eq!(weak_tools_arr.len(), 14);
-            assert!(serde_json::to_string(&weak_list).unwrap().len() < 20_000);
-            let bs_weak = weak_tools_arr
-                .iter()
-                .find(|t| t["name"] == "ouranix_build_structure")
-                .expect("ouranix_build_structure in weak profile");
+            let prog_tools_arr = prog_list["result"]["tools"].as_array().unwrap();
+            assert_eq!(prog_tools_arr.len(), 15);
+            let prog_len = serde_json::to_string(&prog_list).unwrap().len();
+            let full_len = serde_json::to_string(&full_list).unwrap().len();
             assert!(
-                bs_weak["inputSchema"]["properties"]["kind"]["enum"]
-                    .as_array()
-                    .map(|a| a.len() >= 30)
-                    .unwrap_or(false),
-                "Weak profile ouranix_build_structure.kind must expose full enum"
+                prog_len < full_len / 2,
+                "Progressive schema ({prog_len} B) must stay under half of Full schema ({full_len} B)"
+            );
+            assert!(
+                prog_tools_arr
+                    .iter()
+                    .any(|t| t["name"] == "ouranix_discover_tools"),
+                "Progressive profile must expose ouranix_discover_tools"
             );
 
-            // 3. In Weak profile, building only a flat box gets `_weak_coach` AND blocks export!
+            // 3. Internal Pure-TCP craft-gated execution path (`McpProfile::Weak`) attaches `_weak_coach` AND blocks flat-box export!
             let r_box = execute_tool_with_profile(
                 st.clone(),
                 "ouranix_fill_box",
@@ -1086,4 +1086,290 @@ fn test_mcp_atomic_audit_include_preview_and_unnamed_write_warning() {
 
             let _ = std::fs::remove_dir_all(&tmp);
         });
+}
+
+#[test]
+fn test_appeal_audit_blocks_agent_self_approval_and_requires_studio_one_time_token() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let (st, tmp) = crate::server::make_test_app_state("appeal_security_gate");
+        let wid = "appeal_sec_w";
+
+        // Build a minimal named structure with an intentional blocking floating cluster so audit_craft fails
+        let _ = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_build_structure",
+                    "arguments": {
+                        "world_id": wid, "part_id": "base_hall", "kind": "hall_box",
+                        "cx": 0, "y": 64, "cz": 0, "w": 11, "h": 7, "d": 11,
+                        "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks",
+                        "preset": "livable"
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        let _ = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_set_blocks",
+                    "arguments": {
+                        "world_id": wid,
+                        "blocks": [{"x": 0, "y": 82, "z": 0, "block": "stone_bricks"}]
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+
+        // Create 2 valid multiview PNG evidence files
+        let mut fake_png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        fake_png.extend_from_slice(&vec![0u8; 256]);
+        let p_front = tmp.join("view_front.png");
+        let p_back = tmp.join("view_back.png");
+        std::fs::write(&p_front, &fake_png).unwrap();
+        std::fs::write(&p_back, &fake_png).unwrap();
+
+        // 1. Agent submits appeal request -> succeeds & creates pending Studio review (NO token leaked!)
+        let req_resp = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_inspect_region",
+                    "arguments": {
+                        "world_id": wid,
+                        "mode": "appeal_audit",
+                        "action": "request",
+                        "defect_codes": ["FLOATING_BLOCKS"],
+                        "evidence_views": [
+                            p_front.to_string_lossy(),
+                            p_back.to_string_lossy()
+                        ],
+                        "rationale": "Intentional floating emblem inspected from front and back views."
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        let req_txt = req_resp["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(!req_txt.contains("apr_"), "Request must NEVER mint or expose approval_token");
+        let req_j: Value = serde_json::from_str(req_txt).unwrap();
+        assert_eq!(req_j["ok"], true);
+        let dec_id = req_j["decision_id"].as_str().unwrap().to_string();
+
+        // 2. REGRESSION: Agent directly calling resolve with `human_confirmed=true` MUST FAIL!
+        let self_approve = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_inspect_region",
+                    "arguments": {
+                        "world_id": wid,
+                        "mode": "appeal_audit",
+                        "action": "resolve",
+                        "decision_id": dec_id,
+                        "decision": "approve",
+                        "human_confirmed": true,
+                        "reviewer_note": "Agent claiming human said yes"
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            self_approve["result"]["isError"],
+            json!(true),
+            "Agent self-approval with human_confirmed=true MUST fail: {}",
+            self_approve
+        );
+        let self_txt = self_approve["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            self_txt.contains("APPROVAL_TOKEN_REQUIRED"),
+            "Expected APPROVAL_TOKEN_REQUIRED, got: {}",
+            self_txt
+        );
+
+        // 3. REGRESSION: Agent attempting to answer appeal via `ouranix_design_choice(action="answer")` MUST FAIL!
+        let dc_bypass = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_design_choice",
+                    "arguments": {
+                        "action": "answer",
+                        "decision_id": dec_id,
+                        "variant_id": "audit_appeal:approve",
+                        "by": "human_chat"
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            dc_bypass["result"]["isError"],
+            json!(true),
+            "MCP design_choice(answer) must NOT approve audit appeals: {}",
+            dc_bypass
+        );
+        assert!(
+            dc_bypass["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("STUDIO_HUMAN_APPROVAL_REQUIRED")
+        );
+
+        // 4. REGRESSION: Agent forging an approval_token before Studio click MUST FAIL!
+        let forged = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_inspect_region",
+                    "arguments": {
+                        "world_id": wid,
+                        "mode": "appeal_audit",
+                        "action": "resolve",
+                        "decision_id": dec_id,
+                        "decision": "approve",
+                        "approval_token": "apr_00000000000000000000000000000000"
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(forged["result"]["isError"], json!(true));
+        assert!(
+            forged["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("APPROVAL_TOKEN_NOT_ISSUED")
+        );
+
+        // 5. Human clicks Approve in Studio UI (`from_studio_ui = true`) -> mints one-time approval_token!
+        let (_rec, studio_resp) = crate::decisions::run_answer_decision(
+            st.clone(),
+            &dec_id,
+            None,
+            Some("audit_appeal:approve"),
+            "human_studio",
+            Some("Verified multiview in Studio".into()),
+            false,
+            true,
+        )
+        .await
+        .expect("Studio human approval must succeed");
+        assert_eq!(studio_resp["action"], "approval_token_issued");
+        let minted_token = studio_resp["approval_token"]
+            .as_str()
+            .expect("minted approval_token")
+            .to_string();
+        assert!(minted_token.starts_with("apr_") && minted_token.len() >= 36);
+
+        // Wrong token AFTER Studio minting still fails with INVALID_APPROVAL_TOKEN
+        let wrong_tok = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_inspect_region",
+                    "arguments": {
+                        "world_id": wid,
+                        "mode": "appeal_audit",
+                        "action": "resolve",
+                        "decision_id": dec_id,
+                        "decision": "approve",
+                        "approval_token": "apr_wrong_token"
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(wrong_tok["result"]["isError"], json!(true));
+        assert!(
+            wrong_tok["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("INVALID_APPROVAL_TOKEN")
+        );
+
+        // 6. Valid one-time token redeems and activates waiver pinned to current world.revision!
+        let ok_res = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_inspect_region",
+                    "arguments": {
+                        "world_id": wid,
+                        "mode": "appeal_audit",
+                        "action": "resolve",
+                        "decision_id": dec_id,
+                        "decision": "approve",
+                        "approval_token": minted_token
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_ne!(ok_res["result"]["isError"], json!(true), "{}", ok_res);
+        let ok_j: Value =
+            serde_json::from_str(ok_res["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(ok_j["token_redeemed"], true);
+        assert_eq!(ok_j["audit_after"]["waiver_active"], true);
+
+        // 7. Replaying the exact same one-time token MUST FAIL (APPROVAL_TOKEN_CONSUMED)!
+        let replay = handle_mcp_payload(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                "params": {
+                    "name": "ouranix_inspect_region",
+                    "arguments": {
+                        "world_id": wid,
+                        "mode": "appeal_audit",
+                        "action": "resolve",
+                        "decision_id": dec_id,
+                        "decision": "approve",
+                        "approval_token": minted_token
+                    }
+                }
+            }),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(replay["result"]["isError"], json!(true));
+        assert!(
+            replay["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("APPROVAL_TOKEN_CONSUMED")
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    });
 }

@@ -1445,46 +1445,25 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         assert "gestalt_metrics" in perc_j and "silhouette" in perc_j and "scale_anchors" in perc_j, f"audit_perception failed: {perc_j}"
         print(f"  [PRO v1.1.0 MORPHOGEN AUDIT] PASS! 7-Dim L1 (by_terrain+by_culture) + {l2_v11_j['total_catalog']} L2 Atoms (pragmatic_cues={l2_v11_j['total_matched']}) + 16 Prototypes + Morphogen Schema Build (hash={ms_j['deterministic_hash']}) + audit_perception ({perc_j['perception_score']}/{perc_j['perception_grade']}, closure={perc_j['gestalt_metrics']['closure_ratio']}, occ={perc_j['gestalt_metrics']['occlusion_ratio']}, IoU={perc_j['silhouette']['silhouette_iou']}) verified!")
 
-        # ── Pro v1.2.1 Zero-Sample Weak-Model Guided Profile (`?profile=weak`) + `audit_craft` Gate Verification ──
-        def mcp_weak(method: str, params: dict, req_id: int = 900) -> dict:
+        # ── Retired `?profile=weak` HTTP/SSE Contract (`410 Gone` + Migration Hint) ──
+        for retired_url, payload in (
+            (f"http://127.0.0.1:{port}/mcp?profile=weak", {"jsonrpc": "2.0", "id": 901, "method": "tools/list", "params": {}}),
+            (f"http://127.0.0.1:{port}/sse?profile=weak", None),
+        ):
             req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/mcp?profile=weak",
-                data=json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}).encode("utf-8"),
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                retired_url,
+                data=(json.dumps(payload).encode("utf-8") if payload is not None else None),
+                headers={"Content-Type": "application/json", "Accept": "application/json"} if payload is not None else {},
             )
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-
-        wk_tl = mcp_weak("tools/list", {}, 901)
-        wk_tools = wk_tl["result"]["tools"]
-        wk_chars = len(json.dumps(wk_tl, ensure_ascii=False))
-        assert len(wk_tools) == 14 and wk_chars < 20000, f"Expected 14 compact weak tools <20000 chars, got {len(wk_tools)} ({wk_chars})"
-        bs_wk = next(t for t in wk_tools if t["name"] == "ouranix_build_structure")
-        assert len(bs_wk["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected full kind enum in ?profile=weak"
-
-        # Flat grey box MUST be blocked on export in ?profile=weak!
-        mcp_weak("tools/call", {"name": "ouranix_fill_box", "arguments": {"world_id": "wf-v120-bad", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": True}}, 902)
-        r_blk = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-bad", "format": "litematic", "name": "must_block"}}, 903)
-        assert "INCOMPLETE_CRAFT" in r_blk["result"]["content"][0]["text"], f"Weak Mode must block flat box export: {r_blk}"
-
-        # 6-stage sculpted build via ?profile=weak MUST pass audit_craft & allow export!
-        mcp_weak("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
-        mcp_weak("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "part_id": "site_pad", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
-        r_hb = mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "part_id": "main_hall", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
-        assert "_weak_coach" in r_hb["result"]["content"][0]["text"]
-        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "part_id": "main_roof", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
-        mcp_weak("tools/call", {"name": "ouranix_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
-        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
-        mcp_weak("tools/call", {"name": "ouranix_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
-        mcp_weak("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v120-ok", "mode": "audit_floating", "auto_remove_max_size": 12}}, 910)
-        r_craft = mcp_weak("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v120-ok"}}, 911)
-        craft_j = json.loads(r_craft["result"]["content"][0]["text"])
-        assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
-        assert "craft_score" not in craft_j and "craft_grade" not in craft_j, f"Default MCP audit_craft must not emit craft_score/craft_grade: {craft_j}"
-        r_ok_exp = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
-        assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
-        budget_lbl = craft_j.get("defect_budget", {}).get("summary_ascii", "STRUCT: 0 BLOCK / 0 ADV")
-        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (14 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({budget_lbl}) verified!")
+            try:
+                with urllib.request.urlopen(req, timeout=15) as _:
+                    raise AssertionError(f"{retired_url} must return HTTP 410 Gone")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 410, f"Expected 410 Gone on {retired_url}, got {exc.code}"
+                gone = json.loads(exc.read().decode("utf-8"))
+                assert gone["error"]["code"] == "PROFILE_WEAK_REMOVED", gone
+                assert gone["error"]["migration"]["profile"] == "progressive", gone
+        print("  [RETIRED ?profile=weak 410 GONE] PASS! /mcp?profile=weak & /sse?profile=weak return 410 Gone with progressive + ouranix_weak migration payload!")
 
         # ── Pro v1.2.2 Native Pure-TCP Weak-Mode Socket (`127.0.0.1:<tcp_port>`, NDJSON, Zero MCP) Verification ──
         with socket.create_connection(("127.0.0.1", tcp_port), timeout=15) as ts:

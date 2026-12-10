@@ -1,39 +1,37 @@
 ---
 name: ouranix_weak
-description: Ouranix v1.6.0 Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes; combines web reference research, Pure-TCP parametric Python, CIELAB `palette_harmony`, curved roofs/vaults, porches/jetties/balconies (`overhang_and_void_pct >= 6%`), `sculpt_stream`, `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models pass structural gates in any style.
+description: Ouranix Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + default HTTP `/mcp` progressive profile). Separates non-negotiable physical gates (`assert_craft_pass` + `export(check=True)`) from optional anti-matchbox defaults for weak models (CIELAB `palette_harmony`, multi-tier massing, overhangs, `sculpt_stream`, `soften_edges`), and routes capable models to programmable geometry (`ouranix_eval_sculpt` / Python loops + `physical_only=true`).
 ---
 
-# Ouranix v1.6.0 Weak-Model Protocol (Pure-TCP First · Zero Hardcoded Samples)
+# Ouranix Weak-Model Protocol (Pure-TCP First · Physical Gates vs Optional Guardrails)
 
 > **Hard Priority Rule (User Requirements Always Win)**: Whenever ANY default rule, style suggestion, layout guideline, palette heuristic, or workflow step in this skill conflicts with the **user's explicit request**, **ALWAYS follow the user's request** (except system security boundaries). Never override or ignore explicit user instructions to satisfy a skill default.
 
+> **Proxy Warning (Do Not Game Metrics)**: Only **physical/constructability gates** (`0 floating`, `0 unsupported gravity`, `0 roof holes`, `walkable interior`, `0 terrain occlusion`) are hard requirements (`blocking: true`). Geometric/palette numbers below (`silhouette_tiers`, `footprint_boxiness`, `overhang_and_void_pct`, `subblock_sculpt_pct`, `palette_harmony`) are **optional anti-matchbox defaults (`blocking: false`)** for weaker models — NEVER bolt artificial wings, fake eaves, or noisy blocks onto a clean classical, brutalist, machiya, or single-volume design just to satisfy a numeric heuristic. Capable models should write custom geometry directly via Python loops or `ouranix_eval_sculpt` (`mirror_x/z/xz`, `radial_set`, `bezier3`, `bezier_tube`, `polygon_fill`, `hollow_revolve`, `loft_y`, `sd_*`, `smin`) and pass `physical_only=true` to `audit_craft` when they want physical checks without style-proxy advisories.
+
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.
-2. **HTTP MCP Fallback** (for non-shell clients): `http://127.0.0.1:7860/mcp?profile=weak` (`start_ouranix_weak.bat` on Windows / `start_ouranix_weak.command` on macOS / `./start_ouranix_weak.sh` on macOS and Linux).
+2. **HTTP MCP Fallback** (for non-shell clients): default `http://127.0.0.1:7860/mcp` (`progressive` profile, 15 tools: 14 core + `ouranix_discover_tools`) started via `start_ouranix.bat` / `start_ouranix.command` / `./start_ouranix.sh` (note: legacy `?profile=weak` is retired and returns `410 Gone`).
 
 ---
 
-## 1. Five Measurable Geometry & Palette Rules (Zero Preset Styles)
+## 1. Optional Anti-Matchbox Defaults for Weak Models (Override Freely by Typology)
 **Research real references first**: whenever web search or browsing is available, search online for real-world architectural proportions, roof silhouettes, structural details, plans, and material palettes for the requested culture, era, or landmark before placing blocks. Over HTTP MCP, use `ouranix_discover_tools(tool, kind)` to inspect exact sub-schemas (<=2KB) and pass `part_id` on every architectural write.
 
-Do not stop at a single rectangular box with a flat triangle roof. Every build must satisfy 5 measurable geometric and palette checks across any theme or culture:
+When a prompt is underspecified and a weaker model risks emitting a bare rectangular oak box, these 5 optional defaults help raise the floor (skip any item that does not fit the requested architectural style):
 
-1. **Law 1 · Color Science First (`c.palette_harmony` / `ouranix_replace_blocks(solve_palette_only=true)` / `c.blocks`)**:
-   - Pick **YOUR OWN** thematic anchor color (Hex or real MC block) + harmony mode (`analogous` | `complementary_muted` | `split_complementary` | `earth_tonal`) + `roof_tone` (`darker` | `lighter` | `accent_hue`).
-   - Over Pure-TCP call `pal = c.palette_harmony(anchor=..., harmony=..., contrast="balanced")["data"]` (or over HTTP `?profile=weak` MCP call `ouranix_replace_blocks(solve_palette_only=true, anchor=..., harmony='analogous')`) so CIELAB computes non-clashing `foundation`, `wall`, `wall_ramp`, `trim`, `roof`, `roof_ramp`, `accent`, and `road_ramp` from the live atlas!
-   - **Never guess shorthand block IDs** (e.g. `"copper"` is invalid; use `pal[...]` or verify exact IDs via `c.blocks(query=...)`).
-2. **Law 2 · Asymmetric Multi-Tier Massing (Never One Rectangle!)**:
-   - Compose **at least 3 interlocking or clustered masses at >= 3 distinct height tiers** suited to your chosen theme.
-   - Target `audit_craft` metrics: **`silhouette_tiers >= 3`** and **`footprint_boxiness <= 78%`**.
-3. **Law 3 · Sweeping Curves, Oblique Rotation & Cluster Entropy**:
-   - Use `c.catalog("structure")` and `c.catalog("roof")` to inspect all available pure-geometry primitives (`hall`, `tower`, `colonnade`, `facade`, `roof_curved`, `roof_multi_wing`, `roof_east_asian`, `vault`, `rotated`, `curve`).
-   - Break 100% axis-alignment with at least one curved or angled feature. For **multi-building clusters (`>= 3` buildings)**, rotate secondary/accent buildings by varied oblique yaw angles (`±15°/22.5°/30°/45°` via `ouranix_build_rotated` / `macro_massing(yaw=...)`) and stagger setbacks/heights so you pass `RIGID_CLUSTER_GRID` with healthy spatial entropy.
-   - **Never leave `>= 6×6` dead-flat unadorned exterior walls (`FLAT_BLANK_WALL_PANEL`)**, and ALWAYS use `[type=top]` slabs (never default `[type=bottom]`) when placing candles, flower pots, or lanterns on top!
-4. **Rule 4 · Overhangs, Porches & Sub-Block Trim**:
-   - Add recessed entries and shaded transition voids using `porch_side`, `jetty=True`, `balcony_side`, `c.colonnade(...)`, `c.vault(...)`, and roof overhangs (`overhang >= 2`).
-   - Target `audit_craft` metrics: **`overhang_and_void_pct >= 6%`** and **`subblock_sculpt_pct >= 10%`**.
-5. **Rule 5 · Plateau Grounding, Landscaping & Edge-Softening**:
-   - Sculpt natural ground (`c.terrain(profile="hill", ..., peak_height=8)` or `profile="flat"`), place your architecture cleanly on the plateau (`y0 = site["part"]["top_y"]`) so surrounding terrain never buries/occludes your build, add climate-fitting `c.tree(...)` / `c.rock(...)` / `c.stream(...)` / `c.path(...)`, and finish with `c.soften_edges(...)` + `c.replace(..., gradient_mode="baked_ao", only_exposed=True, exclude_gravity=True)`.
+1. **Palette Tool (`c.palette_harmony` / `ouranix_replace_blocks(solve_palette_only=true)` / `c.blocks`)**:
+   - Optionally call `pal = c.palette_harmony(anchor=..., harmony=..., contrast="balanced")["data"]` (or over HTTP MCP `ouranix_replace_blocks(solve_palette_only=true, ...)`) to derive compatible block ramps from the live atlas, or pick your own real block IDs directly if the style is monochrome/specific.
+   - **Hard contract — never guess invalid block IDs** (e.g. `"copper"` is invalid; verify exact IDs via `c.blocks(query=...)`).
+2. **Massing & Silhouette (Optional Default)**:
+   - For picturesque, village, or complex prompts, avoid a single featureless rectangle; composing interlocking wings or varied heights often reads better (advisory hint in `audit_craft`, `blocking: false`). If the architecture is naturally a clean single mass (temple, tower, machiya, minimalist box), keep it faithful instead of chasing `footprint_boxiness`.
+3. **Custom Geometry Beyond Preset Primitives (`ouranix_eval_sculpt` / Python loops / `c.catalog`)**:
+   - Inspect `c.catalog("structure")` and `c.catalog("roof")` for fast building blocks, OR write custom curved/symmetric/SDF geometry directly via `ouranix_eval_sculpt` (`mirror_x/z/xz`, `radial_set`, `bezier3`, `bezier_tube`, `polygon_fill`, `hollow_revolve`, `loft_y`, `sd_box/sphere/torus/capsule`, `smin`) or Python `set_blocks`.
+   - When placing candles, flower pots, or lanterns on slabs, ALWAYS use `[type=top]` slabs (never default `[type=bottom]`) so props do not hover `0.5` blocks in midair!
+4. **Overhangs, Recessed Entries & Sub-Block Trim (Optional Default)**:
+   - Where appropriate for the style, recessed entries (`porch_side`, `jetty=True`, `balcony_side`, `c.colonnade`, `c.vault`) and roof eaves (`overhang >= 2`) add natural shadow depth (`overhang_and_void_pct` and `subblock_sculpt_pct` are `blocking: false` advisories, not hard gates).
+5. **Ground Integration & Site Context (Optional Default)**:
+   - Place architecture cleanly on top of terrain (`y0 = site["part"]["top_y"]`) so terrain never buries or occludes entrances (`TERRAIN_OCCLUDING_BUILD` IS a hard physical defect). Add climate-fitting trees/rocks/paths or `c.soften_edges(...)` / `baked_ao` weathering where it matches the setting.
 
 ---
 
@@ -69,6 +67,7 @@ with OuranixTCP("127.0.0.1", 7861, world="<WORLD_ID>") as c:
 
 ## 3. Non-Negotiable `receipt.v2`, Default Collaborative Choice & Honest Reporting Discipline
 - **Default-ON human design choice (unless user asks for fully autonomous one-shot)**: At key silhouette/palette trade-offs (e.g., roofline profile or facade palette), call `c.design_choice("draft", spec=..., axes=["roof_profile"])` -> `c.design_choice("ask", prompt=...)` -> `c.design_choice("await", decision_id=...)` (or if `fallback=True`, ask the user in chat and commit via `c.design_choice("answer", ...)`). Number of rounds is decided by the user in conversation.
-- **Never fake success**: ALWAYS use `c.assert_craft_pass()` and `c.export(..., check=True)`. If `assert_craft_pass()` raises `OuranixTCPError`, fix the reported defects (`TERRAIN_OCCLUDING_BUILD`, `FLOATING_BLOCKS`, `ENCLOSURE_LEAKS`, `FLAT_MONOLITHIC_WALL`, `FLAT_MONOLITHIC_SKYLINE`, `RIGID_RECTANGULAR_FOOTPRINT`, `LACKS_BREATHABLE_GREY_SPACE`, `STIFF_FULLCUBE_GEOMETRY`, `PALETTE_CHROMA_CLASH`, `MONOTONE_WALL_NO_WEATHERING`, `INSUFFICIENT_LIGHTING`, `NO_BOTANICAL_LANDSCAPE`) and re-run until `PASS`.
+- **Never fake success (Physical Gates Only)**: ALWAYS use `c.assert_craft_pass()` and `c.export(..., check=True)`. If `assert_craft_pass()` raises `OuranixTCPError`, fix the reported **blocking physical defects** (`TERRAIN_OCCLUDING_BUILD`, `FLOATING_BLOCKS`, `UNSUPPORTED_GRAVITY_BLOCKS`, `ENCLOSURE_LEAKS`, `UNREACHABLE_SEALED_INTERIOR`, `NO_NAMED_PARTS`) and re-run until `PASS`. Non-blocking style advisories (`RIGID_RECTANGULAR_FOOTPRINT`, `LACKS_BREATHABLE_GREY_SPACE`, `STIFF_FULLCUBE_GEOMETRY`, `NO_BOTANICAL_LANDSCAPE`, etc.) are optional hints and can be suppressed with `physical_only=true`.
+- **Human-Gated False-Positive Appeal (Studio One-Time Token Required)**: Only if you believe a blocking physical gate is a genuine false positive (e.g. intentional fantasy floating island/arch or glass atrium), FIRST inspect `>= 2` multi-angle renders (or a `multiscale`/`turnaround` sheet) yourself, then call `ouranix_inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale="...")`. A human reviewer must inspect the multiview thumbnails in Ouranix Studio and click Approve, which mints a one-time `approval_token` bound to `(decision_id, world_revision)`; redeem it via `action="resolve"` with that `approval_token` (requests without a valid Studio-minted token are strictly rejected — models cannot self-approve). Approved waivers are pinned to exact `world.revision` and expire immediately if any block is edited.
 - **Reference-photo builds over Pure-TCP**: call `c.analyze_ref("<path>", ref_view="all", images="paths")` (writes crops/edges PNGs to disk + `projects/<world_id>/refspec.json` and returns clean paths + JSON with zero base64 truncation). Calibrate `bays`/`datum`/`pitch` via `c.set_refspec(...)` if needed, run `capture_camera(compare_image=..., images="paths")` before final `assert_craft_pass()`, and only use `c.visual_hull(...)` when you have calibrated orthographic `front`/`side`/`back`/`top` views (unknown or 3/4 poses auto-degrade to `structure_only`).
 - **Report only real tool-returned paths**: print and report the exact `preview["path"]` and `export` paths returned by the engine — never invent file paths.

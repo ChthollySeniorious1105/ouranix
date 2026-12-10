@@ -1,0 +1,8 @@
+{
+  "_comment": "ARCHIVED EVAL FIXTURE ONLY — ?profile=weak now returns HTTP 410 Gone. Migrate to http://127.0.0.1:7860/mcp (progressive) + skills/ouranix_weak/SKILL.md or Pure-TCP 127.0.0.1:7861.",
+  "mcpServers": {
+    "ouranix_weak": {
+      "url": "http://127.0.0.1:7860/mcp?profile=weak"
+    }
+  }
+}

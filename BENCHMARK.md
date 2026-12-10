@@ -62,7 +62,7 @@ python bench/eval_agents.py \
 | 20 题冻结题库（`suite_v1`） | ✔ 已冻结（20 题 / 224 谓词） | 含外部盲测目录协议 `--suite <dir>` |
 | 偏好采集遥测（`decision_choices.jsonl` v2 + `/api/decisions/choices`） | ✔ 已上线并通过 CI E2E | 自动提取 `(chosen > rejected)` 成对样本 |
 | 作者自跑·零谓词泄露（`rubric_blind_author_run`，2 Arm × 20 题） | ✔ 已采集（`40/40` 完整覆盖） | 已收录 `DeepSeek Flash` 与 `Gemini 4 Neon Xhigh` 两套产物与合并对账报告 [`combined_report.md`](examples/eval_runs/combined_report.md)（**跨栈对照，非第三方盲测**） |
-| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **盲评站已就绪 · 外部投票待采集（0 伪造数据）** | 已内置 20 题一键双盲投票站 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（端口 `7861`）与 40 张统一无水印白天盲评图（`renders_blind/`）；实测投票与外部第三方复跑待收集 |
+| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **盲评站已就绪 · 外部投票待采集（0 伪造数据）** | 已内置 20 题一键双盲投票站 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（端口 `7862`）与 40 张统一无水印白天盲评图（`renders_blind/`）；实测投票与外部第三方复跑待收集 |
 
 ### 1.5 双 Arm × 20 题零谓词泄露自跑对账记录（Ouranix `v1.6.1` · 跨栈对照）
 

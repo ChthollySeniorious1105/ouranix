@@ -8,8 +8,8 @@
 
 | File | LF Bytes | SHA-256 (LF) | Role |
 | --- | ---: | --- | --- |
-| `scripts/blind_eval_web.py` | `58809` | `8899f296d23fcae63b4d5ad4b7df1e3290a745214c0816bf478eae506bdf7f0a` | L3 20-task blind voting web server |
-| `bench/test_blind_eval_web.py` | `9574` | `b5a4b3764ed5538117ac6f13bf4f9118db9b308e2809ef9ac5e34c54bb34928e` | Automated blind-eval security, blinding & export tests |
+| `scripts/blind_eval_web.py` | `63821` | `145be2000ec0f84497ee91d9e23f853b9ea38e69b2b9f92a3407723b9bc100e6` | L3 20-task blind voting web server |
+| `bench/test_blind_eval_web.py` | `12002` | `40b4911cb7f8e178ebcae0b04b4990de523e51ea00ab2bcc08dc837dd00c8321` | Automated blind-eval security, blinding & export tests |
 | `examples/eval_runs/deepseek_flash/renders_blind/manifest.json` | `9141` | `9c6a12b6405817149a0c060cce6afe07851e3ded177347985df79898d1e8f3b2` | Arm 1 (`deepseek_flash`) 20 WebP render manifest |
 | `examples/eval_runs/gemini_4_neon_xhigh/renders_blind/manifest.json` | `9151` | `6a593ff0b3db0ac7aae513f6a849496c1ac8ba5553043c69e00d44fa68fa16c4` | Arm 2 (`gemini_4_neon_xhigh`) 20 WebP render manifest |
 
@@ -55,9 +55,9 @@ for p in [
 
 - **Date**: `2026-12-11`
 - **Engine / Baseline**: `Ouranix v1.7.0`
-- **Pinned `scripts/blind_eval_web.py` SHA-256**: `8899f296d23fcae63b4d5ad4b7df1e3290a745214c0816bf478eae506bdf7f0a`
+- **Pinned `scripts/blind_eval_web.py` SHA-256**: `145be2000ec0f84497ee91d9e23f853b9ea38e69b2b9f92a3407723b9bc100e6`
 - **Executed Commands & Results**:
   - `python -m py_compile scripts/blind_eval_web.py bench/test_blind_eval_web.py` → **PASS**
-  - `python -m unittest bench/test_blind_eval_web.py bench/test_eval_agents.py -v` → **PASS**
+  - `python -m unittest bench/test_blind_eval_web.py bench/test_eval_agents.py -v` (incl. standalone isolated folder test with no `bench/eval_agents.py`) → **PASS**
   - 40/40 `renders_blind/*.webp` SHA-256 cross-check against both `renders_blind/manifest.json` → **PASS**
   - `python scripts/check_docs_sync.py` → **PASS**

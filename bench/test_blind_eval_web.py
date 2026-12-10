@@ -208,6 +208,53 @@ class TestBlindEvalWeb(unittest.TestCase):
             srv.server_close()
             th.join(timeout=3)
 
+    def test_standalone_mode_without_eval_agents_matches_bench_math(self) -> None:
+        import shutil
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory(prefix="ouranix_blind_standalone_") as td:
+            td_path = Path(td)
+            votes_file = td_path / "votes.jsonl"
+            sample_votes = [
+                {"task_id": "T01_canal_station", "winner": "ArmA", "loser": "ArmB", "rater_id": "r1"},
+                {"task_id": "T02_jiangnan_teahouse", "winner": "ArmB", "loser": "ArmA", "rater_id": "r1"},
+                {"task_id": "T03_gothic_chapel", "winner": "ArmA", "loser": "ArmB", "rater_id": "r2"},
+                {"task_id": "T04_mountain_watchtower", "winner": "ArmA", "loser": "ArmB", "rater_id": "r3"},
+            ]
+            votes_file.write_text("\n".join(json.dumps(v) for v in sample_votes) + "\n", encoding="utf-8")
+
+            # Builtin standalone math MUST be bit-for-bit identical to bench/eval_agents.py
+            self.assertEqual(
+                bew._analyze_blind_pairwise_builtin([votes_file]),
+                eval_agents.analyze_blind_pairwise([votes_file]),
+            )
+
+            # Copy ONLY blind_eval_web.py into an isolated folder with NO bench/eval_agents.py and import/run it
+            isolated_script = td_path / "blind_eval_web.py"
+            shutil.copy2(ROOT / "scripts" / "blind_eval_web.py", isolated_script)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import importlib.util, json, pathlib; "
+                        f"spec = importlib.util.spec_from_file_location('bew_iso', r'{isolated_script}'); "
+                        "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); "
+                        "assert mod._eval_agents is None, 'expected standalone fallback'; "
+                        f"res = mod.analyze_blind_pairwise([pathlib.Path(r'{votes_file}')]); "
+                        "print(json.dumps(res, sort_keys=True))"
+                    ),
+                ],
+                cwd=td,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            isolated_res = json.loads(proc.stdout.strip())
+            self.assertEqual(isolated_res, eval_agents.analyze_blind_pairwise([votes_file]))
+
 
 if __name__ == "__main__":
     unittest.main()

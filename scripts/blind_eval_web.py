@@ -34,6 +34,7 @@ import hashlib
 import hmac
 import http.cookies
 import json
+import math
 import os
 import secrets
 import sys
@@ -46,9 +47,145 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "bench"))
-import eval_agents  # noqa: E402
+def _detect_root() -> Path:
+    """Resolve data root cleanly in both repo (`scripts/blind_eval_web.py`) and standalone folder layouts."""
+    here = Path(__file__).resolve().parent
+    for cand in (here, here.parent, Path.cwd()):
+        if (cand / "examples" / "tasks" / "suite_v1").is_dir():
+            return cand
+    return here.parent if here.name == "scripts" else here
+
+
+ROOT = _detect_root()
+for _bench_cand in (ROOT / "bench", Path(__file__).resolve().parent):
+    if (_bench_cand / "eval_agents.py").is_file() and str(_bench_cand) not in sys.path:
+        sys.path.insert(0, str(_bench_cand))
+        break
+try:
+    import eval_agents as _eval_agents  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    _eval_agents = None
+
+
+def _wilson_ci_95(wins: int, total: int) -> tuple[float, float]:
+    """Exact Wilson score 95% confidence interval (mirrors bench/eval_agents.py)."""
+    if total <= 0:
+        return (0.0, 0.0)
+    z = 1.959963984540054
+    p = wins / total
+    z2 = z * z
+    denom = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denom
+    half = (z / denom) * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)
+    return (round(max(0.0, center - half), 4), round(min(1.0, center + half), 4))
+
+
+def _fit_bradley_terry(comparisons: list[tuple[str, str]], max_iter: int = 200) -> dict[str, float]:
+    """Minorization-maximization Bradley-Terry ratings centered at 1000 (mirrors bench/eval_agents.py)."""
+    players = sorted({a for a, _ in comparisons} | {b for _, b in comparisons})
+    if len(players) < 2:
+        return {p: 1000.0 for p in players}
+    wins: collections.Counter[str] = collections.Counter()
+    pair_totals: collections.Counter[tuple[str, str]] = collections.Counter()
+    for w, l in comparisons:
+        if w == l:
+            continue
+        wins[w] += 1
+        a, b = (w, l) if w < l else (l, w)
+        pair_totals[(a, b)] += 1
+
+    prior = 0.25
+    strength = {p: 1.0 for p in players}
+    for _ in range(max_iter):
+        next_s: dict[str, float] = {}
+        max_delta = 0.0
+        for p in players:
+            denom = 0.0
+            eff_wins = float(wins[p])
+            for q in players:
+                if p == q:
+                    continue
+                key = (p, q) if p < q else (q, p)
+                n_pq = pair_totals.get(key, 0)
+                if n_pq == 0:
+                    continue
+                eff_wins += prior
+                denom += (n_pq + 2.0 * prior) / (strength[p] + strength[q])
+            val = eff_wins / denom if denom > 0 else 1.0
+            next_s[p] = max(1e-6, val)
+        geo = math.exp(sum(math.log(v) for v in next_s.values()) / len(next_s))
+        for p in players:
+            next_s[p] /= geo
+            max_delta = max(max_delta, abs(next_s[p] - strength[p]))
+        strength = next_s
+        if max_delta < 1e-8:
+            break
+
+    return {p: round(1000.0 + 400.0 * math.log10(strength[p]), 1) for p in players}
+
+
+def _analyze_blind_pairwise_builtin(pairwise_paths: list[Path]) -> dict[str, Any]:
+    """Standalone zero-dependency pairwise analyzer identical to bench/eval_agents.py."""
+    comparisons: list[tuple[str, str]] = []
+    matchups: dict[tuple[str, str], list[int]] = collections.defaultdict(lambda: [0, 0])
+    raters: set[str] = set()
+    tasks: set[str] = set()
+
+    for pp in pairwise_paths:
+        if not pp.is_file():
+            continue
+        for raw_line in pp.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            w = str(obj.get("winner", "")).strip()
+            l = str(obj.get("loser", "")).strip()
+            if not w or not l or w == l:
+                continue
+            comparisons.append((w, l))
+            a, b = (w, l) if w < l else (l, w)
+            if w == a:
+                matchups[(a, b)][0] += 1
+            else:
+                matchups[(a, b)][1] += 1
+            if obj.get("rater_id"):
+                raters.add(str(obj["rater_id"]))
+            if obj.get("task_id"):
+                tasks.add(str(obj["task_id"]))
+
+    bt = _fit_bradley_terry(comparisons)
+    matrix = []
+    for a, b in sorted(matchups):
+        wa, wb = matchups[(a, b)]
+        tot = wa + wb
+        ci_a = _wilson_ci_95(wa, tot)
+        matrix.append({
+            "arm_a": a,
+            "arm_b": b,
+            "arm_a_wins": wa,
+            "arm_b_wins": wb,
+            "total": tot,
+            "arm_a_win_rate": round(wa / tot, 4) if tot else 0.0,
+            "arm_a_ci95": list(ci_a),
+        })
+
+    return {
+        "total_comparisons": len(comparisons),
+        "unique_raters": len(raters),
+        "unique_tasks": len(tasks),
+        "bradley_terry_elo": bt,
+        "matchups": matrix,
+    }
+
+
+def analyze_blind_pairwise(pairwise_paths: list[Path]) -> dict[str, Any]:
+    if _eval_agents is not None:
+        return _eval_agents.analyze_blind_pairwise(pairwise_paths)
+    return _analyze_blind_pairwise_builtin(pairwise_paths)
 
 MAX_BODY_BYTES = 4096
 MAX_REASON_CHARS = 240
@@ -436,8 +573,8 @@ class BlindEvalStore:
             votes_copy = list(self._votes)
             unique_ips = len({v.get("ip_hash", "") for v in votes_copy if v.get("ip_hash")})
 
-        # Compute exact Wilson 95% CI & Bradley-Terry via bench/eval_agents.py (same math as BENCHMARK.md)
-        pairwise = eval_agents.analyze_blind_pairwise([self.votes_path]) if self.votes_path.is_file() else {
+        # Compute exact Wilson 95% CI & Bradley-Terry (uses bench/eval_agents.py when present, else standalone builtin)
+        pairwise = analyze_blind_pairwise([self.votes_path]) if self.votes_path.is_file() else {
             "total_comparisons": 0,
             "unique_raters": 0,
             "unique_tasks": 0,

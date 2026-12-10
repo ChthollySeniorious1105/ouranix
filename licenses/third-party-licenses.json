@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "project": "ouranix",
-  "version": "1.6.6",
+  "version": "1.6.7",
   "projectLicense": "AGPL-3.0-or-later",
   "frontendComponents": [
     {
@@ -1097,21 +1097,21 @@
     },
     {
       "name": "ouranix-core",
-      "version": "1.6.6",
+      "version": "1.6.7",
       "direct": true,
       "license": "AGPL-3.0-or-later",
       "repository": ""
     },
     {
       "name": "ouranix-io",
-      "version": "1.6.6",
+      "version": "1.6.7",
       "direct": true,
       "license": "AGPL-3.0-or-later",
       "repository": ""
     },
     {
       "name": "ouranix-mcp",
-      "version": "1.6.6",
+      "version": "1.6.7",
       "direct": true,
       "license": "AGPL-3.0-or-later",
       "repository": ""

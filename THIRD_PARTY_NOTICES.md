@@ -52,9 +52,9 @@ THE SOFTWARE.
 | `image` | `0.25.10` | `MIT OR Apache-2.0` | https://github.com/image-rs/image |
 | `object` | `0.37.3` | `Apache-2.0 OR MIT` | https://github.com/gimli-rs/object |
 | `object` | `0.40.0` | `Apache-2.0 OR MIT` | https://github.com/gimli-rs/object |
-| `ouranix-core` | `1.6.6` | `AGPL-3.0-or-later` | - |
-| `ouranix-io` | `1.6.6` | `AGPL-3.0-or-later` | - |
-| `ouranix-mcp` | `1.6.6` | `AGPL-3.0-or-later` | - |
+| `ouranix-core` | `1.6.7` | `AGPL-3.0-or-later` | - |
+| `ouranix-io` | `1.6.7` | `AGPL-3.0-or-later` | - |
+| `ouranix-mcp` | `1.6.7` | `AGPL-3.0-or-later` | - |
 | `parking_lot` | `0.12.5` | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `pollster` | `1.0.3` | `MIT OR Apache-2.0` | https://github.com/zesterer/pollster |
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/rayon |
@@ -263,9 +263,9 @@ THE SOFTWARE.
 | `once_cell` | `1.21.4` | `MIT OR Apache-2.0` | https://github.com/matklad/once_cell |
 | `once_cell_polyfill` | `1.70.2` | `MIT OR Apache-2.0` | https://github.com/polyfill-rs/once_cell_polyfill |
 | `ordered-float` | `4.6.0` | `MIT` | https://github.com/reem/rust-ordered-float |
-| `ouranix-core` | `1.6.6` | `AGPL-3.0-or-later` | - |
-| `ouranix-io` | `1.6.6` | `AGPL-3.0-or-later` | - |
-| `ouranix-mcp` | `1.6.6` | `AGPL-3.0-or-later` | - |
+| `ouranix-core` | `1.6.7` | `AGPL-3.0-or-later` | - |
+| `ouranix-io` | `1.6.7` | `AGPL-3.0-or-later` | - |
+| `ouranix-mcp` | `1.6.7` | `AGPL-3.0-or-later` | - |
 | `parking_lot` | `0.12.5` | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `parking_lot_core` | `0.9.12` | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `paste` | `1.0.15` | `MIT OR Apache-2.0` | https://github.com/dtolnay/paste |

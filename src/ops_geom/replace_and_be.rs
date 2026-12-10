@@ -218,7 +218,7 @@ pub fn op_replace_blocks(
     };
 
     if solve_only {
-        // Expose CIELAB `palette_harmony` directly on MCP (both 49-tool & 14-tool weak profiles!)
+        // Expose CIELAB `palette_harmony` directly on MCP (both 51-tool & 14-tool weak profiles!)
         // so weak-mode & audit_craft recommendations are 100% directly callable with zero dangling tools.
         if args.get("anchor").is_some()
             || args.get("harmony").is_some()

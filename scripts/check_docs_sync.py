@@ -4,7 +4,7 @@ Ouranix CI Documentation & Security Invariant Consistency Guard (`scripts/check_
 
 Prevents silent drift between Rust engine code, MCP/Weak tool schemas, SECURITY.md,
 offline user manuals, and Agent Skills:
-  1. Verifies `src/mcp/manifest.json` parses cleanly, declares 49 unique `ouranix_*` tools,
+  1. Verifies `src/mcp/manifest.json` parses cleanly, declares 51 unique `ouranix_*` tools,
      contains zero removed `ops_gothic` preset relics, and every tool name exists in Rust dispatch.
   2. Verifies `src/weak_mode.rs` declares 14 Weak-Mode tools.
   3. Verifies `SECURITY.md` stays aligned with `src/server/security.rs` (loopback host list,

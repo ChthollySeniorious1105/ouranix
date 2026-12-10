@@ -62,7 +62,7 @@ Y+0 : [ds_stairs] [pol_deep ] [cop_grate] [pol_deep ] [ds_stairs]  <- 镂空地�
 | **`d=+2` 悬挑霓虹层** | 外挑 `2–3` 格 | 外挑双语霓虹灯牌支架、镂空检修猫道、悬垂 `iron_chain` 电缆束、斜拉加固杆 |
 
 ### 2. 标准 6 格层高立面韵律模板（垂直重复单元）
-为了彻底杜绝摩天塔变成光滑大黑柱，每 `6` 格楼层高度须严格拆分为 **4 种功能水平带**：
+为了避免摩天塔变成光滑黑柱，每 `6` 格楼层高度拆分为 **4 种功能水平带**：
 - `dy = 0`（结构厚楼板带）：外凸 `1` 格 `polished_deepslate` 或 `deepslate_tile_slab` 挑檐，底面压暗形成强烈水平阴影线；
 - `dy = 1..3`（深凹幕墙采光带）：内退 `1` 格铺 `tinted_glass` / `black_stained_glass`，每隔 `4` 格插一根 `polished_basalt` 竖肋，室内部份窗位随机点亮 `ochre_froglight` / `sea_lantern`（约 `25%–35%` 亮灯率，避免全亮像灯笼！）；
 - `dy = 4`（墙芯铭牌与窗眉带）：`deepslate_bricks` + `tuff_bricks` 混拼，挂接外挑灯箱支架与空调外机托板；

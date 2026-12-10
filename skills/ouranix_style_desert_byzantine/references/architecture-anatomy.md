@@ -1,6 +1,6 @@
-# 荒漠 / 丝路 / 伊斯兰与拜占庭建筑解剖大师手册（Architecture Anatomy）
+# 荒漠 / 丝路 / 伊斯兰与拜占庭建筑解剖手册（Architecture Anatomy）
 
-本手册逐块拆解洋葱穹顶、拜占庭帆拱与红白叠带、宣礼塔、深凹 *Iwan* 门龛、*Mashrabiya* 镂空花窗、四分水院、椰枣绿洲及 100% 合法 MC `1.21.11` 室内陈设配方，助你造出光影深邃、文化考据扎实的沙漠与丝路奇观。
+本手册逐块拆解洋葱穹顶、拜占庭帆拱与红白叠带、宣礼塔、深凹 *Iwan* 门龛、*Mashrabiya* 镂空花窗、四分水院、椰枣绿洲及 MC `1.21.11` 合法室内陈设配方。
 
 ---
 
@@ -61,8 +61,8 @@ Y+1      [smooth_sandstone + 窄拱窗]            <- 开窗鼓座 Drum
 ## 二、马蹄拱、反曲尖拱、深凹 *Iwan* 门龛与 *Muqarnas* 叠涩
 
 ### 1. 三类经典拱券精准体素拼法（以净宽 5~7 格为例）
-- **马蹄拱（Horseshoe Arch，摩尔/科尔多瓦精髓）**：拱脚先向**门内侧**突进 `1` 格放倒置楼梯形成“内收喉口”，其上圆弧外扩再收顶；拱圈用 `red_sandstone_stairs` 与 `smooth_quartz_stairs` 红白交替，重现双色条纹拱神韵！
-- **反曲尖拱（Ogee / Persian Arch，丝路精髓）**：拱腰宽阔上扬，上部先内凹再反弯尖起，顶部由 `smooth_sandstone_stairs` 背靠背收尖并竖 `sandstone_wall` 尖饰。
+- **马蹄拱（Horseshoe Arch，摩尔/科尔多瓦式）**：拱脚先向**门内侧**突进 `1` 格放倒置楼梯形成“内收喉口”，其上圆弧外扩再收顶；拱圈用 `red_sandstone_stairs` 与 `smooth_quartz_stairs` 红白交替形成双色条纹拱。
+- **反曲尖拱（Ogee / Persian Arch）**：拱腰宽阔上扬，上部先内凹再反弯尖起，顶部由 `smooth_sandstone_stairs` 背靠背收尖并竖 `sandstone_wall` 尖饰。
 - **拜占庭联拱柱廊（Arcade）**：柱距 `3~4` 格，粗短 `quartz_pillar` / `cut_sandstone` 柱身顶托 `chiseled_sandstone` + 四向倒置 `smooth_sandstone_stairs` 斗形柱头。
 
 ```text
@@ -86,7 +86,7 @@ S S . . . S S      <- 宽阔进门净空
 
 ### 2. 深凹 *Iwan*（伊万拱门龛）的 5 格光影纵深
 - **高耸矩形外框 *Pishtaq***：比门洞宽 `4~6` 格、比两侧廊墙高 `5~7` 格，最外缘镶 `1` 格 `lapis_block` + `cyan_glazed_terracotta` + `gold_block` 浮雕边带；
-- **纵深 `3~5` 格阴影龛与 *Muqarnas* 钟乳叠涩**：门框内向后深挖 `3~5` 格成半开放大拱室，顶角严禁做平顶——逐层向内收进并下挂对称倒置 `smooth_sandstone_stairs`、`sandstone_slab` 与 `end_stone_brick_wall` 蜂窝叠涩垂尖，背墙开双扇 `dark_oak_door` 与透光星窗，在烈日下切割出震撼的冷暖明暗。
+- **纵深 `3~5` 格阴影龛与 *Muqarnas* 钟乳叠涩**：门框内向后深挖 `3~5` 格成半开放大拱室，顶角不做平顶——逐层向内收进并下挂对称倒置 `smooth_sandstone_stairs`、`sandstone_slab` 与 `end_stone_brick_wall` 蜂窝叠涩垂尖，背墙开双扇 `dark_oak_door` 与透光星窗，形成清晰明暗对比。
 
 ---
 

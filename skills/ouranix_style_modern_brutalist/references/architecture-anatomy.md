@@ -51,7 +51,7 @@ Y+12 : [===] [air    ] [air      ] [air ] [air     ] [air      ] [air ]  <- 无�
 | **`d=+1/+2` 挑檐与百叶** | 最外侧雕塑层 | `white_concrete` / `smooth_quartz_slab` 薄挑檐、`spruce_trapdoor` / `pale_oak_trapdoor` / `polished_tuff_wall` 遮阳百叶 |
 
 ### 2. 标准 6 格层高立面垂直模数（`1:3.5` 板窗比落实细则）
-为了让每一层都具备大师级现代建筑的锋利水平线与阴影呼吸感，每 `6` 格层高拆解如下：
+为了保持清晰的水平挑板线与深阴影退进，每 `6` 格层高拆解如下：
 - `dy = 0`（悬挑结构底板与收边）：内层 `smooth_quartz` / `white_concrete` 楼板，外缘收 `smooth_quartz_slab[type=top]` 或倒置 `smooth_quartz_stairs[half=top]` 削出轻盈锐边；
 - `dy = 1..4`（通高深凹幕墙带）：内退 `1–2` 格整幅铺设 `tinted_glass` / `light_gray_stained_glass`，每 `5–7` 格立一根 `1` 格宽 `black_concrete` 或 `iron_bars` 极细竖梃，室内开敞无杂乱隔断；
 - `dy = 5`（暖木格栅吊顶与隐形灯槽）：悬挑底棚沿进深铺 `stripped_oak_log` / `oak_slab[type=top]`，紧贴玻璃内侧留 `1` 格深凹光槽藏 `ochre_froglight`；
@@ -88,7 +88,7 @@ Y+1 : ... [water]  [water]  [water]  [water]  [white_conc]  [water_fall]  <- 贴
 Y+0 : [light_blue_conc / prismarine_bricks]   [white_conc]  [pol_deep  ]  <- 退进集水槽接水
 Y-1 : [white_concrete / polished_andesite 悬挑底板 (外缘削成 smooth_quartz_stairs[half=top])]
 ```
-- **池底调色秘诀**：池底铺 `light_blue_concrete` + `prismarine_bricks` 呈现蒂芙尼碧蓝泳池色；每 `4–5` 格嵌一块 `sea_lantern` 覆 `light_blue_stained_glass` 作水下柔和池灯；
+- **池底调色**：池底铺 `light_blue_concrete` + `prismarine_bricks` 呈现浅蓝泳池色；每 `4–5` 格嵌一块 `sea_lantern` 覆 `light_blue_stained_glass` 作水下照明；
 - **溢水边缘**：外侧堰顶用 `smooth_quartz_slab[type=bottom]` 或 `polished_andesite_slab[type=bottom]` 仅留 `0.5` 格挡水唇，视觉上水面与远景海天一线衔接。
 
 ### 2. 下沉火塘庭院、镜面水池与轴线平面构图

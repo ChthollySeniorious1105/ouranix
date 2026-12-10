@@ -9,7 +9,7 @@ description: >-
 
 # Ouranix Style · 蒸汽朋克与维多利亚工业建筑专精
 
-100% 独立的 **Ouranix Pro MCP** 风格专精技能，专精重工业机械张力与维多利亚复古比例的红砖钟楼、铸铁温室、铜管锅炉、齿轮立面、高架蒸汽桥与飞艇船坞。
+100% 独立的 **Ouranix Pro MCP** 风格专精技能，覆盖维多利亚红砖钟楼、铸铁玻璃温室、铜管锅炉、立体齿轮立面、高架蒸汽桥与飞艇船坞。
 
 ---
 
@@ -26,7 +26,7 @@ description: >-
    - `1.21.11/26.3`：`iron_chain`/`copper_chain`/`copper_bars`、`copper_grate`/`copper_bulb`/`copper_lantern`/`copper_chest`、`resin_bricks`/`tuff_bricks`/`deepslate_tiles`；
    - `1.21.1`：`chain`/`iron_bars`、`copper_grate`/`copper_bulb`/`lantern`/`barrel`、`bricks`/`tuff_bricks`/`deepslate_tiles`；
    - `1.20.1`：`chain`/`iron_bars`、`cut_copper`/`ochre_froglight`/`lantern`/`barrel`、`bricks`/`stone_bricks`/`deepslate_tiles`。
-3. **收口与停机**：验收后 `ouranix_resolve_world` → `ouranix_save_world`；**Stop Means Stop**。
+3. **收口与停止规则**：验收后 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
@@ -40,11 +40,11 @@ description: >-
 
 ---
 
-## 三、4 套时代色板（CIELAB Hex × MC 1.21.11，零禁色）
+## 三、4 套时代色板（CIELAB Hex × MC 1.21.11）
 
-1. **雾都红砖与氧化铜**：`["#2B262B","#6D3B32","#B86B43","#5A9E8F"]` — `deepslate_tiles`/`tuff_bricks` + `bricks`/`granite`/`resin_bricks`/`terracotta` + 四阶铜 `copper_block`→`oxidized_copper`/`prismarine_bricks` + `raw_gold_block`/`copper_bulb`/`ochre_froglight`。
+1. **雾都红砖与氧化铜**：`["#2B262B","#6D3B32","#B86B43","#5A9E8F"]` — `deepslate_tiles`/`tuff_bricks` + `bricks`/`granite`/`resin_bricks`/`terracotta` + 四阶铜 `copper_block`→`oxidized_copper`/`prismarine_bricks` + `honeycomb_block`/`copper_bulb`/`ochre_froglight`。
 2. **煤烟铸铁与琥珀炉火**：`["#1A1B20","#3F4147","#7D6A56","#F0A848"]` — `polished_blackstone_bricks`/`polished_deepslate`/`basalt` + `tuff_bricks`/`mud_bricks`/`gray_terracotta` + `blast_furnace`/`anvil`/`iron_bars`/`copper_grate` + `campfire[lit=true]`/`shroomlight`/`orange_stained_glass`。
-3. **天空之城黄铜船坞**：`["#3E352F","#8E6F4E","#D6B06C","#ECE6D8"]` — `dark_oak_planks`/`stripped_spruce_log` + `raw_gold_block`/`honeycomb_block`/`copper_block`/`yellow_terracotta` + `calcite`/`smooth_quartz`/`white_wool` + `cyan_stained_glass`/`copper_lantern`。
+3. **天空之城黄铜船坞**：`["#3E352F","#8E6F4E","#D6B06C","#ECE6D8"]` — `dark_oak_planks`/`stripped_spruce_log` + `honeycomb_block`/`gold_block`/`copper_block`/`yellow_terracotta` + `calcite`/`smooth_quartz`/`white_wool` + `cyan_stained_glass`/`copper_lantern`。
 4. **维多利亚温室与蓝灰雾岚**：`["#262D38","#506473","#8BA8A8","#DDE8E4"]` — `polished_deepslate`/`deepslate_brick_wall` + `oxidized_cut_copper`/`warped_planks`/`cyan_terracotta` + `tinted_glass`/`light_gray_stained_glass`/`white_stained_glass` + `moss_block`/`azalea_leaves[persistent=true]`/`flowering_azalea_leaves[persistent=true]`。
 
 ---
@@ -72,7 +72,7 @@ description: >-
 
 1. **Step 1 · 立体场址与重型基座**：拉出运河驳岸、鹅卵石街与高架 3 层高差，筑拱墩主梁 → 拍 `vanilla` 验体量。
 2. **Step 2 · 砖铁主墙、孟莎顶与钟楼温室**：`parametric_roof/vault` 搭厂房、钟楼与玻璃穹顶，刻 5 层景深拱窗与外挑走道 → 截图验剪影。
-3. **Step 3 · 机械灵魂注入**：`sculpt_curve` 贯通管网、`eval_sculpt` 雕齿轮/锅炉/飞艇，叠加室内精装与顺风蒸汽羽流。
+3. **Step 3 · 管网、齿轮、锅炉与飞艇**：`sculpt_curve` 贯通管网、`eval_sculpt` 雕齿轮/锅炉/飞艇，叠加室内精装与顺风蒸汽羽流。
 4. **Step 4 · 铜绿烟熏涂装与终审**：`replace_blocks(gradient_mode="baked_ao")` → `vanilla`+`cinematic`（生存跑 `audit_interior`/`audit_floating`）→ `resolve_world` → `save_world`。
 
 | 阶段 / 需求 | 路径 | 核心内容 |

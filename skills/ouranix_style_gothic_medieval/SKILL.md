@@ -26,7 +26,7 @@ description: >-
    - `1.21.11/26.3`：`iron_chain`/`copper_chain`、`pale_oak_*`/`calcite`、`tuff_bricks`/`resin_bricks`、`short_grass`；
    - `1.21.1`：`chain`、`birch_*`/`diorite`/`calcite`、`tuff_bricks`/`bricks`、`short_grass`；
    - `1.20.1`：`chain`、`birch_*`/`diorite`/`calcite`、`stone_bricks`/`bricks`、`grass`。
-3. **收口与停机**：终审后 `ouranix_resolve_world` → `ouranix_save_world`；**Stop Means Stop**。
+3. **收口与停止规则**：终审后 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
@@ -46,7 +46,7 @@ description: >-
 
 ---
 
-## 三、四大时代情绪色板（CIELAB Hex × MC 1.21.11，零禁色）
+## 三、四大时代色板（CIELAB Hex × MC 1.21.11）
 
 | 流派 | CIELAB Hex（暗 → 中 → 亮） | MC 1.21.11 合法实材 |
 | :--- | :--- | :--- |

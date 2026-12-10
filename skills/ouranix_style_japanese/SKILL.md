@@ -26,7 +26,7 @@ description: >-
    - `1.21.11/26.3`：`iron_chain`/`copper_chain`/`copper_lantern` + `pale_oak_*`/`tuff_bricks`/`resin_bricks`/`*_shelf`/`copper_bars`；
    - `1.21.1`：`chain`/`lantern` + `tuff_bricks`/`copper_bulb`/`copper_grate`/`short_grass`（`pale_oak`/`resin`/`*_shelf` 改 `birch_*`/`bricks`/`chiseled_bookshelf`）；
    - `1.20.1`：`chain`/`lantern`/`grass`（`tuff_bricks`→`stone_bricks`，`copper_bulb`→`ochre_froglight`）。
-3. **收口与停机**：终审后 `ouranix_resolve_world` → `ouranix_save_world` 导出；**Stop Means Stop**。
+3. **收口与停止规则**：终审后 `ouranix_resolve_world` → `ouranix_save_world` 导出；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
@@ -45,7 +45,7 @@ description: >-
 
 ---
 
-## 三、四大时代正统色板（Hex × MC 1.21.11，零禁色）
+## 三、四大时代色板（Hex × MC 1.21.11）
 
 - **1. 战国·江户白鹭天守**：本瓦 `["#21242B","#3A3F4B","#5B6270"]`（`deepslate_tile_stairs` + `polished_blackstone_slab` + `calcite`/`smooth_quartz_slab` 白灰缝 + `gold_block` 金鯱鉾）；白漆喰 `["#CBC8C0","#E4E1DA","#F3F1EC"]`（`diorite`→`calcite`→`white_concrete`/`white_wool`）；石垣 `["#4A4D4B","#6F726B","#95978E"]`（`tuff`/`andesite`/`cobblestone`/`mossy_cobblestone`）；窗格 `dark_oak_trapdoor`/`spruce_fence`。
 - **2. 朱漆神社与千本鸟居**：青铜/桧皮顶 `["#254842","#467A6E","#6EA493"]`（`dark_prismarine`→`waxed_oxidized_cut_copper_stairs`→`prismarine_bricks`，桧皮用 `dark_oak_stairs`/`spruce_slab`）；朱漆 `["#6E1B16","#A62920","#D2452F"]`（`red_nether_bricks`→`red_terracotta`→`mangrove_planks`→`red_concrete`）；素桧 `stripped_birch_log`/`pale_oak_planks` + `hay_block`/`white_banner` 注连绳。

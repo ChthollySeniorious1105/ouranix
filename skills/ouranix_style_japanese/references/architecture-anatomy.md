@@ -11,7 +11,7 @@
 - **入母屋造（Irimoya，天守阁主顶与神社拜殿首选）**：
   - 上半切妻三角山花、下半四坡开合；
   - 坡度平缓流畅：檐口前 `2` 格用 `deepslate_tile_slab[type=bottom]` → `deepslate_tile_slab[type=top]` 拉出柔和浅弧，中段连铺 `deepslate_tile_stairs`，近脊仅抬 `1` 格整块，忌拉成明清式陡峭尖顶；
-  - **白漆喰瓦缝、鬼瓦与金鯱鉾**：江户黑瓦正脊底层必嵌 `calcite` / `smooth_quartz` 勾出醒目白线，顶盖 `deepslate_tile_slab[type=bottom]`；脊端立倒扣 `polished_blackstone_stairs` + `polished_blackstone_wall` 作**鬼瓦**；天守主脊两端加一对**金鯱鉾**（`gold_block` 底座 + `bamboo_stairs` 弯身 + `raw_gold_block` 翘尾）。
+  - **白漆喰瓦缝、鬼瓦与金鯱鉾**：江户黑瓦正脊底层嵌 `calcite` / `smooth_quartz` 勾白线，顶盖 `deepslate_tile_slab[type=bottom]`；脊端立倒扣 `polished_blackstone_stairs` + `polished_blackstone_wall` 作**鬼瓦**；天守主脊两端加一对**金鯱鉾**（`gold_block` 底座 + `bamboo_stairs` 弯身 + `yellow_terracotta` / `honeycomb_block` 翘尾）。
 - **切妻造（Kirizuma，京都町家与神社神明造）**：
   - **京都町家**：双坡平缓，`dark_oak_stairs` 露明破风板，正脊平铺 `deepslate_brick_slab`；一、二楼之间必设出挑 `1~2` 格的**庇檐（`spruce_slab` / `deepslate_tile_slab`）**；
   - **神明造神社（伊势神宫式）**：素木直坡双面屋顶（`spruce_stairs` + `stripped_oak_log` 模拟茅葺），两山墙正脊交错伸出 X 形**千木（Chigi）**（`stripped_birch_log` + `birch_stairs`），正脊之上垂直横排 `5~7` 根圆木**鲣木（Katsuogi）**（`stripped_oak_log[axis=z]` 或 `oak_slab`）。
@@ -28,13 +28,13 @@
 | **寄栋（Yosemune）** | `hip`, `concave`, `corner_lift=0.8` | 四面平缓收拢、无山花、沉静内敛 | 数寄屋茶室、书院、枯山水僧房 |
 | **千鸟破风 / 唐破风** | 三角山花 / `gable` + `profile="ogee"` | 坡面叠三角山花 / 弓形反曲圆拱檐 | 天守阁腰檐、大名玄关、神社唐门 |
 
-### 3. 天守阁灵魂：千鸟破风与弓形唐破风
+### 3. 天守阁破风：千鸟破风与弓形唐破风
 天守阁重檐绝不可单调堆叠方盒！必须在腰檐立面错位穿插两种破风打破对称：
 - **千鸟破风（Chidori-hafu，附于坡面的三角山花）**：
   - 在宽大瓦坡中段垂直突出宽 `5~9` 格的三角山花：山花板退进 `1` 格填 `calcite` + `white_terracotta` 白漆喰，顶角垂 `dark_oak_fence` + `spruce_trapdoor` 作**悬鱼（Gegyo）**，斜边用 `deepslate_tile_stairs` 紧贴 `smooth_quartz_slab` 白灰包边；
   - 典型排布：一重居中 1 座大千鸟破风，二重左右对称各 1 座小千鸟破风，形成阶梯错落剪影。
 - **唐破风（Karahafu，弓形波浪反曲檐，玄关门廊与御殿点睛）**：
-  - 剖面为经典 **`ogee` 反曲曲线**（两翼平展微翘，向中轴优雅圆拱隆起）；
+  - 剖面为 **`ogee` 反曲曲线**（两翼平展微翘，向中轴圆拱隆起）；
   - 宽 `9` 格半侧拼法（外→中）：`*_slab[type=bottom]` → `*_slab[type=top]` → `*_stairs` → `*_slab[type=top]` → 中脊 `*_slab[type=bottom]` 抬高半格，弧形山花板填 `stripped_dark_oak_log` + `gold_block` 雕饰悬鱼。
 
 ```text
@@ -60,7 +60,7 @@
 - **石落与狭间（防御细部）**：石垣顶沿铺 `andesite_slab` 压顶；白漆喰城墙上开**狭间（Sama）**射击孔（方形用倒正 `diorite_stairs` 拼小窗，三角用 `deepslate_brick_wall`）；转角墙体可向外悬挑 `1` 格做**石落（Ishi-otoshi）**投石口。
 - **日本城郭外围郭群配景（拒绝孤零零一根光秃主塔）**：
   - **水堀（护城河）与木桥**：石垣脚下必挖宽 `7~14` 格护城河（深 `3~4` 格，水底铺 `mud` + `gravel`），河岸广植 `cherry_leaves` 樱树与低矮白漆喰土塀；
-  - **枡形虎口（曲折瓮城门）**：进城通道设 `90°` 直角折转石垣小院，内侧连**橹门（Yagura-mon，上建二层箭楼的城门）**，彻底告别直愣愣的大平路；
+  - **枡形虎口（曲折瓮城门）**：进城通道设 `90°` 直角折转石垣小院，内侧连**橹门（Yagura-mon，上建二层箭楼的城门）**，避免直通大平路；
   - **多闻橹与小天守**：用白漆喰低矮连廊箭楼（`calcite` + `deepslate_tile_stairs` 切妻长顶）将大天守与附设小天守、角橹连成高低错落的“连立式天守群”。
 
 ### 2. 明神鸟居逐格法式、千本鸟居与拜殿注连绳
@@ -148,4 +148,4 @@ Y+0 龟腹(黑石柱基):               [blackstone]            [blackstone]
 ### 3. 和风夜间布光与氛围收口原则
 - **温润纸光（障子与格子户透光）**：在 `white_stained_glass_pane` 或 `birch_trapdoor` 内侧退进 `1` 格暗藏 `ochre_froglight` / `shroomlight`，夜晚窗棂透出柔和暖黄微光而非刺眼直晒灯泡；
 - **低位引路灯**：参道与飞石小径每隔 `6~8` 格错落放石灯笼或矮足行灯（`lantern` 贴 `spruce_trapdoor`），切忌在高空插满火把或裸露冷白 `sea_lantern`；
-- **水影倒映**：护城河与枯池水面保持大面积整洁留白，让白漆喰天守、朱红太鼓桥与红枫灯影在水面形成戏剧性对称倒影。
+- **水影倒映**：护城河与水池水面保持完整留白，让白漆喰天守、朱红太鼓桥与红枫灯影在水面形成清晰倒影。

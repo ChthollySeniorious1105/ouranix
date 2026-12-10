@@ -1,6 +1,6 @@
 # 奇幻精灵与童话有机建筑解剖及细部宝典（Architecture Anatomy）
 
-本手册以 **MC 1.21.11 100% 合法原版方块** 逐部位拆解精灵族流线建筑、活巨树树屋、童话歪斜小镇、巨型蘑菇屋与浮空魔法塔岛的体素雕刻秘诀，告别正交方盒，赋予建筑呼吸感与手绘童话生命力。
+本手册以 **MC 1.21.11 原版合法方块** 逐部位拆解精灵族流线建筑、活巨树树屋、童话歪斜小屋、巨型蘑菇屋与浮空魔法塔岛的体素构造方法。
 
 ---
 
@@ -41,7 +41,7 @@ Y+00      | 弧拱木门  |  ← 底部厚圆石/苔石弧形护脚 + 垂藤灌�
 
 ### 3. 巨型蘑菇屋菌伞解剖（Giant Mushroom Cap）
 - **菌伞宽柄比 `2.8 : 1`**（例：菌柄直径 `5–7` 格，菌伞直径 `15–19` 格）：
-  - **外伞皮**：用 `red_mushroom_block` + `red_terracotta` + `nether_wart_block`（或梦幻紫伞 `purple_terracotta` + `amethyst_block` + `magenta_wool`）叠出微歪穹丘，不规则嵌 `calcite` / `white_wool` / `mushroom_stem` 斑点；
+  - **外伞皮**：用 `red_mushroom_block` + `red_terracotta` + `nether_wart_block`（或紫色伞 `purple_terracotta` + `amethyst_block` + `magenta_wool`）叠出微歪穹丘，不规则嵌 `calcite` / `white_wool` / `mushroom_stem` 斑点；
   - **伞底放射菌褶（Gills）**：自菌柄顶端向外呈辐射状排布 `birch_slab` + `smooth_sandstone_stairs` 凹槽，间嵌 `shroomlight` / `ochre_froglight` 暖光核，仰视极度惊艳！
   - **菌柄室壁**：用 `mushroom_stem` + `stripped_birch_log` + `bone_block` 雕出下膨上细的花瓶弧度，侧面破出椭圆木窗与弯檐小门廊。
 
@@ -69,7 +69,7 @@ Y+01     /  木拱门  \         ← 菌柄膨底（直径 7 格）：moss_block
 - **4 层通透结构**：
   - `d=+1`：纤细白石/苍白木弧肋柱（`pale_oak_log` / `quartz_pillar` / `diorite_wall`），顶部用 `smooth_quartz_stairs` + `pale_oak_stairs` 合成高耸 Ogee 尖拱；
   - `d=0`：镂空叶脉花窗（`pale_oak_fence` + `white_stained_glass_pane` / `cyan_stained_glass_pane`）；
-  - `d=-1`（顶腹与悬垂层）：垂挂参差不齐的 `cave_vines[berries=true]`、`pale_hanging_moss`、`vine`、`spore_blossom` 与倒生 `amethyst_cluster` / `large_amethyst_bud`，形成梦幻星帘。
+  - `d=-1`（顶腹与悬垂层）：垂挂参差不齐的 `cave_vines[berries=true]`、`pale_hanging_moss`、`vine`、`spore_blossom` 与倒生 `amethyst_cluster` / `large_amethyst_bud`。
 
 ### 3. 不对称椭圆与尖弧童话门窗（Asymmetric Oval Portals）
 ```text
@@ -83,7 +83,7 @@ Y+0   =   =   =   =   =     圆石弧形门阶 + pink_petals / moss_carpet
 ```
 
 ### 4. 浮空魔法塔岛解剖（Floating Arcane Tower Island）
-- **绝不雕成倒圆锥甜筒**！按三层结构塑造戏剧张力：
+- **避免倒圆锥甜筒轮廓**，按三层结构塑形：
   1. **主浮岛裂瓣岩底**：由 `3–4` 组高低错落的垂岩峰簇组成，自顶 `moss_block` + `grass_block` 向下渐变 `andesite` → `tuff` → `deepslate` → 岩尖 `pointed_dripstone` 与 `mangrove_roots` 悬垂枯根；
   2. **岛顶扭曲奥术尖塔**：底窄中膨顶歪斜（配反曲 Ogee 尖顶与悬挑观星阳台），外围环绕悬浮 `amethyst_block` + `crying_obsidian` 符文石环；
   3. **卫星碎石与瀑布水帘**：主岛外 `6–14` 格浮悬 `2–4` 块小岩块，用 `copper_chain` / `iron_chain` 铁索斜拉固定，自岛畔魔法泉引出一道直泻虚空的瀑布水帘（源头藏 `sea_lantern` + `prismarine` 发微光）。
@@ -116,15 +116,15 @@ Y+00     v   v      |    ← pointed_dripstone 岩尖 + mangrove_roots 垂根
 - **精灵凌空树冠藤桥与叠水花坛**：
   - **轻盈索桥**：桥面用微下垂悬链线铺 `pale_oak_slab` + `spruce_slab`，两侧每隔 `3` 格立 `pale_oak_fence` 护柱并以 `iron_chain` / `copper_chain` 牵拉吊灯 `lantern[hanging=true]`，桥底垂挂 `cave_vines[berries=true]` 与 `pale_hanging_moss`；
   - **精灵叠水泉池**：借地形高差做 `2–3` 级弧形白石池壁（`calcite` + `smooth_quartz_stairs` + `diorite_wall`），池底铺 `prismarine_bricks` 混 `sea_lantern`，池缘点缀 `big_dripleaf`、`lily_pad`、`azalea` 与 `flowering_azalea`；
-  - **林间路标与奇幻微雕**：用 `stripped_pale_oak_log` + `pale_oak_hanging_sign` + `copper_lantern` 立弯臂路灯，树根旁点缀 `red_mushroom`、`brown_mushroom`、`firefly_bush` 与 `leaf_litter`，赋予漫步时的叙事惊喜。
+  - **林间路标与小品**：用 `stripped_pale_oak_log` + `pale_oak_hanging_sign` + `copper_lantern` 立弯臂路灯，树根旁点缀 `red_mushroom`、`brown_mushroom`、`firefly_bush` 与 `leaf_litter`。
 - **混色蓬松树冠画法（拒绝单一树叶圆球！）**：
   - **底暗层**：`spruce_leaves[persistent=true]`、`dark_oak_leaves[persistent=true]`、`green_terracotta`（或月光树配 `purple_terracotta`）；
   - **中主层**：`azalea_leaves[persistent=true]`、`flowering_azalea_leaves[persistent=true]`、`cherry_leaves[persistent=true]`、`moss_block`；
-  - **顶受光层**：`birch_leaves[persistent=true]`、`lime_wool` / `pink_wool`、内藏 `ochre_froglight` / `pearlescent_froglight` 透出梦幻微光。
+  - **顶受光层**：`birch_leaves[persistent=true]`、`lime_wool` / `pink_wool`、内藏 `ochre_froglight` / `pearlescent_froglight` 透出柔光。
 - **双模式植被边界与奇幻夜光布光守则**：
   - **色彩流创意模式**：大胆在树冠外 `1–3` 格撒落浮空单叶簇、半空花瓣、`amethyst_cluster`、`spore_blossom` 与反重力荧光藤蔓；
   - **写实生存模式**：全部树叶与藤蔓实体挂接在枝干、`copper_chain` 或垂拱梁上，零悬空草花，确保通过 `audit_floating`；
-  - **三层梦幻柔和布光（绝不裸露光块贴外墙！）**：
+  - **三层隐蔽柔和布光（不将发光块裸露齐平贴外墙）**：
     1. **暖芯内透**：在 `moss_carpet` / `leaves` / `stained_glass` 后方 `1–2` 格隐藏 `ochre_froglight` / `shroomlight` / `sea_lantern`；
     2. **生物荧光点缀**：沿拱腹与树冠垂挂 `cave_vines[berries=true]`、`glow_lichen`、`amethyst_cluster` 与 `spore_blossom`；
     3. **精致挂灯焦点**：门廊与檐角用 `copper_chain` / `iron_chain` 悬吊 `copper_lantern[hanging=true]` 或 `soul_lantern[hanging=true]`，形成冷暖明暗焦点。

@@ -26,7 +26,7 @@ description: >-
    - `1.21.11/26.3`：`iron_chain`/`copper_lantern`/`copper_bars` + `smooth_sandstone`/`resin_bricks`/`bamboo_trapdoor` + `cyan_glazed_terracotta`/`lapis_block`/`prismarine_bricks`；
    - `1.21.1`：`chain`/`lantern`/`iron_bars` + `mud_bricks`/`bamboo_trapdoor`；
    - `1.20.1`：`chain`/`lantern`/`iron_bars` + `mud_bricks`/`oak_trapdoor`。
-3. **收口与停机**：验收后 `ouranix_resolve_world` → `ouranix_save_world`；**Stop Means Stop**。
+3. **收口与停止规则**：验收后 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
 
 ---
 
@@ -42,9 +42,9 @@ description: >-
 
 ---
 
-## 三、4 套地域色板（CIELAB Hex × MC 1.21.11，零禁色）
+## 三、4 套地域色板（CIELAB Hex × MC 1.21.11）
 
-1. **撒马尔罕松石鎏金**：`["#1B3B6F","#1F8A8C","#D6A849","#E9D9B4"]` — `smooth_sandstone`/`cut_sandstone`/`birch_planks` + 深蓝釉 `lapis_block`/`blue_terracotta`/`blue_glazed_terracotta` + 穹顶金饰 `prismarine_bricks`/`oxidized_copper`/`cyan_glazed_terracotta`/`warped_planks`/`gold_block`/`raw_gold_block`/`honeycomb_block`。
+1. **撒马尔罕松石鎏金**：`["#1B3B6F","#1F8A8C","#D6A849","#E9D9B4"]` — `smooth_sandstone`/`cut_sandstone`/`birch_planks` + 深蓝釉 `lapis_block`/`blue_terracotta`/`blue_glazed_terracotta` + 穹顶金饰 `prismarine_bricks`/`oxidized_copper`/`cyan_glazed_terracotta`/`warped_planks`/`gold_block`/`honeycomb_block`/`yellow_terracotta`。
 2. **君士坦丁堡红砖白石拜占庭**：`["#4A2E2B","#A4553E","#C9B99B","#EFECE4"]` — 红白叠带 `bricks`/`terracotta`/`granite` 交替 `calcite`/`smooth_quartz`/`diorite` + 铅灰穹顶 `exposed_copper`/`weathered_copper`/`tuff_bricks` + 室内金箔 `yellow_terracotta`/`gold_block`/`ochre_froglight`。
 3. **红砂岩崖城与玫瑰土坯（佩特拉/Casbah）**：`["#4E2A22","#9D4B33","#D27948","#E6B98A"]` — `red_nether_bricks`/`brown_terracotta` → `red_sandstone`/`smooth_red_sandstone`/`resin_bricks`/`orange_terracotta` + `packed_mud`/`mud_bricks`/`terracotta`/`stripped_acacia_log` + `red_carpet`/`magenta_wool`/`campfire[lit=true]`。
 4. **月光绿洲象牙水院（阿尔罕布拉）**：`["#2B3A42","#5A8F76","#D9CDB8","#F4EFE6"]` — `calcite`/`smooth_quartz`/`end_stone_bricks`/`white_terracotta` + 碧玉水渠 `cyan_terracotta`/`prismarine`/`water` + 椰枣灯光 `jungle_log`/`stripped_jungle_log`/`jungle_leaves[persistent=true]`/`moss_block`/`sea_lantern`/`copper_lantern`/`candle[candles=3,lit=true]`。

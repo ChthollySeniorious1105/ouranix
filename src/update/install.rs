@@ -63,6 +63,11 @@ pub(super) fn install(
         .ok_or("Executable has no parent directory")?;
     let mut staged = NamedTempFile::new_in(dir)?;
     extract(bundle, &bytes, &mut staged)?;
+    drop(bytes);
+    bundle
+        .image
+        .verify(staged.as_file())
+        .map_err(|e| format!("Invalid executable in {}: {e}", bundle.filename))?;
     staged
         .as_file()
         .set_permissions(target.original.as_file().metadata()?.permissions())?;

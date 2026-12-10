@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Ouranix Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use super::image::Image;
 use super::{GITHUB, RELEASES, Result};
 use semver::Version;
 
 pub(super) struct Bundle {
     pub(super) filename: String,
     pub(super) member: String,
+    pub(super) image: Image,
 }
 
 impl Bundle {
@@ -33,16 +35,19 @@ impl Bundle {
     }
 
     pub(super) fn for_target(version: &Version, os: &str, arch: &str) -> Result<Self> {
-        let (platform, extension, binary) = match (os, arch) {
-            ("windows", "x86_64") => ("win64", "zip", "ouranix.exe"),
-            ("linux", "x86_64") => ("linux-x64", "tar.gz", "ouranix"),
-            ("macos", "x86_64" | "aarch64") => ("macos-universal", "zip", "ouranix"),
+        let (platform, extension, binary, image) = match (os, arch) {
+            ("windows", "x86_64") => ("win64", "zip", "ouranix.exe", Image::WindowsX64),
+            ("linux", "x86_64") => ("linux-x64", "tar.gz", "ouranix", Image::LinuxX64),
+            ("macos", "x86_64" | "aarch64") => {
+                ("macos-universal", "zip", "ouranix", Image::MacUniversal)
+            }
             _ => return Err(format!("No upstream release bundle for {os}/{arch}").into()),
         };
         let root = format!("Ouranix-v{version}-{platform}");
         Ok(Self {
             filename: format!("{root}.{extension}"),
             member: format!("{root}/{binary}"),
+            image,
         })
     }
 }

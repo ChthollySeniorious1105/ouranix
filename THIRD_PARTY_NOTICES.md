@@ -38,7 +38,7 @@ THE SOFTWARE.
 
 ---
 
-## 2. Direct Rust Dependencies (23 crates)
+## 2. Direct Rust Dependencies (24 crates)
 
 | Crate | Version | License (SPDX) | Repository |
 | :--- | :--- | :--- | :--- |
@@ -50,6 +50,7 @@ THE SOFTWARE.
 | `flate2` | `1.1.11` | `MIT OR Apache-2.0` | https://github.com/rust-lang/flate2-rs |
 | `futures-util` | `0.3.34` | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | `image` | `0.25.10` | `MIT OR Apache-2.0` | https://github.com/image-rs/image |
+| `object` | `0.37.3` | `Apache-2.0 OR MIT` | https://github.com/gimli-rs/object |
 | `parking_lot` | `0.12.5` | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `pollster` | `1.0.3` | `MIT OR Apache-2.0` | https://github.com/zesterer/pollster |
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/rayon |
@@ -68,7 +69,7 @@ THE SOFTWARE.
 
 ---
 
-## 3. Full Transitive Rust Crate Inventory (266 crates from `Cargo.lock`)
+## 3. Full Transitive Rust Crate Inventory (267 crates from `Cargo.lock`)
 
 ### License Summary
 
@@ -76,7 +77,7 @@ THE SOFTWARE.
 | :--- | ---: |
 | `MIT OR Apache-2.0` | 159 |
 | `MIT` | 38 |
-| `Apache-2.0 OR MIT` | 11 |
+| `Apache-2.0 OR MIT` | 12 |
 | `MIT/Apache-2.0` | 9 |
 | `Apache-2.0` | 7 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 5 |
@@ -103,7 +104,7 @@ THE SOFTWARE.
 | `CDLA-Permissive-2.0` | 1 |
 
 <details>
-<summary>Complete list of all 266 resolved Rust crates</summary>
+<summary>Complete list of all 267 resolved Rust crates</summary>
 
 | Crate | Version | License | Source |
 | :--- | :--- | :--- | :--- |
@@ -233,6 +234,7 @@ THE SOFTWARE.
 | `no-std-compat` | `0.4.1` | `MIT` | https://gitlab.com/jD91mZM2/no-std-compat |
 | `num-traits` | `0.2.19` | `MIT OR Apache-2.0` | https://github.com/rust-num/num-traits |
 | `objc` | `0.2.7` | `MIT` | http://github.com/SSheldon/rust-objc |
+| `object` | `0.37.3` | `Apache-2.0 OR MIT` | https://github.com/gimli-rs/object |
 | `once_cell` | `1.21.4` | `MIT OR Apache-2.0` | https://github.com/matklad/once_cell |
 | `once_cell_polyfill` | `1.70.2` | `MIT OR Apache-2.0` | https://github.com/polyfill-rs/once_cell_polyfill |
 | `ordered-float` | `4.6.0` | `MIT` | https://github.com/reem/rust-ordered-float |

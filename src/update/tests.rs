@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Ouranix Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod images;
+
 use super::*;
 use bundle::Bundle;
 use flate2::{Compression, write::GzEncoder};
@@ -85,16 +87,24 @@ fn tar_bytes(member: &str, contents: &[u8]) -> Vec<u8> {
 
 #[test]
 fn installs_only_the_expected_executable_from_each_portable_format() {
-    for (os, member) in [
-        ("windows", "Ouranix-v2.0.0-win64/ouranix.exe"),
-        ("linux", "Ouranix-v2.0.0-linux-x64/ouranix"),
-        ("macos", "Ouranix-v2.0.0-macos-universal/ouranix"),
+    for (os, member, payload) in [
+        (
+            "windows",
+            "Ouranix-v2.0.0-win64/ouranix.exe",
+            images::pe(0x8664),
+        ),
+        ("linux", "Ouranix-v2.0.0-linux-x64/ouranix", images::elf(62)),
+        (
+            "macos",
+            "Ouranix-v2.0.0-macos-universal/ouranix",
+            images::universal([0x0100_0007, 0x0100_000c]),
+        ),
     ] {
         let bundle = Bundle::for_target(&Version::new(2, 0, 0), os, "x86_64").unwrap();
         let bytes = if os == "linux" {
-            tar_bytes(member, b"new")
+            tar_bytes(member, &payload)
         } else {
-            zip_bytes(member, b"new", false)
+            zip_bytes(member, &payload, false)
         };
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("renamed ouranix");
@@ -114,7 +124,7 @@ fn installs_only_the_expected_executable_from_each_portable_format() {
             install::Target::open(&exe).unwrap(),
         )
         .unwrap();
-        assert_eq!(fs::read(&exe).unwrap(), b"new");
+        assert_eq!(fs::read(&exe).unwrap(), payload);
         assert_eq!(fs::read(config).unwrap(), b"user config");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         #[cfg(unix)]
@@ -131,7 +141,7 @@ fn installs_only_the_expected_executable_from_each_portable_format() {
 #[test]
 fn rejected_downloads_leave_the_installed_executable_and_directory_untouched() {
     let bundle = Bundle::for_target(&Version::new(2, 0, 0), "windows", "x86_64").unwrap();
-    let good = zip_bytes(&bundle.member, b"new", false);
+    let good = zip_bytes(&bundle.member, &images::pe(0x8664), false);
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("ouranix.exe");
     fs::write(&exe, b"installed").unwrap();
@@ -149,6 +159,9 @@ fn rejected_downloads_leave_the_installed_executable_and_directory_untouched() {
         zip_bytes("wrong/ouranix.exe", b"new", false),
         zip_bytes(&bundle.member, b"", true),
         zip_bytes(&bundle.member, b"", false),
+        zip_bytes(&bundle.member, b"not a binary", false),
+        zip_bytes(&bundle.member, &images::pe(0xaa64), false),
+        zip_bytes(&bundle.member, &images::elf(62), false),
     ] {
         let checksum = ouranix::base_atlas::sha256_bytes_hex(&bytes);
         assert!(
@@ -172,9 +185,11 @@ fn a_slower_update_cannot_overwrite_a_newer_installation() {
     fs::write(&exe, stamp::RUNNING).unwrap();
     let slow = install::Target::open(&exe).unwrap();
     let fast = install::Target::open(&exe).unwrap();
-    let update = |version, data: &[u8], target| {
+    let update = |version, target| {
         let bundle = Bundle::for_target(&Version::new(version, 0, 0), "windows", "x86_64").unwrap();
-        let bytes = zip_bytes(&bundle.member, data, false);
+        let mut data = images::pe(0x8664);
+        data.push(version as u8);
+        let bytes = zip_bytes(&bundle.member, &data, false);
         install::install(
             &bundle,
             &bytes[..],
@@ -182,12 +197,14 @@ fn a_slower_update_cannot_overwrite_a_newer_installation() {
             target,
         )
     };
-    update(3, b"v3", fast).unwrap();
-    assert!(update(2, b"v2", slow).is_err());
+    update(3, fast).unwrap();
+    assert!(update(2, slow).unwrap_err().to_string().contains("changed"));
     // An old process can first open this path only after the new image is already installed.
     let late = install::Target::open(&exe).unwrap();
-    assert!(update(2, b"v2", late).is_err());
-    assert_eq!(fs::read(exe).unwrap(), b"v3");
+    assert!(update(2, late).unwrap_err().to_string().contains("changed"));
+    let mut expected = images::pe(0x8664);
+    expected.push(3);
+    assert_eq!(fs::read(exe).unwrap(), expected);
 }
 
 #[test]
@@ -208,9 +225,14 @@ fn another_writers_lock_leaves_the_executable_untouched() {
     let writer = fs::File::open(&exe).unwrap();
     writer.try_lock().unwrap();
     let bundle = Bundle::for_target(&Version::new(2, 0, 0), "windows", "x86_64").unwrap();
-    let bytes = zip_bytes(&bundle.member, b"new", false);
+    let bytes = zip_bytes(&bundle.member, &images::pe(0x8664), false);
     let checksum = ouranix::base_atlas::sha256_bytes_hex(&bytes);
-    assert!(install::install(&bundle, &bytes[..], &checksum, target).is_err());
+    assert!(
+        install::install(&bundle, &bytes[..], &checksum, target)
+            .unwrap_err()
+            .to_string()
+            .contains("Cannot lock")
+    );
     drop(writer);
     assert_eq!(fs::read(exe).unwrap(), b"installed");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -246,5 +268,22 @@ fn failed_windows_activation_restores_the_old_exe_or_keeps_its_backup() {
             assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
             assert_eq!(error.to_string(), "activation failed");
         }
+    }
+}
+
+#[test]
+fn other_architectures_and_incomplete_universal_images_are_rejected() {
+    let x64 = 0x0100_0007;
+    let arm64 = 0x0100_000c;
+    let mut wrong_slice = images::universal([x64, arm64]);
+    wrong_slice[516..520].copy_from_slice(&x64.to_le_bytes());
+    for (format, data) in [
+        (image::Image::LinuxX64, images::elf(183)),
+        (image::Image::MacUniversal, images::universal([x64, x64])),
+        (image::Image::MacUniversal, wrong_slice),
+    ] {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&data).unwrap();
+        assert!(format.verify(&file).is_err());
     }
 }

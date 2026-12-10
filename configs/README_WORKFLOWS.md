@@ -1,7 +1,7 @@
 # Ouranix 主流 MCP / Pure-TCP 客户端 / CLI 接入指南
 
 启动引擎后，打开实时 3D 视口：**http://127.0.0.1:7860/**  
-Ouranix 支持 **标准 MCP（51 工具：默认 `/mcp` 按需渐进 15 个工具 = 14 核心 + `ouranix_discover_tools`，或 `?profile=full` 展开全部 51 工具）** 与 **Pure-TCP 传输通道（NDJSON `127.0.0.1:7861` + 零依赖 `ouranix_tcp.py` SDK，面向脚本与评测直连）**：
+Ouranix 支持 **标准 MCP（51 工具：默认 `/mcp` 按需渐进 15 个工具 = 14 核心 + `ouranix_discover_tools`；`?profile=full` 仅为 `legacy/debug only` 全量展开）** 与 **Pure-TCP 传输通道（NDJSON `127.0.0.1:7861` + 零依赖 `ouranix_tcp.py` SDK，面向脚本与评测直连）**：
 
 > 注：旧公共入口 `?profile=weak` / `--profile weak` 及旧版专用弱模型启动脚本已下线（HTTP 返回 `410 Gone` 并附迁移提示）。弱模型 HTTP 客户端请直接连接默认 `/mcp`（`progressive` 15 工具）并配合 `skills/ouranix_weak/SKILL.md`；脚本/评测场景继续使用 Pure-TCP `:7861`。旧 14 工具 schema 已归档至 `bench/fixtures/weak_profile/` 仅供评测复现。
 

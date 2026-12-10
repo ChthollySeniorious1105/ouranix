@@ -802,6 +802,41 @@ def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: i
                 )
 
 
+def check_blind_eval_integrity(errors: list[str]) -> None:
+    checklist_path = ROOT / "bench" / "reports" / "BLIND_EVAL_CHECKLIST.md"
+    if not checklist_path.is_file():
+        errors.append("Missing bench/reports/BLIND_EVAL_CHECKLIST.md (blind_eval_web.py SHA-256 pin & post-edit checklist)")
+        return
+    txt = checklist_path.read_text(encoding="utf-8")
+    pinned_files = (
+        "scripts/blind_eval_web.py",
+        "bench/test_blind_eval_web.py",
+        "examples/eval_runs/deepseek_flash/renders_blind/manifest.json",
+        "examples/eval_runs/gemini_4_neon_xhigh/renders_blind/manifest.json",
+    )
+    for rel in pinned_files:
+        fp = ROOT / rel
+        if not fp.is_file():
+            errors.append(f"Blind-eval integrity check missing file: {rel}")
+            continue
+        lf_bytes = fp.read_bytes().replace(b"\r\n", b"\n")
+        actual_sha = hashlib.sha256(lf_bytes).hexdigest()
+        m = re.search(
+            rf"\|\s*`{re.escape(rel)}`\s*\|\s*`(\d+)`\s*\|\s*`([0-9a-f]{{64}})`\s*\|",
+            txt,
+        )
+        if not m:
+            errors.append(f"bench/reports/BLIND_EVAL_CHECKLIST.md missing pinned SHA-256 row for `{rel}`")
+            continue
+        pinned_len, pinned_sha = int(m.group(1)), m.group(2)
+        if pinned_sha != actual_sha or pinned_len != len(lf_bytes):
+            errors.append(
+                f"Blind-eval SHA-256 drift for `{rel}`: recorded ({pinned_len}B, {pinned_sha}) != "
+                f"actual ({len(lf_bytes)}B, {actual_sha}). Re-run the checklist in "
+                "bench/reports/BLIND_EVAL_CHECKLIST.md and update the pinned hash."
+            )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
     ap.add_argument(
@@ -820,6 +855,7 @@ def main() -> int:
     check_prose_number_consistency(errors, n_flagship, n_weak)
     check_web_i18n_sync(errors)
     check_zero_mojang_assets(errors)
+    check_blind_eval_integrity(errors)
     cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)
 
     if check_skills() != 0:

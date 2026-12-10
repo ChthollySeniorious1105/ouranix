@@ -227,4 +227,6 @@ mod tests;
 
 pub use interior::{build_interior_structure, build_interior_structure_with_report};
 pub use roof_vault::{build_parametric_roof, build_parametric_vault};
-pub use stairs_truss::{build_interior_staircase, build_roof_truss};
+pub use stairs_truss::{
+    build_interior_staircase, build_interior_staircase_with_report, build_roof_truss,
+};

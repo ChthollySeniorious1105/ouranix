@@ -994,6 +994,9 @@ pub fn run_craft_audit_with_options(
             "UNREACHABLE_SEALED_INTERIOR" => {
                 action_hints.push("Open a walkable entrance doorway (`*_door`, open portal, or veranda steps) connecting exterior ground to the interior room.".to_string());
             }
+            "UNREACHABLE_UPPER_FLOOR" => {
+                action_hints.push("Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.".to_string());
+            }
             "INTENT_COMMITMENT_FAILED" => {
                 if let Some(m) = ed.get("message").and_then(|v| v.as_str()) {
                     action_hints.push(m.to_string());

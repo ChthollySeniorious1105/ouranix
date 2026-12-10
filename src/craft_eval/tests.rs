@@ -708,6 +708,11 @@ fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
             }
         }
     }
+    // Interior vertical access hatch + ladder connecting ground floor (y=65) to upper studio (y=71)
+    let ladder_e = w.palette.get_or_insert("ladder[facing=east]");
+    for ly in 65..=70 {
+        w.set_id(-5, ly, -3, ladder_e);
+    }
     // Embedded warm recessed lighting + garden trees (keep entry threshold clear)
     for &(lx, ly, lz) in &[
         (-4, 65, 5),

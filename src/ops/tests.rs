@@ -379,3 +379,318 @@ fn test_slice_b_hall_box_livable_preset_deterministic_and_zero_blocking_defects(
         audit["blocking_defects"]
     );
 }
+
+#[test]
+fn test_livable_two_story_has_stairs_zero_unreachable_and_accepts_compact() {
+    let mut w = test_world();
+    let _ = op_sculpt_terrain(
+        &mut w,
+        &json!({"cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63, "depth": 3}),
+    );
+    w.record_part_from_last_tx("site_ground", "sculpt_terrain", "flat");
+    let (_, rep) = op_build_structure_with_report(
+        &mut w,
+        &json!({
+            "kind": "hall_box",
+            "preset": "livable",
+            "floors": 2,
+            "compact": true,
+            "cx": 0, "y": 64, "cz": 0
+        }),
+    )
+    .expect("livable 2-story hall_box");
+    w.record_part_from_last_tx("house_2f", "build_structure", "hall_box");
+    let rep = rep.expect("livable report");
+    assert_eq!(rep["floors"], json!(2));
+    assert_eq!(rep["stairs_built"], json!(true));
+    assert!(
+        rep.get("ignored_args").is_none()
+            || rep["ignored_args"].as_array().is_some_and(|a| a.is_empty()),
+        "compact=true must NOT appear in ignored_args: {}",
+        rep
+    );
+    let _ = crate::resolve::resolve_world(&mut w, None, true, true, true);
+
+    let audit = crate::weak_mode::run_craft_audit(&w, &json!({})).expect("audit_craft");
+    assert_eq!(
+        audit["verdict"], "PASS",
+        "2-story livable hall_box must PASS audit_craft: {}",
+        audit["blocking_defects"]
+    );
+    assert_eq!(
+        audit["spatial_audit"]["unreachable_upper_floors_count"],
+        json!(0)
+    );
+
+    let b = w.occupied_bounds().expect("occupied bounds");
+    let int_rep = crate::interior::analyze_interior(
+        &w,
+        [b[0] - 2, b[1], b[2] - 2, b[3] + 2, b[4] + 2, b[5] + 2],
+        None,
+        64,
+    )
+    .expect("analyze_interior");
+    assert!(
+        int_rep.total_rooms_found >= 1,
+        "Expected interior rooms discovered: {:?}",
+        int_rep
+    );
+    assert_eq!(
+        int_rep.total_unreachable_rooms, 0,
+        "2-story livable hall_box must have 0 unreachable rooms in audit_interior: {:?}",
+        int_rep.all_unreachable_rooms
+    );
+}
+
+#[test]
+fn test_livable_medieval_style_builds_half_timbered_gable_not_east_asian() {
+    let mut w = test_world();
+    let _ = op_sculpt_terrain(
+        &mut w,
+        &json!({"cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63, "depth": 3}),
+    );
+    w.record_part_from_last_tx("site_ground", "sculpt_terrain", "flat");
+    let (_, rep) = op_build_structure_with_report(
+        &mut w,
+        &json!({
+            "kind": "hall_box",
+            "preset": "livable",
+            "style": "medieval",
+            "floors": 2,
+            "cx": 0, "y": 64, "cz": 0,
+            "w": 13, "d": 11
+        }),
+    )
+    .expect("medieval livable hall_box");
+    w.record_part_from_last_tx("medieval_house", "build_structure", "hall_box");
+    let rep = rep.expect("medieval report");
+    assert_eq!(rep["style"], json!("medieval"));
+    assert_eq!(rep["stairs_built"], json!(true));
+    let _ = crate::resolve::resolve_world(&mut w, None, true, true, true);
+
+    // Count medieval half-timbered signature materials
+    let mut has_dark_oak_log = false;
+    let mut has_calcite = false;
+    let mut has_dark_oak_planks = false;
+    let b = w.occupied_bounds().expect("bounds");
+    for x in b[0]..=b[3] {
+        for y in 64..=b[4] {
+            for z in b[2]..=b[5] {
+                let id = w.get_id(x, y, z);
+                if id == 0 {
+                    continue;
+                }
+                match w.palette.vis(id).base_name.as_str() {
+                    "dark_oak_log" => has_dark_oak_log = true,
+                    "calcite" | "white_terracotta" => has_calcite = true,
+                    "dark_oak_planks" => has_dark_oak_planks = true,
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(
+        has_dark_oak_log && has_calcite && has_dark_oak_planks,
+        "Medieval livable hall_box must use half-timbered dark_oak_log + calcite + dark_oak_planks"
+    );
+
+    let audit = crate::weak_mode::run_craft_audit(&w, &json!({})).expect("audit_craft");
+    assert_eq!(
+        audit["verdict"], "PASS",
+        "Medieval 2-story livable hall_box must PASS audit_craft: {}",
+        audit["blocking_defects"]
+    );
+}
+
+#[test]
+fn test_hill_terrain_default_has_zero_snow_and_organic_non_concentric_contours() {
+    let mut w = test_world();
+    let _ = op_sculpt_terrain(
+        &mut w,
+        &json!({
+            "profile": "hill",
+            "cx": 0, "cz": 0,
+            "rx": 32, "rz": 32,
+            "base_y": 57,
+            "peak_height": 9,
+            "seed": 2026
+        }),
+    );
+
+    // 1. A 9-block-tall hill (crest ~y=66) must have ZERO snow blocks by default
+    let mut snow_count = 0usize;
+    let mut max_surface = i32::MIN;
+    for z in -32..=32 {
+        for x in -32..=32 {
+            let sy = w.surface_y(x, z, None);
+            max_surface = max_surface.max(sy);
+            let id = w.get_id(x, sy, z);
+            if id != 0 && w.palette.vis(id).base_name.contains("snow") {
+                snow_count += 1;
+            }
+        }
+    }
+    assert_eq!(
+        snow_count, 0,
+        "9-block hill at y≈{} must NOT place snow by default",
+        max_surface
+    );
+    assert!(
+        (63..=68).contains(&max_surface),
+        "Hill crest should sit naturally around base_y+peak_height (~66), got {}",
+        max_surface
+    );
+
+    // 2. Sample surface height around fixed ring r=16: organic hills must NOT form flat concentric rings
+    let mut min_ring = i32::MAX;
+    let mut max_ring = i32::MIN;
+    for k in 0..16 {
+        let ang = (k as f32) * std::f32::consts::TAU / 16.0;
+        let x = (ang.cos() * 16.0).round() as i32;
+        let z = (ang.sin() * 16.0).round() as i32;
+        let sy = w.surface_y(x, z, None);
+        min_ring = min_ring.min(sy);
+        max_ring = max_ring.max(sy);
+    }
+    assert!(
+        max_ring - min_ring >= 2,
+        "Organic hill contours around r=16 should vary naturally (not wedding-cake concentric rings), got min={} max={}",
+        min_ring,
+        max_ring
+    );
+
+    // 3. Explicit `snow_y` must still work when caller explicitly requests snow
+    let mut w_snow = test_world();
+    let _ = op_sculpt_terrain(
+        &mut w_snow,
+        &json!({
+            "profile": "hill",
+            "cx": 0, "cz": 0,
+            "rx": 24, "rz": 24,
+            "base_y": 57,
+            "peak_height": 9,
+            "snow_y": 62
+        }),
+    );
+    let mut explicit_snow = 0usize;
+    for z in -24..=24 {
+        for x in -24..=24 {
+            let sy = w_snow.surface_y(x, z, None);
+            let id = w_snow.get_id(x, sy, z);
+            if id != 0 && w_snow.palette.vis(id).base_name.contains("snow") {
+                explicit_snow += 1;
+            }
+        }
+    }
+    assert!(
+        explicit_snow > 0,
+        "Explicit snow_y=62 must still generate snow when requested"
+    );
+}
+
+#[test]
+fn test_interior_staircase_reports_carved_blocks_and_protects_glazing_and_lights() {
+    let mut w = test_world();
+    let calcite = w.palette.get_or_insert("calcite");
+    let pane = w.palette.get_or_insert("glass_pane");
+    let lantern = w.palette.get_or_insert("lantern");
+    let planks = w.palette.get_or_insert("spruce_planks");
+    // Floor at y=64, interior calcite partition wall across x=0, plus glass pane and lantern inside the spiral sweep
+    for x in -6..=6 {
+        for z in -6..=6 {
+            w.set_id(x, 64, z, planks);
+        }
+    }
+    for y in 65..=70 {
+        for z in -2..=2 {
+            w.set_id(1, y, z, calcite);
+        }
+    }
+    w.set_id(2, 66, 0, pane);
+    w.set_id(2, 67, 0, pane);
+    w.set_id(-2, 68, 0, lantern);
+
+    let (_, rep) = op_build_structure_with_report(
+        &mut w,
+        &json!({
+            "kind": "interior_staircase",
+            "stair_type": "spiral",
+            "cx": 0, "cz": 0,
+            "y_start": 64, "y_end": 70,
+            "radius": 3
+        }),
+    )
+    .expect("interior_staircase");
+    let rep = rep.expect("staircase report");
+    assert!(
+        rep["carved_block_count"].as_u64().unwrap_or(0) > 0,
+        "Must report carved_block_count when overwriting interior partition: {}",
+        rep
+    );
+    assert!(
+        rep["carved_blocks"]["calcite"].as_u64().unwrap_or(0) > 0,
+        "Must itemize carved calcite blocks: {}",
+        rep
+    );
+    assert!(
+        rep["protected_blocks_skipped"].as_u64().unwrap_or(0) >= 3,
+        "Default protect_exterior=true must protect glass panes and lanterns: {}",
+        rep
+    );
+    assert_eq!(w.get_id(2, 66, 0), pane, "glass_pane must stay protected");
+    assert_eq!(w.get_id(-2, 68, 0), lantern, "lantern must stay protected");
+    assert!(
+        !rep["warnings"]
+            .as_array()
+            .map(|a| a.is_empty())
+            .unwrap_or(true),
+        "Must emit human-readable carve/protection warnings: {}",
+        rep
+    );
+}
+
+#[test]
+fn test_undo_with_count_reports_exact_voxels_not_chunk_count() {
+    let mut w = test_world();
+    let stone = w.palette.get_or_insert("stone_bricks");
+
+    // 1. BlockDeltas transaction: 100 voxels across 4 chunks -> reverted_voxels == 100 (NOT 4!)
+    w.begin_tx("small_box", false);
+    for x in -2..=2 {
+        for z in -2..=2 {
+            for y in 64..=67 {
+                w.set_id(x, y, z, stone);
+            }
+        }
+    }
+    let _ = w.commit_tx();
+    let (lbl1, rev1, dirty1) = w.undo_with_count().expect("undo small_box");
+    assert_eq!(lbl1, "small_box");
+    assert_eq!(
+        rev1,
+        100,
+        "BlockDeltas undo must return exact 100 reverted voxels, not dirty chunk count {}",
+        dirty1.len()
+    );
+    assert_ne!(rev1, dirty1.len());
+
+    // 2. CompressedSnapshots transaction: 6400 voxels -> reverted_voxels == 6400 (NOT chunk count!)
+    w.begin_tx("massive_pad", true);
+    for x in 0..40 {
+        for z in 0..40 {
+            for y in 64..=67 {
+                w.set_id(x, y, z, stone);
+            }
+        }
+    }
+    let _ = w.commit_tx();
+    let (lbl2, rev2, dirty2) = w.undo_with_count().expect("undo massive_pad");
+    assert_eq!(lbl2, "massive_pad");
+    assert_eq!(
+        rev2,
+        6400,
+        "CompressedSnapshots undo must return exact 6400 reverted voxels, not chunk count {}",
+        dirty2.len()
+    );
+    assert!(dirty2.len() < 100);
+}

@@ -1654,6 +1654,7 @@ pub(super) async fn dispatch(
                     } else {
                         "stack"
                     };
+                    let reverted_chunks = dirty.len();
                     broadcast_workflow_dirty(&state, &wf, dirty, &format!("已撤销 {}", label));
                     let _ = wf.tx_ws.send(WsEvent::Text(
                         json!({
@@ -1671,6 +1672,7 @@ pub(super) async fn dispatch(
                         "undone": label,
                         "scope": scope,
                         "reverted_voxels": reverted,
+                        "reverted_chunks": reverted_chunks,
                         "diff_summary": diff
                     })))
                 }

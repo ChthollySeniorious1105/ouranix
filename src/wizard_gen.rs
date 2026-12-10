@@ -215,7 +215,8 @@ fn build_canal_station(
             "w": w, "h": h, "d": d,
             "wall": "bricks", "trim": "polished_deepslate",
             "pillar": "stone_bricks", "foundation": "deepslate_bricks",
-            "porch_side": "south", "jetty": true, "detail_level": "high"
+            "porch_side": "south", "jetty": true, "detail_level": "high",
+            "stairs": !req.include_interior
         }),
     )?;
     let roof_y = 65 + h;
@@ -278,11 +279,15 @@ fn build_canal_station(
         dirty.extend(d_fl);
         world.record_part_from_last_tx("station_floor", "fill_box", "floor");
 
+        // Lay entrance carpet runner only on clear air cells so it NEVER overwrites the spiral
+        // staircase's bottom treads at y=66!
         let mut carpet = Vec::new();
         for rz in (cz - d / 2 + 3)..=(cz + d / 2 - 1) {
-            carpet.push(json!({"x": cx - 1, "y": 66, "z": rz, "block": "red_carpet"}));
-            carpet.push(json!({"x": cx, "y": 66, "z": rz, "block": "red_carpet"}));
-            carpet.push(json!({"x": cx + 1, "y": 66, "z": rz, "block": "red_carpet"}));
+            for rx in [cx - 1, cx, cx + 1] {
+                if world.get_id(rx, 66, rz) == 0 && world.get_id(rx, 65, rz) != 0 {
+                    carpet.push(json!({"x": rx, "y": 66, "z": rz, "block": "red_carpet"}));
+                }
+            }
         }
         let d_c = op_set_blocks(world, &json!({ "blocks": carpet }));
         dirty.extend(d_c);
@@ -487,6 +492,19 @@ fn build_gothic_tower(
             "roof": "deepslate_tiles", "trim": "polished_deepslate"
         }),
     )?;
+    // Open the flat cap at the spire throat so the upper tower chamber vaults seamlessly into the
+    // spire instead of sealing an unreachable dead belfry loft above the top stair landing.
+    let vault_r = ((rad - 1.5).floor() as i32).max(1);
+    let cap_y = 66 + tower_h - 1;
+    let d_vault = op_fill_box(
+        world,
+        &json!({
+            "x0": -vault_r, "y0": cap_y, "z0": -vault_r,
+            "x1": vault_r, "y1": cap_y + 1, "z1": vault_r,
+            "block": "air"
+        }),
+    )?;
+    dirty.extend(d_vault);
     if req.include_interior {
         let ir = rad.ceil() as i32 + 2;
         run_struct_part(

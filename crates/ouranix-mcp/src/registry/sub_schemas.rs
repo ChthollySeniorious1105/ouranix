@@ -102,6 +102,8 @@ pub(super) fn structure_param_schema(key: &str) -> Value {
         | "smoke"
         | "grounded_piers"
         | "replace_part"
+        | "protect_exterior"
+        | "force_carve"
         | "dry_run"
         | "compact"
         | "see" => {

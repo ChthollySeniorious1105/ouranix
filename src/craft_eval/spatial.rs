@@ -22,8 +22,21 @@ pub struct SpatialInteriorReport {
     pub entry_connected: bool,
     pub sealed_rooms_count: usize,
     pub sealed_room_bounds: Vec<[i32; 6]>,
+    pub unreachable_upper_floors_count: usize,
+    pub unreachable_upper_floor_bounds: Vec<[i32; 6]>,
     pub loss: f64,
     pub defects: Vec<Value>,
+}
+
+fn is_climbable(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    matches!(
+        world.palette.vis(id).base_name.as_str(),
+        "ladder" | "scaffolding" | "vine" | "weeping_vines" | "twisting_vines"
+    )
 }
 
 fn is_walkable_passable(world: &World, x: i32, y: i32, z: i32) -> bool {
@@ -36,7 +49,13 @@ fn is_walkable_passable(world: &World, x: i32, y: i32, z: i32) -> bool {
         return false;
     }
     let bn = vis.base_name.as_str();
-    if bn.ends_with("_door") || bn.ends_with("_fence_gate") {
+    if bn.ends_with("_door")
+        || bn.ends_with("_fence_gate")
+        || matches!(
+            bn,
+            "ladder" | "scaffolding" | "vine" | "weeping_vines" | "twisting_vines"
+        )
+    {
         return true;
     }
     matches!(
@@ -183,6 +202,8 @@ pub fn evaluate_spatial_interior(
             entry_connected: true,
             sealed_rooms_count: 0,
             sealed_room_bounds: Vec::new(),
+            unreachable_upper_floors_count: 0,
+            unreachable_upper_floor_bounds: Vec::new(),
             loss: 0.0,
             defects: Vec::new(),
         };
@@ -296,6 +317,8 @@ pub fn evaluate_spatial_interior(
             entry_connected: true,
             sealed_rooms_count: 0,
             sealed_room_bounds: Vec::new(),
+            unreachable_upper_floors_count: 0,
+            unreachable_upper_floor_bounds: Vec::new(),
             loss: 0.0,
             defects: Vec::new(),
         };
@@ -310,6 +333,7 @@ pub fn evaluate_spatial_interior(
     //    genuine walled elevated story rooms (`y_room <= ceil_y - 3`, enclosed on >=2 cardinal sides)
     //    and separate solid lower-terrace / open-courtyard cliff columns from roofed building rooms!
     let mut walkable_set: HashSet<(i32, i32, i32)> = HashSet::new();
+    let mut upper_walkable_set: HashSet<(i32, i32, i32)> = HashSet::new();
     let mut total_cavity_voxels = 0usize;
     let mut passable_cavity_voxels = 0usize;
     let mut headroom_sum = 0.0f64;
@@ -346,6 +370,51 @@ pub fn evaluate_spatial_interior(
             }
         }
         false
+    };
+
+    let is_vertical_walled_upper_story = |wx: i32, wy: i32, wz: i32| -> bool {
+        let is_vert_wall_voxel = |x: i32, y: i32, z: i32| -> bool {
+            let id = world.get_id(x, y, z);
+            if id == 0
+                || !is_arch_voxel(world, x, y, z, id, ground_y)
+                || is_walkable_passable(world, x, y, z)
+            {
+                return false;
+            }
+            let vis = world.palette.vis(id);
+            vis.shape == BlockShape::FullCube
+                || matches!(vis.shape, BlockShape::PaneThin | BlockShape::Door { .. })
+        };
+        let mut wall_dirs = 0u8;
+        for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            for dist in 1..=20 {
+                let nx = wx + dx * dist;
+                let nz = wz + dz * dist;
+                if nx < x0 || nx > x1 || nz < z0 || nz > z1 {
+                    break;
+                }
+                let nid = world.get_id(nx, wy + 1, nz);
+                if nid != 0
+                    && is_arch_voxel(world, nx, wy + 1, nz, nid, ground_y)
+                    && !is_walkable_passable(world, nx, wy + 1, nz)
+                {
+                    // Genuine upper-story perimeter walls stand vertically for >=3 consecutive
+                    // blocks (`wy`, `wy+1`, `wy+2`), allowing 1-block recessed windows whose sill
+                    // or lintel sits 1 block outward at `(nx+dx, y, nz+dz)`. Inward-sloping roof
+                    // attics have open sky at BOTH `(nx, wy+2, nz)` and `(nx+dx, wy+2, nz+dz)`!
+                    let wall_at_lo =
+                        is_vert_wall_voxel(nx, wy, nz) || is_vert_wall_voxel(nx + dx, wy, nz + dz);
+                    let wall_at_mid = is_vert_wall_voxel(nx, wy + 1, nz);
+                    let wall_at_hi = is_vert_wall_voxel(nx, wy + 2, nz)
+                        || is_vert_wall_voxel(nx + dx, wy + 2, nz + dz);
+                    if wall_at_lo && wall_at_mid && wall_at_hi {
+                        wall_dirs += 1;
+                    }
+                    break;
+                }
+            }
+        }
+        wall_dirs >= 3
     };
 
     for &(x, z) in &true_interior_cols {
@@ -410,6 +479,19 @@ pub fn evaluate_spatial_interior(
                         headroom_sum += hr;
                         headroom_cnt += 1;
                     }
+                }
+            }
+        }
+
+        // Also scan genuine vertical-walled upper stories starting at `y0 + 4` (right where the
+        // ground-story check `ry0 <= y0 + 3` ends, closing any gap up to `story_cap`) so 2nd/3rd
+        // floors of multi-story halls/houses are ALWAYS verified for vertical reachability!
+        let upper_lo = (y0 + 4).max(cavity_y0 + 3);
+        let upper_hi = (ceil_y - 3).min(y1 - 2);
+        if upper_lo <= upper_hi {
+            for y in upper_lo..=upper_hi {
+                if is_standable(world, x, y, z) && is_vertical_walled_upper_story(x, y, z) {
+                    upper_walkable_set.insert((x, y, z));
                 }
             }
         }
@@ -521,7 +603,7 @@ pub fn evaluate_spatial_interior(
             let lbx1 = (rx1 + 16).min(global_bx1);
             let lbz0 = (rz0 - 16).max(global_bz0);
             let lbz1 = (rz1 + 16).min(global_bz1);
-            let lby0 = (ry0 - 3).max(by0);
+            let lby0 = by0;
             let lby1 = (ry1 + 5).min(by1);
 
             let mut visited: HashSet<(i32, i32, i32)> = HashSet::new();
@@ -562,6 +644,24 @@ pub fn evaluate_spatial_interior(
                     found_exit = true;
                     break;
                 }
+                // Vertical ladder / scaffolding climbing
+                if is_climbable(world, cx, cy, cz) || is_climbable(world, cx, cy - 1, cz) {
+                    for dy in [-1i32, 1] {
+                        let ny = cy + dy;
+                        if ny >= lby0
+                            && ny <= lby1
+                            && !visited.contains(&(cx, ny, cz))
+                            && is_walkable_passable(world, cx, ny, cz)
+                            && is_walkable_passable(world, cx, ny + 1, cz)
+                            && (is_climbable(world, cx, ny, cz)
+                                || is_climbable(world, cx, cy, cz)
+                                || is_solid_floor_block(world, cx, ny - 1, cz))
+                        {
+                            visited.insert((cx, ny, cz));
+                            q.push_back((cx, ny, cz));
+                        }
+                    }
+                }
                 for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
                     let nx = cx + dx;
                     let nz = cz + dz;
@@ -580,7 +680,10 @@ pub fn evaluate_spatial_interior(
                         if dy == 1 && !is_walkable_passable(world, cx, cy + 2, cz) {
                             continue;
                         }
-                        if is_standable(world, nx, ny, nz) {
+                        if is_standable(world, nx, ny, nz)
+                            || (is_climbable(world, nx, ny, nz)
+                                && is_walkable_passable(world, nx, ny + 1, nz))
+                        {
                             visited.insert((nx, ny, nz));
                             q.push_back((nx, ny, nz));
                         }
@@ -621,7 +724,163 @@ pub fn evaluate_spatial_interior(
         }
     }
 
+    // 4b. Verify reachability of substantial vertical-walled upper stories (`upper_walkable_set`):
+    //     Walk outward (including descending stairs/ladders all the way to ground exit) and flag any
+    //     disconnected upper story as a hard blocking `UNREACHABLE_UPPER_FLOOR` defect!
+    let mut unreachable_upper_floor_bounds: Vec<[i32; 6]> = Vec::new();
+    if !upper_walkable_set.is_empty() {
+        let mut seen_up: HashSet<(i32, i32, i32)> =
+            HashSet::with_capacity(upper_walkable_set.len());
+        let mut up_comps: Vec<Vec<(i32, i32, i32)>> = Vec::new();
+        let mut sorted_up: Vec<(i32, i32, i32)> = upper_walkable_set.iter().copied().collect();
+        sorted_up.sort_unstable();
+        for sc in sorted_up {
+            if !seen_up.insert(sc) {
+                continue;
+            }
+            let mut comp = Vec::new();
+            let mut cq = VecDeque::new();
+            cq.push_back(sc);
+            while let Some((cx, cy, cz)) = cq.pop_front() {
+                comp.push((cx, cy, cz));
+                for &(dx, dz) in &[(step, 0), (-step, 0), (0, step), (0, -step)] {
+                    for dy in [-1i32, 0, 1] {
+                        let nb = (cx + dx, cy + dy, cz + dz);
+                        if upper_walkable_set.contains(&nb) && seen_up.insert(nb) {
+                            cq.push_back(nb);
+                        }
+                    }
+                }
+            }
+            if !comp.is_empty() {
+                up_comps.push(comp);
+            }
+        }
+        up_comps.sort_by_key(|a| std::cmp::Reverse(a.len()));
+
+        let global_bx0 = x0 - 4;
+        let global_bx1 = x1 + 4;
+        let global_bz0 = z0 - 4;
+        let global_bz1 = z1 + 4;
+        let by0 = (ground_y - 2).min(y0);
+        let by1 = y1;
+        let mut sky_cache: HashMap<(i32, i32), i32> = HashMap::with_capacity(roof_top.len() * 2);
+        for (&pos, &ry) in &roof_top {
+            sky_cache.insert(pos, ry);
+        }
+        let min_sig_upper = if step >= 2 { 6 } else { 16 };
+
+        for comp in up_comps.into_iter().take(12) {
+            if comp.len() < min_sig_upper {
+                continue;
+            }
+            let (mut rx0, mut rx1) = (i32::MAX, i32::MIN);
+            let (mut rz0, mut rz1) = (i32::MAX, i32::MIN);
+            let (mut ry0, mut ry1) = (i32::MAX, i32::MIN);
+            for &(cx, wy, cz) in &comp {
+                rx0 = rx0.min(cx);
+                rx1 = rx1.max(cx);
+                rz0 = rz0.min(cz);
+                rz1 = rz1.max(cz);
+                ry0 = ry0.min(wy);
+                ry1 = ry1.max(wy);
+            }
+            if (rx1 - rx0 + 1) < 3 || (rz1 - rz0 + 1) < 3 {
+                continue;
+            }
+            let room_xz = [rx0, rz0, rx1, rz1];
+            let lbx0 = (rx0 - 16).max(global_bx0);
+            let lbx1 = (rx1 + 16).min(global_bx1);
+            let lbz0 = (rz0 - 16).max(global_bz0);
+            let lbz1 = (rz1 + 16).min(global_bz1);
+
+            let mut visited: HashSet<(i32, i32, i32)> = HashSet::new();
+            let mut q: VecDeque<(i32, i32, i32)> = VecDeque::new();
+            let seed_stride = (comp.len() / 16).max(1);
+            for (idx, &cell) in comp.iter().enumerate() {
+                if idx % seed_stride == 0 && visited.insert(cell) {
+                    q.push_back(cell);
+                }
+            }
+            if q.is_empty()
+                && let Some(&first) = comp.first()
+                && visited.insert(first)
+            {
+                q.push_back(first);
+            }
+            let mut found_exit = false;
+            let mut visits = 0usize;
+            while let Some((cx, cy, cz)) = q.pop_front() {
+                visits += 1;
+                if visits > 12_000 {
+                    break;
+                }
+                if is_exterior_exit_cell(
+                    world,
+                    &mut sky_cache,
+                    (cx, cy, cz),
+                    room_xz,
+                    SkyQueryCtx {
+                        y_min: by0 + 2,
+                        y1,
+                        ground_y,
+                    },
+                ) {
+                    found_exit = true;
+                    break;
+                }
+                if is_climbable(world, cx, cy, cz) || is_climbable(world, cx, cy - 1, cz) {
+                    for dy in [-1i32, 1] {
+                        let ny = cy + dy;
+                        if ny >= by0
+                            && ny <= by1
+                            && !visited.contains(&(cx, ny, cz))
+                            && is_walkable_passable(world, cx, ny, cz)
+                            && is_walkable_passable(world, cx, ny + 1, cz)
+                            && (is_climbable(world, cx, ny, cz)
+                                || is_climbable(world, cx, cy, cz)
+                                || is_solid_floor_block(world, cx, ny - 1, cz))
+                        {
+                            visited.insert((cx, ny, cz));
+                            q.push_back((cx, ny, cz));
+                        }
+                    }
+                }
+                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = cx + dx;
+                    let nz = cz + dz;
+                    if nx < lbx0 || nx > lbx1 || nz < lbz0 || nz > lbz1 {
+                        continue;
+                    }
+                    for dy in [-1i32, 0, 1] {
+                        let ny = cy + dy;
+                        if ny < by0 || ny > by1 || visited.contains(&(nx, ny, nz)) {
+                            continue;
+                        }
+                        if dy == 1 && !is_walkable_passable(world, cx, cy + 2, cz) {
+                            continue;
+                        }
+                        if is_standable(world, nx, ny, nz)
+                            || (is_climbable(world, nx, ny, nz)
+                                && is_walkable_passable(world, nx, ny + 1, nz))
+                        {
+                            visited.insert((nx, ny, nz));
+                            q.push_back((nx, ny, nz));
+                        }
+                    }
+                }
+            }
+            if !found_exit {
+                let ub = [rx0, ry0, rz0, rx1, ry1.max(ry0 + 2), rz1];
+                if !unreachable_upper_floor_bounds.contains(&ub) {
+                    unreachable_upper_floor_bounds.push(ub);
+                }
+            }
+        }
+    }
+
     let sealed_rooms_count = sealed_room_bounds.len();
+    let unreachable_upper_floors_count = unreachable_upper_floor_bounds.len();
     let entry_connected = if reachable_cells == 0 || ground_story_sealed {
         false
     } else if total_room_components > 1 && span_x.max(span_z) > 96 {
@@ -676,6 +935,20 @@ pub fn evaluate_spatial_interior(
             )
         }));
     }
+    if !is_solid_shell && unreachable_upper_floors_count > 0 {
+        loss = loss.max(10.0);
+        defects.push(json!({
+            "code": "UNREACHABLE_UPPER_FLOOR",
+            "severity": "fixable",
+            "blocking": true,
+            "unreachable_upper_floors_count": unreachable_upper_floors_count,
+            "unreachable_floor_bounds": unreachable_upper_floor_bounds.clone(),
+            "message": format!(
+                "Detected {} unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+                unreachable_upper_floors_count
+            )
+        }));
+    }
 
     let axis_score = if is_solid_shell {
         (hollow_norm * 0.15).clamp(0.0, 0.15)
@@ -697,6 +970,8 @@ pub fn evaluate_spatial_interior(
         entry_connected,
         sealed_rooms_count,
         sealed_room_bounds,
+        unreachable_upper_floors_count,
+        unreachable_upper_floor_bounds,
         loss,
         defects,
     }

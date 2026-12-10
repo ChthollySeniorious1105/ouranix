@@ -895,9 +895,11 @@ impl WorkflowManager {
         } else {
             let mut dirty_all = HashSet::new();
             let mut labels = Vec::new();
+            let mut total_reverted_voxels = 0usize;
             for _ in 0..steps.clamp(1, 16) {
-                if let Some((l, d)) = w.undo() {
+                if let Some((l, rev_vox, d)) = w.undo_with_count() {
                     labels.push(l);
+                    total_reverted_voxels += rev_vox;
                     dirty_all.extend(d);
                 } else {
                     break;
@@ -906,8 +908,7 @@ impl WorkflowManager {
             if labels.is_empty() {
                 None
             } else {
-                let count = dirty_all.len();
-                Some((labels.join(","), count, dirty_all))
+                Some((labels.join(","), total_reverted_voxels, dirty_all))
             }
         }
     }

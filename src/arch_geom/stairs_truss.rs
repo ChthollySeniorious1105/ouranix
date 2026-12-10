@@ -122,8 +122,65 @@ pub(super) fn detect_interior_footprint(
 }
 
 /// Build a headroom-verified (`>= 3` air above every tread, `<= 0.5`-block smooth step-up)
-/// Spiral, Switchback (Double-Run), or Straight Grand Staircase connecting `y_start -> y_end`!
+/// Spiral, Switchback (Double-Run), or Straight Grand Staircase connecting `y_start -> y_end`.
 pub fn build_interior_staircase(world: &mut World, args: &Value) {
+    let _ = build_interior_staircase_with_report(world, args);
+}
+
+fn is_protected_stair_target(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    let vis = world.palette.vis(id);
+    let bn = vis.base_name.as_str();
+    if bn.contains("glass")
+        || bn.ends_with("_pane")
+        || bn.ends_with("_door")
+        || bn == "lantern"
+        || bn == "soul_lantern"
+        || bn.contains("torch")
+        || bn.ends_with("_lamp")
+        || bn == "glowstone"
+        || bn == "sea_lantern"
+        || bn == "shroomlight"
+        || bn == "end_rod"
+    {
+        return true;
+    }
+    // Protect exterior-facing full-cube perimeter walls (open sky within 1..=3 blocks outside)
+    if vis.shape == crate::palette::BlockShape::FullCube {
+        for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let mut clear_out = true;
+            for step in 1..=3 {
+                if world.get_id(x + dx * step, y, z + dz * step) != 0 {
+                    clear_out = false;
+                    break;
+                }
+            }
+            if clear_out {
+                let ox = x + dx * 3;
+                let oz = z + dz * 3;
+                let top_y = (y + 24).min(world.max_y_limit);
+                let mut open_sky = true;
+                for yy in (y + 2)..=top_y {
+                    if world.get_id(ox, yy, oz) != 0 {
+                        open_sky = false;
+                        break;
+                    }
+                }
+                if open_sky {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Build a headroom-verified interior staircase and return an itemized carve/protection report
+/// (`carved_block_count`, `carved_blocks`, `protected_blocks_skipped`, `warnings`).
+pub fn build_interior_staircase_with_report(world: &mut World, args: &Value) -> Value {
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);
     let y_start = j_i32(args, "y_start", resolve_y(world, args, "y", cx, cz, 64));
@@ -133,6 +190,9 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
     let radius = j_i32(args, "radius", 3).clamp(2, 6);
     let headroom = j_i32(args, "headroom", 3).clamp(3, 6);
     let facing = j_str(args, "facing", "north").to_lowercase();
+    let protect_exterior = j_bool(args, "protect_exterior", true);
+    let force_carve = j_bool(args, "force_carve", false);
+    let guard_exterior = protect_exterior && !force_carve;
 
     let step_base = j_str(args, "step_block", j_str(args, "block", "oak_planks"));
     let slab_name = args
@@ -161,13 +221,37 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
         .palette
         .get_or_insert(&format!("{}[type=top]", slab_name));
 
-    let clear_head = |w: &mut World, x: i32, tread_y: i32, z: i32| {
-        for dy in 1..=headroom {
-            let wy = tread_y + dy;
-            if wy >= w.min_y_limit && wy <= w.max_y_limit {
-                w.set_id(x, wy, z, 0);
-            }
+    let mut carved_blocks: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    let mut protected_skipped: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    let mut touched: HashSet<(i32, i32, i32)> = HashSet::new();
+    let mut protected_cells: HashSet<(i32, i32, i32)> = HashSet::new();
+    let mut carved_block_count = 0usize;
+    let mut protected_blocks_skipped = 0usize;
+
+    let mut write_cell = |w: &mut World, x: i32, y: i32, z: i32, new_id: u16| {
+        if y < w.min_y_limit || y > w.max_y_limit {
+            return;
         }
+        if protected_cells.contains(&(x, y, z)) {
+            return;
+        }
+        let prev_id = w.get_id(x, y, z);
+        if prev_id != 0 && prev_id != new_id && !touched.contains(&(x, y, z)) {
+            let bn = w.palette.vis(prev_id).base_name.clone();
+            if guard_exterior && is_protected_stair_target(w, x, y, z) {
+                *protected_skipped.entry(bn).or_insert(0) += 1;
+                protected_blocks_skipped += 1;
+                protected_cells.insert((x, y, z));
+                touched.insert((x, y, z));
+                return;
+            }
+            *carved_blocks.entry(bn).or_insert(0) += 1;
+            carved_block_count += 1;
+        }
+        touched.insert((x, y, z));
+        w.set_id(x, y, z, new_id);
     };
 
     match stair_type.as_str() {
@@ -202,17 +286,19 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 for u in 0..width {
                     let wx = cx + fx * s + rx * u;
                     let wz = cz + fz * s + rz * u;
-                    clear_head(world, wx, sy, wz);
-                    world.set_id(wx, sy, wz, st_up);
+                    for dy in 1..=headroom {
+                        write_cell(world, wx, sy + dy, wz, 0);
+                    }
+                    write_cell(world, wx, sy, wz, st_up);
                     if s > 0 {
-                        world.set_id(wx, sy - 1, wz, st_up_inv);
+                        write_cell(world, wx, sy - 1, wz, st_up_inv);
                     }
                 }
                 // Outer side handrail
                 let ox = cx + fx * s - rx;
                 let oz = cz + fz * s - rz;
-                world.set_id(ox, sy, oz, solid_id);
-                world.set_id(ox, sy + 1, oz, rail_id);
+                write_cell(world, ox, sy, oz, solid_id);
+                write_cell(world, ox, sy + 1, oz, rail_id);
             }
 
             // Mid-landing spanning BOTH flights + central divider width!
@@ -222,12 +308,14 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 for u in 0..total_w {
                     let wx = cx + fx * d_step + rx * u;
                     let wz = cz + fz * d_step + rz * u;
-                    clear_head(world, wx, land_y, wz);
-                    world.set_id(wx, land_y, wz, solid_id);
+                    for dy in 1..=headroom {
+                        write_cell(world, wx, land_y + dy, wz, 0);
+                    }
+                    write_cell(world, wx, land_y, wz, solid_id);
                     if d_step == first_rise + 1 {
                         let bx = wx + fx;
                         let bz = wz + fz;
-                        world.set_id(bx, land_y + 1, bz, rail_id);
+                        write_cell(world, bx, land_y + 1, bz, rail_id);
                     }
                 }
             }
@@ -238,9 +326,9 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 let wz = cz + fz * s + rz * width;
                 let top_y = (y_start + s + 2).min(y_end + 1);
                 for wy in y_start..=top_y {
-                    world.set_id(wx, wy, wz, if s == 0 { pillar_id } else { solid_id });
+                    write_cell(world, wx, wy, wz, if s == 0 { pillar_id } else { solid_id });
                 }
-                world.set_id(wx, top_y + 1, wz, rail_id);
+                write_cell(world, wx, top_y + 1, wz, rail_id);
             }
 
             // Flight 2: returning from mid-landing back along `(-fx, -fz)` at lateral offset `(width+1)..(width*2+1)`
@@ -250,17 +338,19 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 for u in (width + 1)..total_w {
                     let wx = cx + fx * back_d + rx * u;
                     let wz = cz + fz * back_d + rz * u;
-                    clear_head(world, wx, sy, wz);
-                    world.set_id(wx, sy, wz, st_ret);
+                    for dy in 1..=headroom {
+                        write_cell(world, wx, sy + dy, wz, 0);
+                    }
+                    write_cell(world, wx, sy, wz, st_ret);
                     if s > 0 {
-                        world.set_id(wx, sy - 1, wz, st_ret_inv);
+                        write_cell(world, wx, sy - 1, wz, st_ret_inv);
                     }
                 }
                 // Outer handrail on return side
                 let ox = cx + fx * back_d + rx * total_w;
                 let oz = cz + fz * back_d + rz * total_w;
-                world.set_id(ox, sy, oz, solid_id);
-                world.set_id(ox, sy + 1, oz, rail_id);
+                write_cell(world, ox, sy, oz, solid_id);
+                write_cell(world, ox, sy + 1, oz, rail_id);
             }
             // Top exit landing clearance (2 blocks past top stair)
             let top_exit_d = first_rise - 1 - second_rise;
@@ -268,9 +358,11 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 for u in (width + 1)..total_w {
                     let wx = cx + fx * (top_exit_d - step_out) + rx * u;
                     let wz = cz + fz * (top_exit_d - step_out) + rz * u;
-                    clear_head(world, wx, y_end, wz);
+                    for dy in 1..=headroom {
+                        write_cell(world, wx, y_end + dy, wz, 0);
+                    }
                     if world.get_id(wx, y_end, wz) == 0 {
-                        world.set_id(wx, y_end, wz, solid_id);
+                        write_cell(world, wx, y_end, wz, solid_id);
                     }
                 }
             }
@@ -294,27 +386,31 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 for u in 0..width {
                     let wx = cx + fx * s + rx * u;
                     let wz = cz + fz * s + rz * u;
-                    clear_head(world, wx, sy, wz);
-                    world.set_id(wx, sy, wz, st_up);
+                    for dy in 1..=headroom {
+                        write_cell(world, wx, sy + dy, wz, 0);
+                    }
+                    write_cell(world, wx, sy, wz, st_up);
                     if s > 0 {
-                        world.set_id(wx, sy - 1, wz, st_inv);
+                        write_cell(world, wx, sy - 1, wz, st_inv);
                     }
                 }
                 // Left & right stringers + balustrades
                 for side_u in [-1, width] {
                     let sx = cx + fx * s + rx * side_u;
                     let sz = cz + fz * s + rz * side_u;
-                    world.set_id(sx, sy, sz, solid_id);
-                    world.set_id(sx, sy + 1, sz, rail_id);
+                    write_cell(world, sx, sy, sz, solid_id);
+                    write_cell(world, sx, sy + 1, sz, rail_id);
                 }
             }
             // Clear top entry landing
             for u in 0..width {
                 let wx = cx + fx * total_rise + rx * u;
                 let wz = cz + fz * total_rise + rz * u;
-                clear_head(world, wx, y_end, wz);
+                for dy in 1..=headroom {
+                    write_cell(world, wx, y_end + dy, wz, 0);
+                }
                 if world.get_id(wx, y_end, wz) == 0 {
-                    world.set_id(wx, y_end, wz, solid_id);
+                    write_cell(world, wx, y_end, wz, solid_id);
                 }
             }
         }
@@ -335,7 +431,7 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                     for dx in -radius..=radius {
                         let dist = ((dx * dx + dz * dz) as f32).sqrt();
                         if dist <= radius as f32 + 0.25 {
-                            world.set_id(cx + dx, wy, cz + dz, 0);
+                            write_cell(world, cx + dx, wy, cz + dz, 0);
                         }
                     }
                 }
@@ -343,13 +439,10 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
 
             // 2) Central load-bearing newel column
             for wy in y_start..=(y_end + 2).min(world.max_y_limit) {
-                if wy >= world.min_y_limit {
-                    world.set_id(cx, wy, cz, pillar_id);
-                }
+                write_cell(world, cx, wy, cz, pillar_id);
             }
 
             // 3) Smooth 0.5-block-rise radial treads around the central newel!
-            // Start cleanly at `step = 1` (+0.5 above y_start floor) up to `total_half_steps` (flush with y_end)!
             let mut step_cells: Vec<(i32, i32, i32, u16)> = Vec::new();
             for step in 1..=total_half_steps {
                 let cur_h = y_start as f32 + step as f32 * 0.5;
@@ -357,7 +450,6 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 let is_half = (cur_h - y_blk as f32) >= 0.25;
                 let ang0 = ((step - 1) as f32 / steps_per_turn as f32) * TAU;
                 let ang1 = (step as f32 / steps_per_turn as f32) * TAU;
-                // Sample across the angular wedge & radial tread width `[1..=radius]`
                 for sub_a in 0..=4 {
                     let ang = ang0 + (ang1 - ang0) * (sub_a as f32 / 4.0);
                     for sub_r in 1..=(radius * 2) {
@@ -368,7 +460,6 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                         if dx == 0 && dz == 0 {
                             continue;
                         }
-                        // Keep a full solid block at y_start under the bottom entry step so Steve steps smoothly from floor!
                         let blk = if is_half { slab_top_id } else { slab_bot_id };
                         step_cells.push((cx + dx, y_blk, cz + dz, blk));
                     }
@@ -378,25 +469,21 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 if wy >= world.min_y_limit && wy <= world.max_y_limit {
                     let cur = world.get_id(wx, wy, wz);
                     if cur == 0 || (cur == slab_bot_id && blk == slab_top_id) {
-                        world.set_id(
-                            wx,
-                            wy,
-                            wz,
-                            if cur == slab_bot_id && blk == slab_top_id {
-                                solid_id
-                            } else {
-                                blk
-                            },
-                        );
+                        let target = if cur == slab_bot_id && blk == slab_top_id {
+                            solid_id
+                        } else {
+                            blk
+                        };
+                        write_cell(world, wx, wy, wz, target);
                     }
-                    clear_head(world, wx, wy, wz);
+                    for dy in 1..=headroom {
+                        write_cell(world, wx, wy + dy, wz, 0);
+                    }
                 }
             }
             // Re-affirm central column
             for wy in y_start..=(y_end + 1).min(world.max_y_limit) {
-                if wy >= world.min_y_limit {
-                    world.set_id(cx, wy, cz, pillar_id);
-                }
+                write_cell(world, cx, wy, cz, pillar_id);
             }
             // Connect top landing cleanly out along the exit angle AND ensure ground approach is clear!
             let exit_ang = (total_half_steps as f32 / steps_per_turn as f32) * TAU;
@@ -408,14 +495,50 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                     let lz = cz + ez + ddz;
                     if (lx - cx).abs() + (lz - cz).abs() > 1 {
                         if world.get_id(lx, y_end, lz) == 0 {
-                            world.set_id(lx, y_end, lz, solid_id);
+                            write_cell(world, lx, y_end, lz, solid_id);
                         }
-                        clear_head(world, lx, y_end, lz);
+                        for dy in 1..=headroom {
+                            write_cell(world, lx, y_end + dy, lz, 0);
+                        }
                     }
                 }
             }
         }
     }
+
+    let mut warnings: Vec<String> = Vec::new();
+    if carved_block_count > 0 {
+        let mut top_mats: Vec<(&String, &usize)> = carved_blocks.iter().collect();
+        top_mats.sort_by(|a, b| b.1.cmp(a.1));
+        let summary_str: Vec<String> = top_mats
+            .into_iter()
+            .take(5)
+            .map(|(k, v)| format!("{}:{}", k, v))
+            .collect();
+        warnings.push(format!(
+            "Carved {} existing block(s) for stairwell clearance ({}). Use ouranix_undo if unintended.",
+            carved_block_count,
+            summary_str.join(", ")
+        ));
+    }
+    if protected_blocks_skipped > 0 {
+        warnings.push(format!(
+            "Protected {} exterior wall/glazing/door/light block(s) from stairwell carving (protect_exterior=true; pass force_carve=true to override).",
+            protected_blocks_skipped
+        ));
+    }
+
+    json!({
+        "stair_type": stair_type,
+        "y_start": y_start,
+        "y_end": y_end,
+        "protect_exterior": guard_exterior,
+        "carved_block_count": carved_block_count,
+        "carved_blocks": carved_blocks,
+        "protected_blocks_skipped": protected_blocks_skipped,
+        "protected_skipped_blocks": protected_skipped,
+        "warnings": warnings,
+    })
 }
 
 /// Automatically detect the underside of ANY existing pitched/curved/vaulted roof inside `bounds`

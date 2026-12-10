@@ -165,7 +165,6 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     let rz = j_i32(args, "rz", rx).clamp(8, 2048);
     let profile = j_str(args, "profile", "alpine_peaks").to_lowercase();
     let base_y = j_i32(args, "base_y", 64);
-    let water_y = j_i32(args, "water_y", base_y);
     let default_peak = match profile.as_str() {
         "hill" | "mound" => 10,
         "flat" | "flatten_plaza" => 4,
@@ -191,7 +190,22 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     } else {
         (base_y, peak_h)
     };
-    let snow_y = j_i32(args, "snow_y", eff_base_y + (eff_peak_h * 65 / 100));
+    let water_y = j_i32(
+        args,
+        "water_y",
+        if is_hill_like { eff_base_y } else { base_y },
+    );
+    // Low gentle hills, mounds, flats, and sub-40-block rises must NOT receive alpine snow caps by
+    // default — only place snow when the caller explicitly passes `snow_y` or builds a tall alpine peak.
+    let default_snow_y = if is_hill_like
+        || matches!(profile.as_str(), "flat" | "flatten_plaza")
+        || eff_peak_h < 40
+    {
+        world.max_y_limit + 128
+    } else {
+        (eff_base_y + (eff_peak_h * 65 / 100)).max(eff_base_y + 32)
+    };
+    let snow_y = j_i32(args, "snow_y", default_snow_y);
 
     let id_top = world
         .palette
@@ -283,8 +297,27 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                         (base_y as f32 - 6.0) + stepped + (1.0 - gorge) * 2.0
                     }
                     "hill" | "mound" => {
-                        let dome = ((1.0 - rad_j).max(0.0)).powf(1.25);
-                        eff_base_y as f32 + dome * eff_peak_h as f32 * (0.85 + 0.25 * f)
+                        // Domain-warped organic rolling hill profile (eliminates concentric wedding-cake rings)
+                        let ws = ((rx.min(rz) as f32) * 0.55).max(10.0);
+                        let ds = ((rx.min(rz) as f32) * 0.26).max(5.0);
+                        let wx_f = wx as f32;
+                        let wz_f = wz as f32;
+                        let warp_x = (value_noise2(wx_f + 37.0, wz_f - 19.0, ws, seed + 41) - 0.5)
+                            * 0.42
+                            + (value_noise2(wx_f - 11.0, wz_f + 29.0, ds, seed + 59) - 0.5) * 0.18;
+                        let warp_z = (value_noise2(wx_f - 23.0, wz_f + 43.0, ws, seed + 71) - 0.5)
+                            * 0.42
+                            + (value_noise2(wx_f + 17.0, wz_f - 31.0, ds, seed + 83) - 0.5) * 0.18;
+                        let ex = nx + warp_x;
+                        let ez = nz + warp_z;
+                        let rx_rot = ex * 0.88 - ez * 0.47;
+                        let rz_rot = ex * 0.47 + ez * 0.88;
+                        let r_org = (rx_rot * rx_rot * 0.82 + rz_rot * rz_rot * 1.18).sqrt();
+                        let env = 1.0 - smoothstep(0.08, 1.02, r_org);
+                        let undul = 0.65 * value_noise2(wx_f, wz_f, ws, seed + 97)
+                            + 0.35 * value_noise2(wx_f, wz_f, ds, seed + 113);
+                        let hill_factor = (env * (0.72 + 0.42 * undul)).clamp(0.0, 1.08);
+                        eff_base_y as f32 + hill_factor * eff_peak_h as f32
                     }
                     "flat" | "flatten_plaza" => base_y as f32,
                     _ => {

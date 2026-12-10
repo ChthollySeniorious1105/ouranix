@@ -96,9 +96,25 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let rem = raw - floor(raw / 14.0) * 14.0;
         let stepped = floor(raw / 14.0) * 14.0 + min(rem * 1.4, 14.0) * 0.25;
         hf = (base_y - 6.0) + stepped + (1.0 - gorge) * 2.0;
-    } else if (prof == 4) { // hill
-        let dome = pow(max(1.0 - rad_j, 0.0), 1.25);
-        hf = base_y + dome * peak_h * (0.85 + 0.25 * f);
+    } else if (prof == 4) { // hill (domain-warped organic rolling landform)
+        let ws = max(min(rx, rz) * 0.55, 10.0);
+        let ds = max(min(rx, rz) * 0.26, 5.0);
+        let wxf = f32(wx);
+        let wzf = f32(wz);
+        let warp_x = (vnoise2(wxf + 37.0, wzf - 19.0, ws, seed + 41u) - 0.5) * 0.42
+            + (vnoise2(wxf - 11.0, wzf + 29.0, ds, seed + 59u) - 0.5) * 0.18;
+        let warp_z = (vnoise2(wxf - 23.0, wzf + 43.0, ws, seed + 71u) - 0.5) * 0.42
+            + (vnoise2(wxf + 17.0, wzf - 31.0, ds, seed + 83u) - 0.5) * 0.18;
+        let ex = nx + warp_x;
+        let ez = nz + warp_z;
+        let rx_rot = ex * 0.88 - ez * 0.47;
+        let rz_rot = ex * 0.47 + ez * 0.88;
+        let r_org = sqrt(rx_rot * rx_rot * 0.82 + rz_rot * rz_rot * 1.18);
+        let env = 1.0 - sstep(0.08, 1.02, r_org);
+        let undul = 0.65 * vnoise2(wxf, wzf, ws, seed + 97u)
+            + 0.35 * vnoise2(wxf, wzf, ds, seed + 113u);
+        let hill_factor = clamp(env * (0.72 + 0.42 * undul), 0.0, 1.08);
+        hf = base_y + hill_factor * peak_h;
     } else if (prof == 5) { // flat
         hf = base_y;
     } else { // alpine_peaks

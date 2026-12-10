@@ -64,6 +64,12 @@ const STRUCTURE_DISPATCHER_META_KEYS: &[&str] = &[
     "see",
     "see_mode",
     "see_preset",
+    "compact",
+    "op_id",
+    "dry_run",
+    "expected_revision",
+    "agent_id",
+    "replace_part",
 ];
 
 pub struct NormalizedStructureArgs {
@@ -475,7 +481,9 @@ fn execute_structure_inner(
             crate::arch_geom::build_parametric_vault(world, args)
         }
         "interior_staircase" | "spiral_staircase" | "switchback_staircase" => {
-            crate::arch_geom::build_interior_staircase(world, args)
+            return Ok(Some(
+                crate::arch_geom::build_interior_staircase_with_report(world, args),
+            ));
         }
         "roof_truss" | "roof_trusses" => crate::arch_geom::build_roof_truss(world, args),
         "fill_box" | "voxel_box" => {

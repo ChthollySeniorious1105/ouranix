@@ -72,6 +72,16 @@ pub struct DiscoveredRoom {
 pub struct InteriorAuditReport {
     pub query_bounds: [i32; 6],
     pub rooms: Vec<DiscoveredRoom>,
+    pub total_rooms_found: usize,
+    pub rooms_truncated: bool,
+    pub total_unreachable_rooms: usize,
+    pub total_dark_rooms: usize,
+    pub total_bare_rooms: usize,
+    pub total_leaky_roof_rooms: usize,
+    pub total_monochrome_rooms: usize,
+    pub all_unreachable_rooms: Vec<Value>,
+    pub excluded_exterior_overhangs: usize,
+    pub junction_cavities: Vec<Value>,
     pub doorway_clearance_issues: Vec<Value>,
     pub hollow_shafts: Vec<Value>,
     pub walk_seeds_used: usize,
@@ -81,27 +91,11 @@ pub struct InteriorAuditReport {
 
 impl InteriorAuditReport {
     pub fn to_json(&self) -> Value {
-        let unreachable_count = self.rooms.iter().filter(|r| !r.reachable_by_player).count();
-        let dark_count = self
-            .rooms
-            .iter()
-            .filter(|r| r.flags.iter().any(|f| f == "dark"))
-            .count();
-        let bare_count = self
-            .rooms
-            .iter()
-            .filter(|r| r.flags.iter().any(|f| f == "bare_shell"))
-            .count();
-        let leaky_count = self
-            .rooms
-            .iter()
-            .filter(|r| r.flags.iter().any(|f| f == "leaky_roof"))
-            .count();
-        let mono_count = self
-            .rooms
-            .iter()
-            .filter(|r| r.flags.iter().any(|f| f == "monochrome"))
-            .count();
+        let unreachable_count = self.total_unreachable_rooms;
+        let dark_count = self.total_dark_rooms;
+        let bare_count = self.total_bare_rooms;
+        let leaky_count = self.total_leaky_roof_rooms;
+        let mono_count = self.total_monochrome_rooms;
 
         let issue_count = unreachable_count
             + self.doorway_clearance_issues.len()
@@ -158,29 +152,21 @@ impl InteriorAuditReport {
             })
             .collect();
 
-        let unreachable_rooms: Vec<Value> = self
-            .rooms
-            .iter()
-            .filter(|r| !r.reachable_by_player)
-            .map(|r| {
-                json!({
-                    "room_id": r.room_id,
-                    "bounds": r.bounds,
-                    "floor_y": r.floor_y,
-                    "floor_area": r.floor_area,
-                    "reason": "player (0.6x1.8, <=1-block step) cannot reach this room from exterior or walk_start"
-                })
-            })
-            .collect();
-
-        json!({
+        let truncated_room_count = self.total_rooms_found.saturating_sub(self.rooms.len());
+        let mut out = json!({
             "ok": true,
             "mode": "audit_interior",
             "query_bounds": self.query_bounds,
-            "room_count": self.rooms.len(),
+            "room_count": self.total_rooms_found,
+            "total_rooms_found": self.total_rooms_found,
+            "rooms_returned": self.rooms.len(),
+            "rooms_truncated": self.rooms_truncated,
+            "truncated_room_count": truncated_room_count,
+            "excluded_exterior_overhangs": self.excluded_exterior_overhangs,
             "issue_count": issue_count,
             "summary": {
-                "reachable_rooms": self.rooms.len().saturating_sub(unreachable_count),
+                "total_rooms": self.total_rooms_found,
+                "reachable_rooms": self.total_rooms_found.saturating_sub(unreachable_count),
                 "unreachable_rooms": unreachable_count,
                 "dark_rooms": dark_count,
                 "bare_rooms": bare_count,
@@ -188,15 +174,20 @@ impl InteriorAuditReport {
                 "monochrome_rooms": mono_count,
                 "doorway_clearance_issues": self.doorway_clearance_issues.len(),
                 "hollow_shafts": self.hollow_shafts.len(),
+                "junction_cavities": self.junction_cavities.len(),
                 "total_doors_checked": self.total_doors_checked,
                 "walk_seeds_used": self.walk_seeds_used,
                 "walkable_cells_reached": self.walkable_cells_reached
             },
             "rooms": rooms_json,
-            "unreachable_rooms": unreachable_rooms,
+            "unreachable_rooms": self.all_unreachable_rooms,
             "doorway_clearance_issues": self.doorway_clearance_issues,
             "hollow_shafts": self.hollow_shafts
-        })
+        });
+        if !self.junction_cavities.is_empty() {
+            out["junction_cavities"] = Value::Array(self.junction_cavities.clone());
+        }
+        out
     }
 }
 
@@ -1098,6 +1089,8 @@ pub fn analyze_interior(
     // Stage 3C: Per-Room Volumetric Expansion, Metrics & Optimal Camera Selection
     // ------------------------------------------------------------------------
     let mut rooms: Vec<DiscoveredRoom> = Vec::new();
+    let mut excluded_exterior_overhangs = 0usize;
+    let mut junction_cavities: Vec<Value> = Vec::new();
 
     for (_rid, floor_cells) in raw_rooms {
         let floor_ly = floor_cells[0].1;
@@ -1114,6 +1107,7 @@ pub fn analyze_interior(
         let mut sum_headroom = 0usize;
         let mut open_sky_cols = 0usize;
         let mut reachable = false;
+        let mut sealed_cells = 0usize;
 
         let mut floor_set: HashSet<(usize, usize)> = HashSet::with_capacity(floor_cells.len());
         let mut col_heights: HashMap<(usize, usize), usize> =
@@ -1125,7 +1119,11 @@ pub fn analyze_interior(
             rx1 = rx1.max(lx);
             rz0 = rz0.min(lz);
             rz1 = rz1.max(lz);
-            if visited_walk[idx(lx, ly, lz)] {
+            let ci_floor = idx(lx, ly, lz);
+            if !is_exterior[ci_floor] {
+                sealed_cells += 1;
+            }
+            if visited_walk[ci_floor] {
                 reachable = true;
             }
             // Scan upward until ceiling blocker or top of grid
@@ -1154,6 +1152,67 @@ pub fn analyze_interior(
 
         if volume < MIN_ROOM_VOLUME {
             continue;
+        }
+
+        // Filter out exterior under-eave overhangs, shallow exterior facade/window-bay ledges, and
+        // open pillared verandas/porches without ever falsely dropping furnished rooms or rooms with
+        // interior stairwell cutouts!
+        // Measure how many exterior-facing edges open straight out to outdoor sky (`!has_above`)
+        // within 1..=3 blocks along their outward normal (interior tables/stairwells stay under the
+        // building roof `has_above=true` so they NEVER inflate outdoor openness!).
+        let sealed_cell_ratio = sealed_cells as f32 / floor_area.max(1) as f32;
+        if sealed_cell_ratio < 0.25 {
+            let mut perim_outer = 0usize;
+            let mut perim_open_sky = 0usize;
+            let ray_hits_open_sky =
+                |sx: usize, sy: usize, sz: usize, dx: isize, dz: isize| -> bool {
+                    for step in 1..=3isize {
+                        let tx = sx as isize + dx * step;
+                        let tz = sz as isize + dz * step;
+                        if tx < 0 || tx >= nx as isize || tz < 0 || tz >= nz as isize {
+                            return true;
+                        }
+                        let ti = idx(tx as usize, sy, tz as usize);
+                        if blockers[ti] {
+                            return false;
+                        }
+                        if is_exterior[ti] && !has_above[ti] {
+                            return true;
+                        }
+                    }
+                    false
+                };
+            for &(lx, ly, lz) in &floor_cells {
+                let eye_y = (ly + 1).min(ny.saturating_sub(1));
+                for (dx, dz) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+                    let nx_i = lx as isize + dx;
+                    let nz_i = lz as isize + dz;
+                    if nx_i < 0 || nz_i < 0 || nx_i >= nx as isize || nz_i >= nz as isize {
+                        perim_outer += 1;
+                        perim_open_sky += 1;
+                        continue;
+                    }
+                    let nx_ = nx_i as usize;
+                    let nz_ = nz_i as usize;
+                    if !floor_set.contains(&(nx_, nz_)) {
+                        let ni = idx(nx_, eye_y, nz_);
+                        if blockers[ni] {
+                            perim_outer += 1;
+                        } else if ray_hits_open_sky(lx, eye_y, lz, dx, dz) {
+                            perim_outer += 1;
+                            perim_open_sky += 1;
+                        }
+                    }
+                }
+            }
+            let open_sky_ratio = perim_open_sky as f32 / perim_outer.max(1) as f32;
+            let span_x_c = rx1.saturating_sub(rx0) + 1;
+            let span_z_c = rz1.saturating_sub(rz0) + 1;
+            let is_shallow_open_sky_ledge = perim_open_sky >= 3 && span_x_c.min(span_z_c) <= 3;
+            if (perim_open_sky >= 3 && open_sky_ratio >= 0.22) || is_shallow_open_sky_ledge {
+                excluded_exterior_overhangs += 1;
+                continue;
+            }
         }
 
         // Compute 2D wall clearance distance inside this room's floor footprint via multi-source BFS
@@ -1409,6 +1468,34 @@ pub fn analyze_interior(
         let decor_density_pct = (furn_positions.len() as f32 / floor_area as f32) * 100.0;
         let avg_headroom = sum_headroom as f32 / floor_area as f32;
 
+        // Narrow 1-block-wide dead interstitial wall cavities between adjacent volumes are reported
+        // separately as `junction_cavities` rather than inflating habitable room counts.
+        let room_span_x = rx1 - rx0 + 1;
+        let room_span_z = rz1 - rz0 + 1;
+        if !reachable
+            && room_span_x.min(room_span_z) <= 1
+            && floor_area < 9
+            && light_positions.is_empty()
+            && furn_positions.is_empty()
+        {
+            if junction_cavities.len() < MAX_ISSUES {
+                junction_cavities.push(json!({
+                    "bounds": [
+                        gx0 + rx0 as i32,
+                        floor_wy,
+                        gz0 + rz0 as i32,
+                        gx0 + rx1 as i32,
+                        gy0 + ry1 as i32,
+                        gz0 + rz1 as i32,
+                    ],
+                    "floor_area": floor_area,
+                    "volume": volume,
+                    "hint": "Narrow dead cavity trapped between adjacent walls; run ouranix_resolve_world(auto_seal_seams=true) to auto-fill."
+                }));
+            }
+            continue;
+        }
+
         let mut flags = Vec::new();
         if !reachable {
             flags.push("unreachable".to_string());
@@ -1468,15 +1555,62 @@ pub fn analyze_interior(
             .then_with(|| a.bounds[0].cmp(&b.bounds[0]))
             .then_with(|| a.bounds[2].cmp(&b.bounds[2]))
     });
-    let cap = max_rooms.clamp(1, 24);
-    rooms.truncate(cap);
     for (i, r) in rooms.iter_mut().enumerate() {
         r.room_id = i + 1;
     }
 
+    // Compute ALL summary totals & full unreachable room list BEFORE truncating the verbose `rooms` array
+    // so summary counts are ALWAYS exact and never silently drop upper floors!
+    let total_rooms_found = rooms.len();
+    let total_unreachable_rooms = rooms.iter().filter(|r| !r.reachable_by_player).count();
+    let total_dark_rooms = rooms
+        .iter()
+        .filter(|r| r.flags.iter().any(|f| f == "dark"))
+        .count();
+    let total_bare_rooms = rooms
+        .iter()
+        .filter(|r| r.flags.iter().any(|f| f == "bare_shell"))
+        .count();
+    let total_leaky_roof_rooms = rooms
+        .iter()
+        .filter(|r| r.flags.iter().any(|f| f == "leaky_roof"))
+        .count();
+    let total_monochrome_rooms = rooms
+        .iter()
+        .filter(|r| r.flags.iter().any(|f| f == "monochrome"))
+        .count();
+    let all_unreachable_rooms: Vec<Value> = rooms
+        .iter()
+        .filter(|r| !r.reachable_by_player)
+        .take(128)
+        .map(|r| {
+            json!({
+                "room_id": r.room_id,
+                "bounds": r.bounds,
+                "floor_y": r.floor_y,
+                "floor_area": r.floor_area,
+                "reason": "player (0.6x1.8, <=1-block step) cannot reach this room from exterior or walk_start"
+            })
+        })
+        .collect();
+
+    let cap = max_rooms.clamp(1, 256);
+    let rooms_truncated = rooms.len() > cap;
+    rooms.truncate(cap);
+
     Ok(InteriorAuditReport {
         query_bounds: [x0, y0, z0, x1, y1, z1],
         rooms,
+        total_rooms_found,
+        rooms_truncated,
+        total_unreachable_rooms,
+        total_dark_rooms,
+        total_bare_rooms,
+        total_leaky_roof_rooms,
+        total_monochrome_rooms,
+        all_unreachable_rooms,
+        excluded_exterior_overhangs,
+        junction_cavities,
         doorway_clearance_issues,
         hollow_shafts,
         walk_seeds_used,
@@ -2127,6 +2261,65 @@ mod tests {
                 0,
                 "camera_eye {:?} landed in solid block!",
                 r.camera_eye
+            );
+        }
+    }
+
+    #[test]
+    fn audit_interior_untruncated_counts_and_excludes_eaves_and_open_veranda() {
+        let mut w = test_world();
+        fill(&mut w, [-6, 63, -6], [22, 63, 14], "minecraft:grass_block");
+        // Main 3-room building: X in [0..18], Z in [0..8], walls y=64..68, roof y=69 with deep 3-block south veranda/eave!
+        fill(&mut w, [0, 64, 0], [18, 69, 8], "minecraft:stone_bricks");
+        let lan = w.palette.get_or_insert("minecraft:lantern[hanging=true]");
+        // Room A (reachable, x=1..5, z=1..7)
+        fill(&mut w, [1, 65, 1], [5, 68, 7], "minecraft:air");
+        fill(&mut w, [3, 65, 8], [3, 66, 8], "minecraft:air"); // south doorway
+        w.set_id(3, 68, 4, lan);
+        // Room B (reachable, x=7..11, z=1..7, connected via archway from Room A)
+        fill(&mut w, [7, 65, 1], [11, 68, 7], "minecraft:air");
+        fill(&mut w, [6, 65, 4], [6, 66, 4], "minecraft:air");
+        w.set_id(9, 68, 4, lan);
+        // Room C (SEALED unreachable room, x=13..17, z=1..7)
+        fill(&mut w, [13, 65, 1], [17, 68, 7], "minecraft:air");
+        // Deep open pillared veranda on south side: roof extends to z=12, posts only at corners
+        fill(
+            &mut w,
+            [-2, 69, -2],
+            [20, 69, 12],
+            "minecraft:spruce_planks",
+        );
+        fill(&mut w, [0, 64, 9], [18, 64, 12], "minecraft:spruce_planks");
+        for px in [0, 6, 12, 18] {
+            fill(
+                &mut w,
+                [px, 65, 12],
+                [px, 68, 12],
+                "minecraft:spruce_log[axis=y]",
+            );
+        }
+
+        // Request max_rooms=1 to force truncation and verify summary counts are computed BEFORE truncation!
+        let rep = analyze_interior(&w, [-4, 63, -4, 22, 71, 14], None, 1)
+            .expect("analyze truncated with veranda");
+        assert_eq!(rep.rooms.len(), 1, "rooms list should obey max_rooms=1");
+        assert!(rep.rooms_truncated, "rooms_truncated must be true");
+        assert!(
+            rep.total_rooms_found >= 3,
+            "total_rooms_found must count all 3 interior rooms before truncation, got {}",
+            rep.total_rooms_found
+        );
+        assert!(
+            rep.total_unreachable_rooms >= 1 && !rep.all_unreachable_rooms.is_empty(),
+            "Unreachable Room C must still be counted in total_unreachable_rooms even when truncated: {:?}",
+            rep
+        );
+        // None of the detected rooms should be the exterior open veranda (z >= 9)!
+        for r in &rep.rooms {
+            assert!(
+                r.bounds[5] <= 8,
+                "Open exterior veranda/eave must NOT be classified as an interior room: {:?}",
+                r
             );
         }
     }

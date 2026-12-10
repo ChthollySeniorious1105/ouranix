@@ -595,6 +595,10 @@ pub(super) fn format_defect_budget_item(d: &Value) -> Value {
             "室内空间封闭不可达".to_string(),
             "SEALED UNREACHABLE INTERIOR".to_string(),
         ),
+        "UNREACHABLE_UPPER_FLOOR" => (
+            "上层楼层缺少楼梯/梯子不可达".to_string(),
+            "UNREACHABLE UPPER FLOOR".to_string(),
+        ),
         "NO_NAMED_PARTS" => (
             "建筑写入未声明命名部件 part_id".to_string(),
             "NO NAMED PARTS".to_string(),

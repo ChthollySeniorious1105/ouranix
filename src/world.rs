@@ -1731,9 +1731,46 @@ impl World {
         }
     }
 
+    fn diff_chunk_voxels(cur: Option<&ChunkCol>, restored: Option<&ChunkCol>) -> usize {
+        match (cur, restored) {
+            (None, None) => 0,
+            (Some(c), None) => c.non_air,
+            (None, Some(r)) => r.non_air,
+            (Some(c), Some(r)) => {
+                let mut diff = 0usize;
+                for (&sy, sc) in &c.sections {
+                    match r.sections.get(&sy) {
+                        Some(sr) => {
+                            for i in 0..SECTION_LEN {
+                                if sc.blocks[i] != sr.blocks[i] {
+                                    diff += 1;
+                                }
+                            }
+                        }
+                        None => diff += sc.non_air as usize,
+                    }
+                }
+                for (&sy, sr) in &r.sections {
+                    if !c.sections.contains_key(&sy) {
+                        diff += sr.non_air as usize;
+                    }
+                }
+                diff
+            }
+        }
+    }
+
     pub fn undo(&mut self) -> Option<(String, HashSet<(i32, i32)>)> {
+        self.undo_with_count()
+            .map(|(label, _reverted_voxels, dirty)| (label, dirty))
+    }
+
+    /// Pop the top transaction from `undo_stack`, restoring voxel/biome/entity state and
+    /// returning `(label, reverted_voxels, expanded_dirty_chunks)`.
+    pub fn undo_with_count(&mut self) -> Option<ScopedUndoResult> {
         let rec = self.undo_stack.pop()?;
         let mut dirty = HashSet::new();
+        let mut reverted_voxels = 0usize;
         let label = match &rec {
             TxRecord::BlockDeltas {
                 label,
@@ -1744,6 +1781,9 @@ impl World {
                 ve_snapshot,
             } => {
                 for &(x, y, z, old, _) in deltas.iter().rev() {
+                    if self.get_id(x, y, z) != old {
+                        reverted_voxels += 1;
+                    }
                     self.set_id_raw_no_tx(x, y, z, old);
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
                 }
@@ -1784,6 +1824,8 @@ impl World {
             } => {
                 let before = decompress_chunk_map(before_z);
                 for (ck, col_opt) in before {
+                    reverted_voxels +=
+                        Self::diff_chunk_voxels(self.chunks.get(&ck), col_opt.as_ref());
                     match col_opt {
                         Some(col) => {
                             self.chunks.insert(ck, col);
@@ -1825,7 +1867,7 @@ impl World {
         self.revision = self.revision.wrapping_add(1);
         self.last_diff_summary = None;
         self.last_diff_rev = 0;
-        Some((label, self.expand_dirty(dirty)))
+        Some((label, reverted_voxels, self.expand_dirty(dirty)))
     }
 
     /// Scoped partial undo by operation label (`exact` match first, then case-insensitive substring).
@@ -1849,16 +1891,7 @@ impl World {
             })?;
 
         if idx + 1 == self.undo_stack.len() {
-            let (lbl, dirty) = self.undo()?;
-            let reverted = self
-                .redo_stack
-                .last()
-                .map(|r| match r {
-                    TxRecord::BlockDeltas { deltas, .. } => deltas.len(),
-                    TxRecord::CompressedSnapshots { .. } => dirty.len() * 64,
-                })
-                .unwrap_or(0);
-            return Some((lbl, reverted, dirty));
+            return self.undo_with_count();
         }
 
         let rec = self.undo_stack[idx].clone();

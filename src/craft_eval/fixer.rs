@@ -205,6 +205,7 @@ pub fn is_auto_fixable_code(code: &str) -> bool {
             | "MONOTONE_WALL_NO_WEATHERING"
             | "FLAT_MONOLITHIC_WALL"
             | "UNREACHABLE_SEALED_INTERIOR"
+            | "UNREACHABLE_UPPER_FLOOR"
             | "LOW_LIGHTING"
             | "DARK_INTERIOR"
     )
@@ -665,6 +666,247 @@ fn carve_verified_door_candidate(
     (changed, tx_dirty)
 }
 
+#[derive(Debug, Clone)]
+struct UpperAccessCandidate {
+    x: i32,
+    z: i32,
+    lower_y: i32,
+    upper_y: i32,
+    backing_x: i32,
+    backing_z: i32,
+    ladder_facing: &'static str,
+    needs_backing_post: bool,
+    priority: i32,
+}
+
+fn is_fragile_or_glazing(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    let bn = world.palette.vis(id).base_name.as_str();
+    bn.contains("glass")
+        || bn.ends_with("_door")
+        || bn.ends_with("_pane")
+        || bn.ends_with("_lantern")
+        || bn == "lantern"
+        || bn.contains("torch")
+        || bn.ends_with("_lamp")
+}
+
+fn is_passable_air_for_ladder(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return true;
+    }
+    let vis = world.palette.vis(id);
+    if vis.is_water || matches!(vis.shape, crate::palette::BlockShape::Fluid { .. }) {
+        return false;
+    }
+    let bn = vis.base_name.as_str();
+    bn.ends_with("_door")
+        || bn.ends_with("_fence_gate")
+        || bn == "ladder"
+        || matches!(
+            vis.shape,
+            crate::palette::BlockShape::Carpet
+                | crate::palette::BlockShape::Torch
+                | crate::palette::BlockShape::WallTorch { .. }
+                | crate::palette::BlockShape::Sign { .. }
+                | crate::palette::BlockShape::Banner { .. }
+        )
+}
+
+fn is_standable_cell(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let floor_id = world.get_id(x, y - 1, z);
+    if floor_id == 0 || is_passable_air_for_ladder(world, x, y - 1, z) {
+        return false;
+    }
+    let fvis = world.palette.vis(floor_id);
+    if fvis.is_water || fvis.base_name.ends_with("_leaves") {
+        return false;
+    }
+    is_passable_air_for_ladder(world, x, y, z) && is_passable_air_for_ladder(world, x, y + 1, z)
+}
+
+/// Find interior vertical ladder hatch candidates connecting an unreachable upper story chamber
+/// (`upper_bounds = [rx0, ry0, rz0, rx1, ry1, rz1]`) down to a standable lower floor directly
+/// beneath it, preferring existing solid full-cube interior walls as backing and never carving
+/// glazing, doors, or light fixtures.
+fn find_upper_floor_access_candidates(
+    world: &World,
+    upper_bounds: [i32; 6],
+    global_bounds: [i32; 6],
+) -> Vec<UpperAccessCandidate> {
+    let [rx0, ry0, rz0, rx1, _ry1, rz1] = upper_bounds;
+    let upper_y = ry0;
+    let min_lower = (upper_y - 10).max(global_bounds[1] + 1);
+    let max_lower = upper_y - 2;
+    if min_lower > max_lower {
+        return Vec::new();
+    }
+
+    // Cardinal backing offset -> ladder facing toward `(x, z)`
+    let dirs: [(i32, i32, &'static str); 4] = [
+        (0, -1, "south"), // wall to north (z-1) => ladder faces south
+        (0, 1, "north"),  // wall to south (z+1) => ladder faces north
+        (-1, 0, "east"),  // wall to west  (x-1) => ladder faces east
+        (1, 0, "west"),   // wall to east  (x+1) => ladder faces west
+    ];
+
+    let mut out: Vec<UpperAccessCandidate> = Vec::new();
+    for z in rz0..=rz1 {
+        for x in rx0..=rx1 {
+            if !is_standable_cell(world, x, upper_y, z) {
+                continue;
+            }
+            // Locate nearest standable lower floor directly under `(x, upper_y, z)`
+            let mut found_lower: Option<i32> = None;
+            for ly in (min_lower..=max_lower).rev() {
+                if is_standable_cell(world, x, ly, z) {
+                    found_lower = Some(ly);
+                    break;
+                }
+            }
+            let Some(lower_y) = found_lower else {
+                continue;
+            };
+            // Never carve glazing/doors/lights in the vertical hatch column
+            let mut fragile_in_shaft = false;
+            for wy in lower_y..=(upper_y + 1) {
+                if is_fragile_or_glazing(world, x, wy, z) {
+                    fragile_in_shaft = true;
+                    break;
+                }
+            }
+            if fragile_in_shaft {
+                continue;
+            }
+
+            // Require at least one adjacent standable upper-floor step-off AND lower-floor approach
+            for &(bdx, bdz, facing) in &dirs {
+                let bx = x + bdx;
+                let bz = z + bdz;
+                let has_upper_exit = dirs.iter().any(|&(dx, dz, _)| {
+                    (dx != bdx || dz != bdz) && is_standable_cell(world, x + dx, upper_y, z + dz)
+                });
+                let has_lower_entry = dirs.iter().any(|&(dx, dz, _)| {
+                    (dx != bdx || dz != bdz) && is_standable_cell(world, x + dx, lower_y, z + dz)
+                });
+                if !has_upper_exit || !has_lower_entry {
+                    continue;
+                }
+
+                // Check whether `(bx, lower_y..=upper_y-1, bz)` is ALREADY a solid full-cube wall
+                let mut existing_solid_wall = true;
+                let mut backing_has_fragile = false;
+                for wy in lower_y..=(upper_y - 1) {
+                    let bid = world.get_id(bx, wy, bz);
+                    if bid == 0 {
+                        existing_solid_wall = false;
+                    } else {
+                        if is_fragile_or_glazing(world, bx, wy, bz) {
+                            backing_has_fragile = true;
+                            existing_solid_wall = false;
+                        } else if world.palette.vis(bid).shape
+                            != crate::palette::BlockShape::FullCube
+                        {
+                            existing_solid_wall = false;
+                        }
+                    }
+                }
+                if backing_has_fragile {
+                    continue;
+                }
+
+                // If we'd need to place a backing post, only allow it when the backing column
+                // sits inside the room footprint and has solid support below `lower_y`
+                let needs_post = !existing_solid_wall;
+                if needs_post {
+                    let inside_footprint = bx >= rx0 && bx <= rx1 && bz >= rz0 && bz <= rz1;
+                    let supported_below = is_solid_non_air(world, bx, lower_y - 1, bz);
+                    if !inside_footprint || !supported_below {
+                        continue;
+                    }
+                }
+
+                // Prefer corners/edges along existing solid walls (higher priority = tried first)
+                let dist_edge = (x - rx0).min(rx1 - x).min(z - rz0).min(rz1 - z);
+                let priority = (if existing_solid_wall { 100 } else { 20 }) - dist_edge * 4;
+                out.push(UpperAccessCandidate {
+                    x,
+                    z,
+                    lower_y,
+                    upper_y,
+                    backing_x: bx,
+                    backing_z: bz,
+                    ladder_facing: facing,
+                    needs_backing_post: needs_post,
+                    priority,
+                });
+            }
+        }
+    }
+
+    out.sort_by(|a, b| {
+        b.priority
+            .cmp(&a.priority)
+            .then_with(|| a.z.cmp(&b.z))
+            .then_with(|| a.x.cmp(&b.x))
+    });
+    // Keep up to 6 spatially distinct column candidates
+    let mut picked: Vec<UpperAccessCandidate> = Vec::new();
+    for c in out {
+        if picked.len() >= 6 {
+            break;
+        }
+        if picked
+            .iter()
+            .all(|p| (p.x - c.x).abs() + (p.z - c.z).abs() >= 2)
+        {
+            picked.push(c);
+        }
+    }
+    picked
+}
+
+fn install_upper_floor_ladder(
+    world: &mut World,
+    cand: &UpperAccessCandidate,
+) -> (usize, HashSet<(i32, i32)>) {
+    world.begin_tx("ouranix_fix:UNREACHABLE_UPPER_FLOOR", false);
+    let ladder_id = world
+        .palette
+        .get_or_insert(&format!("ladder[facing={}]", cand.ladder_facing));
+    let post_id = world.palette.get_or_insert("stripped_spruce_log");
+    let mut changed = 0usize;
+
+    if cand.needs_backing_post {
+        for wy in cand.lower_y..=(cand.upper_y - 1) {
+            if world.get_id(cand.backing_x, wy, cand.backing_z) != post_id {
+                world.set_id(cand.backing_x, wy, cand.backing_z, post_id);
+                changed += 1;
+            }
+        }
+    }
+    for wy in cand.lower_y..=(cand.upper_y - 1) {
+        if world.get_id(cand.x, wy, cand.z) != ladder_id {
+            world.set_id(cand.x, wy, cand.z, ladder_id);
+            changed += 1;
+        }
+    }
+    // Ensure 2-block headroom above the upper floor hatch
+    for wy in cand.upper_y..=(cand.upper_y + 1) {
+        if world.get_id(cand.x, wy, cand.z) != 0 {
+            world.set_id(cand.x, wy, cand.z, 0);
+            changed += 1;
+        }
+    }
+
+    let tx_dirty = world.commit_tx();
+    (changed, tx_dirty)
+}
+
 /// Execute closed-loop defect repair on `world`, returning `(dirty_chunks, report)`.
 pub fn run_craft_fix(
     world: &mut World,
@@ -921,7 +1163,9 @@ pub fn run_craft_fix(
                 },
             );
             dirty.extend(res_dirty);
-            let sealed = res_rep.roof_leaks_sealed + res_rep.seam_leaks_sealed;
+            let sealed = res_rep.roof_leaks_sealed
+                + res_rep.seam_leaks_sealed
+                + res_rep.junction_cavities_filled;
             let conn = res_rep.stairs_joined
                 + res_rep.walls_connected
                 + res_rep.mod_blocks_connected
@@ -1153,6 +1397,108 @@ pub fn run_craft_fix(
                 let verify_all = run_craft_audit(world, &bounds_arg)?;
                 if has_blocking_code(&verify_all, "UNREACHABLE_SEALED_INTERIOR") {
                     sealed_fix_failed_reason = Some("manual_door_required".to_string());
+                }
+            }
+        }
+    }
+
+    // 5b. UNREACHABLE_UPPER_FLOOR: closed-loop interior vertical ladder/hatch fixer connecting
+    //     unreachable upper stories down to a reachable lower floor, with re-audit & rollback!
+    if wants("UNREACHABLE_UPPER_FLOOR") && present_codes.contains("UNREACHABLE_UPPER_FLOOR") {
+        let mut upper_boxes: Vec<[i32; 6]> =
+            before_audit["spatial_audit"]["unreachable_floor_bounds"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| {
+                            let a = v.as_array()?;
+                            if a.len() == 6 {
+                                Some([
+                                    a[0].as_i64()? as i32,
+                                    a[1].as_i64()? as i32,
+                                    a[2].as_i64()? as i32,
+                                    a[3].as_i64()? as i32,
+                                    a[4].as_i64()? as i32,
+                                    a[5].as_i64()? as i32,
+                                ])
+                            } else {
+                                None
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+        // Sort bottom-to-top so multi-story buildings (Floor 2, then Floor 3...) connect upward in sequence!
+        upper_boxes.sort_by_key(|b| b[1]);
+        upper_boxes.truncate(8);
+
+        if req.dry_run {
+            for ub in &upper_boxes {
+                let cands = find_upper_floor_access_candidates(world, *ub, eff_bounds);
+                for c in &cands {
+                    sealed_candidates_out.push([c.x, c.upper_y, c.z]);
+                }
+                if let Some(first) = cands.first() {
+                    actions.push(FixActionApplied {
+                        defect_code: "UNREACHABLE_UPPER_FLOOR".to_string(),
+                        voxels_changed: ((first.upper_y - first.lower_y).max(1) as usize) * 2,
+                        summary: format!(
+                            "[预览] 将在室内 ({}, {}..{}, {}) 开设 1×1 楼板梯井并沿实体墙/立柱安装爬梯连通上层房间",
+                            first.x, first.lower_y, first.upper_y, first.z
+                        ),
+                        sample_pos: Some([first.x, first.upper_y, first.z]),
+                    });
+                }
+            }
+        } else if !upper_boxes.is_empty() {
+            let mut prev_unreach = upper_boxes.len();
+            let mut any_unresolved = false;
+            for ub in &upper_boxes {
+                let cands = find_upper_floor_access_candidates(world, *ub, eff_bounds);
+                for c in &cands {
+                    sealed_candidates_out.push([c.x, c.upper_y, c.z]);
+                }
+                let mut floor_resolved = false;
+                for cand in &cands {
+                    let (changed, tx_dirty) = install_upper_floor_ladder(world, cand);
+                    let check_audit = run_craft_audit(world, &bounds_arg)?;
+                    let now_unreach = check_audit["spatial_audit"]["unreachable_upper_floors_count"]
+                        .as_u64()
+                        .unwrap_or(0) as usize;
+                    if now_unreach < prev_unreach
+                        || !has_blocking_code(&check_audit, "UNREACHABLE_UPPER_FLOOR")
+                    {
+                        dirty.extend(tx_dirty);
+                        prev_unreach = now_unreach;
+                        actions.push(FixActionApplied {
+                            defect_code: "UNREACHABLE_UPPER_FLOOR".to_string(),
+                            voxels_changed: changed,
+                            summary: format!(
+                                "已在室内 ({}, {}..{}, {}) 开设楼板梯井并安装附墙爬梯，复检已连通上层楼面",
+                                cand.x, cand.lower_y, cand.upper_y, cand.z
+                            ),
+                            sample_pos: Some([cand.x, cand.upper_y, cand.z]),
+                        });
+                        floor_resolved = true;
+                        break;
+                    } else if let Some((_lbl, undo_dirty)) = world.undo() {
+                        dirty.extend(undo_dirty);
+                    } else {
+                        eprintln!(
+                            "[Ouranix] fixer rollback warning: world.undo() returned None after failed upper-floor ladder trial"
+                        );
+                    }
+                }
+                if !floor_resolved {
+                    any_unresolved = true;
+                }
+            }
+            if any_unresolved || prev_unreach > 0 {
+                let final_check = run_craft_audit(world, &bounds_arg)?;
+                if has_blocking_code(&final_check, "UNREACHABLE_UPPER_FLOOR")
+                    && sealed_fix_failed_reason.is_none()
+                {
+                    sealed_fix_failed_reason = Some("manual_stairs_required".to_string());
                 }
             }
         }
@@ -1684,5 +2030,75 @@ mod tests {
         assert_eq!(post["metrics"]["roof_pinholes"], json!(0));
         assert_eq!(post["metrics"]["eave_overhang_gaps"], json!(0));
         assert_eq!(post["metrics"]["wall_ceiling_seams"], json!(0));
+    }
+
+    #[test]
+    fn test_unreachable_upper_floor_blocks_pass_and_ouranix_fix_installs_access() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        crate::ops::op_sculpt_terrain(
+            &mut w,
+            &json!({ "cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63 }),
+        );
+        w.record_part_from_last_tx("site_ground", "sculpt_terrain", "flat");
+        // Explicitly disable stairs (`stairs: false`) on a 2-story hall_box to simulate a broken upper floor
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box",
+                "preset": "livable",
+                "floors": 2,
+                "stairs": false,
+                "cx": 0, "y": 64, "cz": 0
+            }),
+        )
+        .unwrap();
+        w.record_part_from_last_tx("two_story_no_stairs", "build_structure", "hall_box");
+        let _ = crate::resolve::resolve_world(&mut w, None, true, true, true);
+
+        let pre = run_craft_audit(&w, &json!({})).unwrap();
+        assert_ne!(
+            pre["verdict"], "PASS",
+            "2-story building without stairs MUST NOT PASS audit_craft: {}",
+            pre
+        );
+        assert!(
+            has_blocking_code(&pre, "UNREACHABLE_UPPER_FLOOR"),
+            "Expected blocking UNREACHABLE_UPPER_FLOOR defect: {}",
+            pre["blocking_defects"]
+        );
+
+        let (dirty, rep) = run_craft_fix(
+            &mut w,
+            &CraftFixReq {
+                defect_code: Some("UNREACHABLE_UPPER_FLOOR".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            rep.ok && rep.fixed_count >= 1 && rep.total_voxels_changed > 0 && !dirty.is_empty(),
+            "ouranix_fix(UNREACHABLE_UPPER_FLOOR) must succeed and install vertical access: {:?}",
+            rep
+        );
+
+        let post = run_craft_audit(&w, &json!({})).unwrap();
+        assert!(
+            !has_blocking_code(&post, "UNREACHABLE_UPPER_FLOOR"),
+            "Post-fix audit MUST clear UNREACHABLE_UPPER_FLOOR: {}",
+            post["blocking_defects"]
+        );
+        let pre_att = pre["metrics"]["attachment_violation_count"]
+            .as_u64()
+            .unwrap_or(0);
+        let post_att = post["metrics"]["attachment_violation_count"]
+            .as_u64()
+            .unwrap_or(99);
+        assert!(
+            post_att <= pre_att,
+            "Installed ladder must have valid solid wall backing (added 0 attachment violations): pre={} post={}",
+            pre_att,
+            post_att
+        );
     }
 }

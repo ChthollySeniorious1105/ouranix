@@ -149,7 +149,6 @@ Ouranix is optimized for **AI-agent developers, server admins, map makers, and t
 | Local NL-to-`.litematic` generator from imported terrain schematics with guided previews | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0` (Open-source Python) | Import terrain schematics, describe single buildings or clusters in natural language, preview construction steps, and export `.litematic` |
 | Build directly inside a live Minecraft world without switching to external MCP/CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT` (Open-source NeoForge `1.21.1` mod) | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft |
 | Dedicated 3D architectural workbench & agent workflow | [Archivox](https://github.com/ariamather/Archivox) | Closed-source workbench | 3D Minecraft building workbench and agent-assisted workflow |
-| Zero local install — open a browser and generate builds directly | [PixelBuilder (像素景构)](https://pixelbuilder.cn/) | Hosted commercial web platform | Hosted web AI creation platform with zero local setup or MCP configuration |
 
 *Independent community directory — no sponsorship, affiliation, or ranking; descriptions follow each project's public repository and documentation.*
 

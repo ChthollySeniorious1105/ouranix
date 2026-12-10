@@ -149,7 +149,6 @@ Ouranix 主要面向需要**确定性体素编译、独立物理验收、原子�
 | 导入地形投影后用自然语言生成单体或建筑群 `.litematic` 投影 | [梦绘（menghuigit）](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0`（开源 Python 本地生成器） | 聚焦导入地形后的自然语言建筑生成（中式/中世纪/现代）与可选施工打样，输出 `.litematic` |
 | 直接在游戏内边玩边建，不想切出到外部 MCP / CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT`（开源 NeoForge `1.21.1` 模组） | 游戏内独立模组，在运行中的 Minecraft 世界里直接进行 AI 辅助建筑规划与施工 |
 | 偏好专用 3D 建筑工作台与 Agent 协作体验 | [Archivox](https://github.com/ariamather/Archivox) | 闭源工作台 | 面向 Minecraft 建筑的 3D 工作台交互与 Agent 工作流 |
-| 不想做任何本地安装或 MCP 配置，打开网页直接体验 | [像素景构（PixelBuilder）](https://pixelbuilder.cn/) | 托管式商业 Web 平台 | 浏览器即用的在线 AI 建筑创作平台，零本地部署门槛 |
 
 *注：以上为独立社区生态索引，无任何商业赞助、关联合作或排名含义；各项目定位均按其公开仓库与文档如实整理。*
 

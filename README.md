@@ -39,7 +39,7 @@ The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live
 <summary>Build from Source & Headless CLI (doctor / diag / replay / audit / render / export)</summary>
 
 ```bash
-# Requires Rust 1.89+ (Edition 2024); frontend assets are embedded in the binary (no Node.js needed)
+# Requires Rust 1.89+ (Edition 2024); Cargo embeds the committed frontend assets (no Node.js needed)
 cargo build --release --locked --bin ouranix
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
@@ -60,6 +60,16 @@ python scripts/verify_web.py --host 127.0.0.1 --port 7870
 
 # 20-task multi-agent & human-preference (decision_choices.jsonl) evaluation harness (supports external blind --suite <dir>)
 python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
+```
+
+When editing the frontend, modify `web/ts/` and commit the generated `web/js/` files together:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev                          # Start Rust + Vite with live reload
+pnpm typecheck                    # Type-check only without emitting JS
+pnpm build:web && pnpm check:web  # Emit JS and verify outputs byte-for-byte
+pnpm build                        # Build frontend and embedded Rust release binary
 ```
 
 Development checks and release packaging (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)):

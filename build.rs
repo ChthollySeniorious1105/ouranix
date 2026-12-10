@@ -2,24 +2,21 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn collect_web_files(dir: &Path, dirs: &mut Vec<PathBuf>, files: &mut Vec<PathBuf>) {
-    dirs.push(dir.to_path_buf());
-    for entry in fs::read_dir(dir).expect("read web assets") {
-        let entry = entry.expect("read web entry");
-        let kind = entry.file_type().expect("read web file type");
-        if entry.file_name().to_string_lossy().starts_with('.') {
-            continue;
+fn collect_web_files(path: &Path, files: &mut Vec<PathBuf>) {
+    let kind = fs::symlink_metadata(path)
+        .unwrap_or_else(|error| panic!("Missing web asset {path:?}: {error}"))
+        .file_type();
+    if kind.is_dir() {
+        for entry in fs::read_dir(path).expect("read web assets") {
+            let entry = entry.expect("read web entry");
+            if !entry.file_name().to_string_lossy().starts_with('.') {
+                collect_web_files(&entry.path(), files);
+            }
         }
-        if kind.is_dir() {
-            collect_web_files(&entry.path(), dirs, files);
-        } else if kind.is_file() {
-            files.push(entry.path());
-        } else {
-            panic!(
-                "Web assets must be regular files, not symlinks: {:?}",
-                entry.path()
-            );
-        }
+    } else if kind.is_file() {
+        files.push(path.to_path_buf());
+    } else {
+        panic!("Web assets must be regular files, not symlinks: {path:?}");
     }
 }
 
@@ -30,20 +27,13 @@ fn main() {
     if env::var_os("CARGO_FEATURE_EMBED_WEB").is_some() {
         let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"));
         let web = root.join("web");
-        let mut dirs = Vec::new();
         let mut files = Vec::new();
-        collect_web_files(&web, &mut dirs, &mut files);
-        dirs.sort();
-        files.sort();
-        for dir in dirs {
-            let rel = dir
-                .strip_prefix(&root)
-                .unwrap()
-                .to_str()
-                .expect("UTF-8 web dir")
-                .replace('\\', "/");
-            println!("cargo:rerun-if-changed={rel}");
+        // Cargo watches directories recursively. Watch the runtime roots, not TS sources or Vite caches.
+        for name in ["index.html", "manual.html", "studio.css", "js", "vendor"] {
+            println!("cargo:rerun-if-changed=web/{name}");
+            collect_web_files(&web.join(name), &mut files);
         }
+        files.sort();
         for file in files {
             let name = file
                 .strip_prefix(&web)
@@ -51,7 +41,6 @@ fn main() {
                 .to_str()
                 .expect("UTF-8 web filename")
                 .replace('\\', "/");
-            println!("cargo:rerun-if-changed=web/{name}");
             source.push_str(&format!(
                 "{name:?} => Some(include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {relative:?}))),\n",
                 relative = format!("/web/{name}")

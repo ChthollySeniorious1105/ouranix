@@ -8,6 +8,9 @@ on:
   workflow_dispatch:
 
 jobs:
+  frontend:
+    uses: ./.github/workflows/web.yml
+
   check-and-test:
     name: Build & Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

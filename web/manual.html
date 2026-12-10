@@ -55,6 +55,8 @@
     --ore-red-top: #E05A5A;
     --ore-red-bot: #8F2222;
 
+    --ore-motion: 160ms;
+    --ore-ease: cubic-bezier(.2, .7, .25, 1);
     --font-ui: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
     --font-mono: "Cascadia Mono", "JetBrains Mono", "Consolas", "SFMono-Regular", monospace;
   }
@@ -134,7 +136,7 @@
     cursor: pointer; user-select: none;
     border: 2px solid var(--ore-border);
     margin-bottom: 4px;
-    transition: background-color 0.06s linear;
+    transition: background-color var(--ore-motion), transform 100ms var(--ore-ease);
     white-space: nowrap;
   }
   .ore-btn:active { transform: translateY(4px); box-shadow: none !important; }
@@ -221,7 +223,7 @@
 
   .ore-main { padding: 20px 24px 48px; min-width: 0; }
   .ore-page { display: none; }
-  .ore-page.active { display: block; animation: orePop 0.1s steps(3); }
+  .ore-page.active { display: block; animation: orePop var(--ore-motion) var(--ore-ease); }
   @keyframes orePop {
     from { opacity: 0.45; transform: translateY(3px); }
     to { opacity: 1; transform: translateY(0); }
@@ -436,7 +438,12 @@
     box-shadow: inset 0 2px 0 var(--ore-green-top);
   }
   .ore-faq-a { display: none; padding: 12px 14px; background: var(--ore-well); color: var(--ore-ink-2); font-size: 13px; }
-  .ore-faq-item.open .ore-faq-a { display: block; }
+  .ore-faq-item.open .ore-faq-a { display: block; animation: orePop var(--ore-motion) var(--ore-ease); }
+  .ore-faq-q .ui-ico { transition: transform var(--ore-motion) var(--ore-ease); }
+  .ore-faq-q[aria-expanded="true"] .ui-ico { transform: rotate(180deg); }
+  .ore-nav-btn, .rail-tile, .ore-faq-q, .ore-input { transition: background-color var(--ore-motion), border-color var(--ore-motion); }
+  :is(button, a, input, select, summary):focus-visible { outline: 2px solid #a5f3a0; outline-offset: 2px; }
+  #btnSoundToggle[aria-pressed="true"] { color: #b7f4a2; }
 
   /* Toast */
   .ore-toast {
@@ -445,12 +452,15 @@
     box-shadow: 0 0 0 2px var(--ore-border), 0 6px 0 rgba(0,0,0,0.55);
     padding: 10px 16px; display: none; align-items: center; gap: 10px; max-width: 380px;
   }
-  .ore-toast.show { display: flex; animation: orePop 0.1s steps(3); }
+  .ore-toast.show { display: flex; animation: orePop var(--ore-motion) var(--ore-ease); }
   .ore-toast-title { font-size: 12px; font-weight: 800; color: #F8D365; }
   .ore-toast-msg { font-size: 13px; color: #FFFFFF; font-weight: 600; }
 
+  @media (min-width: 961px) {
+    .ore-sidebar { position: sticky; top: var(--guide-header, 66px); align-self: start; max-height: calc(100dvh - var(--guide-header, 66px)); overflow-y: auto; }
+  }
   @media (max-width: 960px) {
-    .ore-shell { grid-template-columns: 1fr; }
+    .ore-shell { grid-template-columns: minmax(0, 1fr); }
     .ore-sidebar {
       flex-direction: row; overflow-x: auto;
       border-right: none; border-bottom: 3px solid var(--ore-border); padding: 8px;
@@ -461,21 +471,27 @@
     .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
+    .ore-topbar { position: static; }
+    .ore-top-actions { gap: 4px; }
     .ore-main { padding: 12px 12px 40px; }
     .grid-2, .grid-3, .grid-4, .cmp-box { grid-template-columns: 1fr; }
   }
   .ui-ico { width: 15px; height: 15px; display: inline-block; flex-shrink: 0; vertical-align: -2.5px; margin-right: 4px; fill: none; stroke: currentColor; }
+  .ore-icon-btn .ui-ico, #btnSoundToggle .ui-ico { margin: 0; }
+  .ore-icon-btn, #btnSoundToggle { min-width: 32px; min-height: 30px; }
   .ore-h1 .ui-ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .ore-btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <svg id="ouranixIconSprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
   <defs>
     <!-- Viewport & Navigation -->
-    <symbol id="ico-orbit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3.2"/>
-      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(-24 12 12)"/>
-      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(24 12 12)" stroke-opacity="0.55"/>
+    <symbol id="ico-rail-fold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4v16m11-14-6 6 6 6"/>
     </symbol>
     <symbol id="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="4"/>
@@ -800,7 +816,7 @@
     <button class="ore-btn ore-btn-purple ore-btn-sm" data-click="switchPage" data-click-args="[&quot;weak&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 弱模型模式</button>
     <button class="ore-btn ore-btn-green ore-btn-sm" data-click="switchPage" data-click-args="[&quot;prompts&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 提示词必读注意</button>
     <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="switchPage" data-click-args="[&quot;features&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 微扰模拟器</button>
-    <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnSoundToggle" data-click="toggleSound"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sound-off"/></svg> 音效：关</button>
+    <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnSoundToggle" aria-label="界面音效" title="开启音效" aria-pressed="false" data-click="toggleSound"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sound-off"/></svg></button>
     <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnLangToggle" data-i18n-skip="1" title="切换界面语言为英文 (Switch UI to English)" aria-label="Switch to English" data-click="toggleStudioLanguage"><svg class="ui-ico" aria-hidden="true"><use href="#ico-globe"/></svg> <span id="btnLangToggleText">EN</span></button>
   </div>
 </header>
@@ -810,11 +826,11 @@
 
   <aside class="ore-sidebar" role="navigation" aria-label="手册导航">
     <div class="ore-nav-section-lbl">部署与接入</div>
-    <button class="ore-nav-btn active" data-page="setup" data-click="switchPage" data-click-args="[&quot;setup&quot;]">
+    <button class="ore-nav-btn active" aria-current="page" data-page="setup" data-click="switchPage" data-click-args="[&quot;setup&quot;]">
       <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg></span><span>启动与 MCP 接入</span>
     </button>
     <button class="ore-nav-btn" data-page="weak" data-click="switchPage" data-click-args="[&quot;weak&quot;]">
-      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg></span><span>弱模型 Pure-TCP</span><span class="ore-nav-badge">TCP</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg></span><span>弱模型 Pure-TCP</span>
     </button>
     <button class="ore-nav-btn" data-page="prompts" data-click="switchPage" data-click-args="[&quot;prompts&quot;]">
       <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg></span><span>提示词与注意事项</span><span class="ore-nav-badge">必读</span>
@@ -830,7 +846,7 @@
 
     <div class="ore-nav-section-lbl">速查与排错</div>
     <button class="ore-nav-btn" data-page="tools" data-click="switchPage" data-click-args="[&quot;tools&quot;]">
-      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式 & 51 工具</span><span class="ore-nav-badge">51</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式与工具速查</span>
     </button>
     <button class="ore-nav-btn" data-page="faq" data-click="switchPage" data-click-args="[&quot;faq&quot;]">
       <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg></span><span>常见问题与排错</span>
@@ -877,7 +893,7 @@
         <div id="osGuideWin">
           <p style="margin:0 0 10px;color:var(--ore-ink-2);">满血版双击 <code>start_ouranix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>）；弱模型专用双击 <code>start_ouranix_weak.bat</code>；或在终端运行：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe serve --port 7860 --tcp-port 7861&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe serve --port 7860 --tcp-port 7861&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre># 满血模式（默认仅限本机访问，同时开放 Pure-TCP :7861）：
 .\ouranix.exe serve --port 7860 --tcp-port 7861
 # 弱模型默认模式（/mcp 默认返回 14 工具 Weak，仍可 ?profile=full 覆盖）：
@@ -891,7 +907,7 @@
         <div id="osGuideMac" style="display:none;">
           <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>（弱模型双击 <code>start_ouranix_weak.command</code>），也可在终端运行 <code>./start_ouranix.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command &amp;&amp; ./start_ouranix.sh&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command &amp;&amp; ./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>xattr -dr com.apple.quarantine .
 chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
 ./start_ouranix.sh
@@ -902,7 +918,7 @@ chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
         <div id="osGuideLinux" style="display:none;">
           <p style="margin:0 0 10px;color:var(--ore-ink-2);">解压 <code>Ouranix-v&lt;版本&gt;-linux-x64.tar.gz</code>（glibc 2.35+），在终端运行启动器。有 GPU 时使用 Vulkan，无头环境可禁用自动打开浏览器：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;./start_ouranix.sh&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>./start_ouranix.sh
 # 或弱模型默认模式：
 ./start_ouranix_weak.sh
@@ -955,7 +971,7 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
           </div>
         </div>
         <div class="ore-code-wrap">
-          <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" data-click="copyGeneratedMcp"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制配置</button>
+          <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyGeneratedMcp" title="复制配置" aria-label="复制配置"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
           <pre id="mcpCodeOut"></pre>
         </div>
         <div style="margin-top:8px;font-size:12px;color:var(--ore-ink-muted);">
@@ -1045,7 +1061,7 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
       <div class="ore-panel">
         <div class="ore-panel-head">
           <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> OuranixTCP 标准控制流模板（零依赖标准库）</h1>
-          <button class="ore-btn ore-btn-green ore-btn-sm" data-click="copyText" data-click-args="[&quot;$elText:tcpSamplePre&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制 Python 模板</button>
+          <button class="ore-btn ore-btn-green ore-btn-sm" data-click="copyText" data-click-args="[&quot;$elText:tcpSamplePre&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg> 复制 Python 模板</button>
         </div>
         <div class="ore-code-wrap">
           <pre id="tcpSamplePre">from ouranix_tcp import OuranixTCP
@@ -1401,7 +1417,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       </div>
     </section>
 
-    <!-- ==================== PAGE 5: EXPORTS & 51 TOOLS ==================== -->
+    <!-- ==================== PAGE 5: EXPORTS & MCP TOOLS ==================== -->
     <section class="ore-page" id="page-tools">
       <div class="ore-panel">
         <div class="ore-panel-head">
@@ -1426,7 +1442,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 51 个原生 MCP 工具实时检索</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> MCP 工具检索</h1>
           <span class="ore-tag ore-tag-green" id="toolCountBadge">显示 51 / 51</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -1448,7 +1464,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     <section class="ore-page" id="page-faq">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg> 常见问题与排错（点击展开）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg> 常见问题与排错</h1>
         </div>
         <div id="faqList"></div>
       </div>

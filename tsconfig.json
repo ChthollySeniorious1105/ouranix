@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "legacy",
+    "newLine": "lf",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "rootDir": "./web/ts",
+    "outDir": "./web/js",
+    "strict": true,
+    "noImplicitAny": true,
+    "useUnknownInCatchVariables": true,
+    "noEmitOnError": true,
+    "removeComments": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "three": ["./web/ts/three.d.ts"],
+      "three/addons/controls/OrbitControls.js": [
+        "./web/ts/orbit-controls.d.ts"
+      ],
+      "/js/*.js": ["./web/ts/*.ts"]
+    }
+  },
+  "include": ["web/ts/**/*.ts", "web/ts/**/*.d.ts"]
+}

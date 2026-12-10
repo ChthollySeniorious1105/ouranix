@@ -6,7 +6,7 @@
 | --- | --- |
 | **复跑者** | `@your-handle` |
 | **日期** | `YYYY-MM-DD` |
-| **Ouranix 版本 / Commit** | 例如 `v1.6.5` (`git rev-parse --short HEAD`) |
+| **Ouranix 版本 / Commit** | 例如 `v1.6.6` (`git rev-parse --short HEAD`) |
 | **题库** | `examples/tasks/suite_v1`（20 题）或 `tasks/` |
 | **模型名称** | 例如 `Claude Sonnet / GPT / DeepSeek / Qwen / Local` |
 | **接口与 Profile** | `MCP progressive (15/51)` / `MCP full (51)` / `Pure-TCP weak (14)` |

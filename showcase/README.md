@@ -1,6 +1,6 @@
 # Ouranix Community Showcase (`showcase/`)
 
-欢迎提交使用 Ouranix 制作的建筑实拍案例！不需要懂 Rust，只要有 **一张图 + 一段委托原文 + 明确署名与授权** 即可提交 PR。
+欢迎提交使用 Ouranix 制作的建筑实拍案例。不需要懂 Rust，只要有一张图、一段委托原文、明确署名和授权就能提 PR。
 
 ## 提交内容（缺一不可）
 

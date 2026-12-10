@@ -24,11 +24,11 @@
 
 ## 1. 产品概览与三种运行模式
 
-**Ouranix** 是纯原生 Rust 打造的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` GPU 计算**（离线光线追踪、水力侵蚀、地形生成与小地图，无独显可用 `--no-gpu` 自动切换多核 CPU Rayon 降级）、**CPU Rayon 区块网格化与几何/审计引擎**、**Ouranix Studio 实时 Three.js WebGL2 3D 协同视口**，以及面向不同能力 AI 模型的**双架构接入通道**。
+**Ouranix** 是原生 Rust 编写的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` GPU 计算**（离线光线追踪、水力侵蚀、地形生成和小地图，无独显可用 `--no-gpu` 切换到多核 CPU Rayon 降级）、**CPU Rayon 区块网格化与几何/审计引擎**、**Ouranix Studio 实时 Three.js WebGL2 3D 视口**，以及面向不同能力 AI 模型的**双架构接入通道**。
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，约 16 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖引擎侧多分支决策 `ouranix_design_choice`、宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、闭环修复 `ouranix_fix`、词块微扰与 375 微结构库 |
+| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，约 16 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖引擎侧多分支决策 `ouranix_design_choice`、宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、自动修复 `ouranix_fix`、词块微扰与 375 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 | **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个核心工具**（含 `ouranix_build_rotated` 及 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解，精简写入回执 `<= 1.5 KB`），自动注入中性几何默认值与结构完整性导出门禁 |
 
@@ -89,7 +89,7 @@ ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile prog
 #   --allow-remote    显式开启非本地（局域网/公网）访问：放宽 Host/Origin 本机校验，并在 --host 为默认 127.0.0.1 时自动绑定 0.0.0.0
 #   --auth-token <T>  可选访问口令（也支持环境变量 OURANIX_AUTH_TOKEN）；开启后 /mcp /sse /api/* /ws 与 TCP :7861 均需鉴权
 
-# 2. 环境一键体检 & 导出脱敏本地诊断包 & 确定性配方回放
+# 2. 环境体检 & 导出脱敏本地诊断包 & 确定性配方回放
 ouranix doctor [--json] [--port 7860] [--tcp-port 7861] [--no-gpu]
 ouranix diag [--out diag.zip] [--port 7860] [--token <SECRET>]
 ouranix replay <file.recipe.json> [--out exports/] [--export ouranix,litematic] [--render out.png] [--audit] [--strict]
@@ -232,7 +232,7 @@ url = "http://127.0.0.1:7860/mcp"
 
 ## 5. 完整模式（51 工具）核心功能与工作流
 
-### 5.1 标准渐进式建造闭环
+### 5.1 标准分阶段建造流程
 推荐让 AI 严格遵守 **“分阶段建 → 每阶段实拍验图 → 审图修错 → 最终全量审计导出”** 的渐进工作流（切忌盲写几百行代码不看图）：
 1. **立意与微扰**：调用 `ouranix_template(action="perturb_prompt")` 与 `study_cluster` 学习家族共性（不照搬体素），调用 `ouranix_replace_blocks(solve_palette_only=true)` 求解和谐色板。
 2. **地形与勘测**：`ouranix_sculpt_terrain` / `erode_terrain` / `terrain_brush` 造地，用 `ouranix_survey_map(include_constraints=true)` 与 `ouranix_query_surface` 锁定锚点标高，首拍验图。
@@ -255,7 +255,7 @@ url = "http://127.0.0.1:7860/mcp"
 | **地形植被 (6)** | `ouranix_sculpt_terrain`, `ouranix_erode_terrain`, `ouranix_terrain_brush`, `ouranix_sky_island`, `ouranix_scatter_forest`, `ouranix_set_biome` | GPU 地形/水力侵蚀、局部笔刷、浮空岛、真骨架生态造林与 4×4 生物群系 |
 | **建筑精雕 (10)** | `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart` | 全系参数化建筑/园林/中式/大建筑/内装编译器、3D 曲线放样、任意角度斜转、Rhai 400 万块与 2×/4× 子体素脚本、CIELAB 渐变风化、告示牌/旗帜/书架 NBT、3D 地图画 |
 | **微扰与资产库 (1)** | `ouranix_template` | `perturb_prompt` 词块微扰、`study_cluster` L2 共性学习、`study_library_cluster` L3 资产库学习、`seed_starter_library` 6 套种子、375 套微结构检索/预览/放置与复制粘贴 |
-| **审计修复与勘测 (8)** | `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、多维只读审计、幂等闭环自动修复（`ouranix_fix`）、表面探测、L0.5 坡度约束与 Lynch 五要素地图、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
+| **审计修复与勘测 (8)** | `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、多维只读审计、幂等自动修复（`ouranix_fix`）、表面探测、L0.5 坡度约束与 Lynch 五要素地图、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
 | **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（`vanilla`/`cinematic`/`multiscale`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
 | **协作撤销 (5)** | `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo` | 多 Agent 并行施工区域锁、全状态原子撤销/重做 |
 | **模组与实体 (6)** | `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities` | 模组 `.jar` 导入、按需 `paint_resource_pack`、L1 7 维 246 词典 + 368 维双语检索与 `family_cluster_summary`、按需展示实体 |
@@ -336,10 +336,10 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.export("my_weak_build", fmt="litematic", check=True)
 ```
 
-### 6.3 `audit_craft` 客观硬门禁、修复闭环与 Pure-TCP 最小契约字段
+### 6.3 `audit_craft` 客观硬门禁、自动修复与 Pure-TCP 最小契约字段
 Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `export(check=True)`）强制执行**导出前 `PASS` 硬门禁**：任何阻塞型缺陷（`blocking_defects` 非空）都会返回 `verdict="fail"` 或 `verdict="fixable"` 并阻断导出（需要导出半成品时可显式传 `check=False` 或切至默认 `/mcp`）。
 
-- **推荐闭环修复流程**：
+- **推荐修复顺序**：
   1. 运行 `ouranix_resolve_world` 自动对齐楼梯/墙体/栏杆/模组连接并补封基础漏缝；
   2. 运行 `ouranix_inspect_region(mode="audit_craft")`（或 Pure-TCP `audit_craft`）检出阻塞缺陷；
   3. 对可自动修复项调用 **`ouranix_fix`**（可传 `defect_code` 定向修复或 `"ALL"`，支持 `dry_run: true` 预览坐标；自动修复会内部复检，若 `UNREACHABLE_SEALED_INTERIOR` 经四面尝试仍无法打通将如实返回 `ok: false, reason: "manual_door_required"` 并附候选坐标）；
@@ -384,12 +384,12 @@ Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `expo
 | 📍 3D 标点与抠图 | **`Alt + 点击`** 方块表面插图钉并写返修意见，对 AI 说「看一下我的标记点」即可定点精修并自动核销；也支持两点框选抠图存库 |
 | ✂️ 实时 3D 剖切 | 沿 X/Y/Z 实时切开墙顶透视室内（纯视觉不破坏方块），一键导出乐高式逐层说明书 `.html` |
 | 🗺️ 2D 草图/高度图 | 手绘平面分区或上传灰度 PNG 高度图一键编译 3D 地形 |
-| 🧶 资源包热切换 | 上传 `16×/32×/64×` `.zip` 资源包秒级热生效，支持下载自绘资源包与一键还原原版 |
+| 🧶 资源包热切换 | 上传 `16×/32×/64×` `.zip` 资源包热切换生效，支持下载自绘资源包与一键还原原版 |
 | 🎨 3D 地图画工坊 | 上传任意图片生成真 3D 阶梯或省料压缩地图画 |
 | 📦 3D 资产库 | 浏览 `library/` 三级目录树 `.litematic` 资产，支持旋转、镜像、换肤左键落地 |
 | 🧩 模组 `.jar` 管理 | 上传/扫描 NeoForge/Fabric/Forge 模组 `.jar` 并与原版方块混搭 |
 | 📥 导入投影存档 | 拖入 `.litematic` / `.schem` / `.schematic` / `.nbt` 平移旋转叠加到当前世界 |
-| 🧭 卫星俯视地图 | 鸟瞰整图，点击任意坐标瞬间飞跃定位 |
+| 🧭 卫星俯视地图 | 鸟瞰整图，点击任意坐标直接跳转定位 |
 
 ### 7.3 渲染工坊 Pro（`🎬` / `ouranix_capture_camera`）
 - **原版验色（`quality="vanilla"`）**：正宗 MC 原版着色与方向光，无后处理滤镜干扰，最适合核对材质与方块色差。
@@ -403,7 +403,7 @@ Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `expo
 | 格式 | 推荐用途 | 触发方式 |
 | :--- | :--- | :--- |
 | **`.litematic`（v6 / v7）** | 配合 Litematica 投影模组在生存模式照着逐层搭建，兼容 MC `1.20.1`–`26.3` | Ouranix Studio 导出菜单 / `ouranix_export_litematic` / `c.export(..., fmt="litematic")` |
-| **乐高式逐层建造说明书 `.html`** | 单文件完全离线网页，逐层高亮方块坐标、朝向与本层材料表，无 Mod 纯手撸神器 | 剖切面板 / 导出菜单 / `ouranix_export_world(format="blueprint_html")` |
+| **乐高式逐层建造说明书 `.html`** | 单文件完全离线网页，逐层高亮方块坐标、朝向与本层材料表，不装 Mod 也能对照手建 | 剖切面板 / 导出菜单 / `ouranix_export_world(format="blueprint_html")` |
 | **生存材料总账 BOM（`.md` / `.csv` / `.json`）** | 统计全建筑精确材料数量并自动换算为组数（Stacks）与潜影盒数（Shulker Boxes） | 导出菜单 / `ouranix_export_world(format="bom_md")` |
 | **`.mca` 可玩 Java 存档 `.zip` & 原地补丁** | 解压放进 `.minecraft/saves/` 直接开玩；或指定 `patch_world_dir` + `backup=true` 无损原地写回老存档 | 导出菜单 / `ouranix_export_world(format="world")` |
 | **`.schem` / `.schematic`** | WorldEdit / FAWE / Axiom / Amulet 导入粘贴（`.schematic` 兼容 1.12.2） | 导出菜单 / `ouranix_export_schem` / `ouranix_export_schematic` |
@@ -477,7 +477,7 @@ ouranix serve --allow-remote --auth-token my_secret_token
 # 若部署在 Nginx/Caddy 反向代理或 SSH 隧道后方，显式保留回环绑定并启用可信代理 XFF 归因：
 ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token my_secret_token
 ```
-- 浏览器访问 Ouranix Studio：通过 `POST /api/auth/session`（JSON 体 `{"token":"my_secret_token"}`）直接写入 `HttpOnly` Cookie，或先带 `Authorization: Bearer my_secret_token` 调用 `POST /api/auth/exchange` 换取 60 秒一次性 `code`，再访问 `http://<服务器IP>:7860/?code=<one_time_code>` 自动兑换 Cookie 并 `303` 剥离 URL 参数（已彻底移除不安全的 `?token=` 查询参数登录）；
+- 浏览器访问 Ouranix Studio：通过 `POST /api/auth/session`（JSON 体 `{"token":"my_secret_token"}`）直接写入 `HttpOnly` Cookie，或先带 `Authorization: Bearer my_secret_token` 调用 `POST /api/auth/exchange` 换取 60 秒一次性 `code`，再访问 `http://<服务器IP>:7860/?code=<one_time_code>` 自动兑换 Cookie 并 `303` 剥离 URL 参数（已移除不安全的 `?token=` 查询参数登录）；
 - 远程 MCP 客户端：仅在请求头带 `Authorization: Bearer my_secret_token` 或 `X-Ouranix-Token: my_secret_token`；
 - 远程 Pure-TCP Python SDK：`OuranixTCP("<服务器IP>", 7861, token="my_secret_token")` 或 `ouranix tcp --host <IP> --token my_secret_token`。
 

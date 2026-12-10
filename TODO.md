@@ -1,17 +1,17 @@
 # Ouranix Engineering & Community Roadmap (`TODO.md`)
 
-> 本清单追踪 Ouranix 当前的长期演进方向、社区开放贡献通道，以及明确不做/暂缓的架构边界。此前规划的安全加固（P0）、12 个巨石文件模块化拆分 + 4-Crate Cargo Workspace + `--cfg loom` 并发模型检测（P1）、测试密度/属性测试/供应链审计/v1–v5 迁移矩阵（P2）、文档 Prose Linter（P3）、运行期锁序守卫与夜间工作流（P4）、5 个零 Rust 社区贡献目录（P5）均已落盘并由 CI 持续守护。
+> 这里记录 Ouranix 后续的工程计划、社区贡献入口以及明确不改的边界。之前列出的 P0–P5 项（安全加固、12 个大文件拆分 + 4-Crate Workspace + `--cfg loom` 并发检测、属性测试/供应链审计/v1–v5 迁移矩阵、文档数字检查、锁序守卫与夜间工作流、5 个零 Rust 社区目录）都已合入主线并接入 CI。
 >
-> 当前基线（`v1.6.6` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），全部 12 个超大逻辑模块已拆至单文件 ≤ 1,500 行，`335` 项 Rust 自动化测试（含 `proptest` 属性测试、`.ouranix` `v1`–`v5` 迁移矩阵与 `--cfg loom` 穷举并发检测；另有 `22` 项 Python 评测/校验单测与 `scripts/test_web_studio.mjs` 前端冒烟/全局守卫），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`），`14` 个弱模型 Pure-TCP 工具。
+> 当前基线（`v1.6.6` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），12 个大模块已拆到单文件 ≤ 1,500 行，`335` 项 Rust 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵与 `--cfg loom` 并发检测；另有 `22` 项 Python 单测和 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`），`14` 个弱模型 Pure-TCP 工具。
 
 ---
 
-## 中长期 Workspace 进一步演进（按需推进，非阻断）
+## 后续 Workspace 拆分计划
 
-当前已完成首批无环叶 Crate 抽离（`crates/ouranix-core`、`crates/ouranix-io`、`crates/ouranix-mcp`），后续可在功能稳定窗口期按需继续拆出更上层 Crate：
+目前已经先拆出 3 个无环叶 Crate（`crates/ouranix-core`、`crates/ouranix-io`、`crates/ouranix-mcp`），后续有空窗期再按需拆上层模块：
 
-- [ ] 将渲染管线（`src/raycast/`、`src/mesher.rs`、`src/gpu/`、`src/studio_render.rs`）按需抽离为 `crates/ouranix-render`。
-- [ ] 将 HTTP / WS / Pure-TCP 服务层（`src/server/`、`src/tcp_weak/`）与 CLI 入口（`src/main.rs`）按需拆分为 `crates/ouranix-server` + `crates/ouranix-cli`。
+- [ ] 把渲染相关模块（`src/raycast/`、`src/mesher.rs`、`src/gpu/`、`src/studio_render.rs`）拆为 `crates/ouranix-render`。
+- [ ] 把 HTTP / WS / Pure-TCP 服务层（`src/server/`、`src/tcp_weak/`）和 CLI 入口（`src/main.rs`）拆为 `crates/ouranix-server` 与 `crates/ouranix-cli`。
 
 ---
 

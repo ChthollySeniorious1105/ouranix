@@ -1,6 +1,6 @@
 # Ouranix Fuzz Targets (`cargo-fuzz`)
 
-Three libFuzzer targets covering Ouranix's primary untrusted binary/text input boundaries (`src/io_guard.rs` + bounded NBT/schematic/ZIP parsers):
+Three libFuzzer targets covering Ouranix's untrusted binary/text input boundaries (`crates/ouranix-io/src/io_guard.rs` + bounded NBT/schematic/ZIP parsers):
 
 - `fuzz_nbt`: bounded gzip/zlib decompression + depth/bounds-checked NBT compound/list/array parser (`MAX_NBT_DEPTH = 64`).
 - `fuzz_schem`: schematic container decompression + bounded image header decoding (`image::Limits`) + `.mcfunction`/SNBT/HTML/filename sanitization invariants.

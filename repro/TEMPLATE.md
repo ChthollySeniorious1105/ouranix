@@ -1,13 +1,13 @@
 # Repro: <一句话概括问题>
 
 - **关联 Issue（可选）**：`#`
-- **Ouranix 版本 / Commit**：例如 `v1.6.5`（`ouranix --version`）
+- **Ouranix 版本 / Commit**：例如 `v1.6.6`（`ouranix --version`）
 - **操作系统与渲染后端**：Windows 11 / Linux / macOS · GPU（Vulkan/DX12/Metal）或 `--no-gpu`
 - **目标 Minecraft 版本**：`1.21.11` / `1.20.1` / `26.3`
 
 ## 附件与来源清单
 
-- `<broken_terrain_or_build.litematic>` — 描述来源与坐标范围（已裁剪至 `< 200 KB`；若更大请改为 GitHub Issue 附件链接 + SHA-256）
+- `<broken_terrain_or_build.litematic>`：描述来源和坐标范围（已裁剪至 `< 200 KB`；若更大请改为 GitHub Issue 附件链接 + SHA-256）
 - **涉及模组（禁止上传 `.jar`）**：Modrinth / CurseForge 链接 + 精确版本号 + SHA-256（可选附带极简 `blockstate`/`model` JSON 文本片段）
 
 ## 复现步骤

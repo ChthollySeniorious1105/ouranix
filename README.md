@@ -2,20 +2,20 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> **Release Channels**: **GitHub Releases = testing channel (pre-releases, e.g. `v1.6.6`)**; **daily stable builds** are distributed in **QQ Group `1134551346`** (GitHub `Latest` points only to promoted stable releases).
+> **Release Channels**: GitHub Pre-releases (hyphenated tags) are the testing channel. Daily stable builds are posted in **QQ Group `1134551346`**, and GitHub `Latest` tracks promoted stable releases.
 
-**A local Rust voxel engine for verifiable Minecraft architecture — built for AI agents and technical builders.**
+**A local Rust voxel engine for verifiable Minecraft architecture, built for AI agents and technical builders.**
 
-Deterministic voxel compilation · physical structural audits & closed-loop auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · `GNU AGPL-3.0-or-later`
+Deterministic voxel compilation · structural audits & auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast, minimap, terrain, and erosion) · `GNU AGPL-3.0-or-later`
 
 | Jiangnan Courtyard Pavilion | Gothic Spire Cathedral |
 | --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-**[⬇ Download Prebuilt Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** | **[⚡ Quick Start & MCP Setup](#quick-start--mcp-setup)** | **[📊 Benchmarks & Independent Verifier](BENCHMARK.md)** | **[🧭 Ecosystem & Alternatives](#ecosystem--alternatives)** | **[🤖 `llms.txt`](llms.txt)** | **[💬 Community & Docs](#community--documentation)**
+[Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
 
-> **Why Deterministic Compilation Instead of End-to-End 3D Diffusion? (Postmortem → [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before building Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M) and could not clear Minecraft's "buildable" bar — even 2–3% single-voxel noise breaks stair `facing`/`half` polarity, roof ridges, and interior walkability, and clean copyright-permissive 3D training corpora are scarce. That MIT-licensed postmortem in **[`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)** is why Ouranix decouples **AI agent planning** from **deterministic Rust compilation & independent verification**.  
-> **Independent Acceptance & Demos**: Zero-dependency `.litematic` / `.schem` verifier [`bench/verify.py`](bench/verify.py) + 20-task evaluation harness [`bench/eval_agents.py`](bench/eval_agents.py) → [`BENCHMARK.md`](BENCHMARK.md) · **Bilibili**: [Source Code & Live Walkthrough](https://www.bilibili.com/video/BV19ckyzBEWT/) | [Render Showcase](https://www.bilibili.com/video/BV1pnkhzEEj2/)
+> **Why Deterministic Compilation Instead of 3D Diffusion? (Postmortem: [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before writing Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M). Even 2–3% per-voxel noise breaks stair `facing`/`half` states, roof ridges, and walkable interiors, and clean copyright-safe 3D datasets are hard to come by. The MIT-licensed notes in [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI) explain why Ouranix splits agent planning from deterministic Rust compilation and independent verification.  
+> **Verifier & Demos**: Zero-dependency `.litematic` / `.schem` checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) ([`BENCHMARK.md`](BENCHMARK.md)) · Bilibili: [Source Walkthrough](https://www.bilibili.com/video/BV19ckyzBEWT/) | [Renders](https://www.bilibili.com/video/BV1pnkhzEEj2/)
 
 ---
 
@@ -33,7 +33,7 @@ Download the standalone archive from [GitHub Releases (Latest)](https://github.c
 
 The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and zero-MCP quick trials (click **Wizard** to generate, inspect, and export a sample build immediately before wiring an AI client). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
 
-> **Architecture & Benchmark Scope**: The voxel core, chunk meshing, structural auditing, and NBT export run on multi-core native Rust CPU; the live 3D viewport is embedded **Three.js WebGL2**; `wgpu` runs only 4 compute pipelines (offline raycast camera, satellite minimap, macro terrain, and hydraulic erosion — `--no-gpu` keeps 100% of functionality working). The 1M / 10M-block timings in [`BENCHMARK.md`](BENCHMARK.md) (`examples/large_world_benchmark.json`) were measured manually on a **32-core / 128 GB RAM / RTX 5090** workstation (10M does not run in CI); expect noticeably slower timings on standard laptops.
+> **Architecture & Benchmark Scope**: Voxel editing, chunk meshing, structural audits, and NBT export run on multi-core Rust CPU. The live 3D viewport is embedded **Three.js WebGL2**. `wgpu` handles only 4 compute pipelines (offline raycast camera, satellite minimap, macro terrain, and hydraulic erosion; `--no-gpu` keeps every feature working). The 1M / 10M timings in [`BENCHMARK.md`](BENCHMARK.md) (`examples/large_world_benchmark.json`) were measured manually on a **32-core / 128 GB RAM / RTX 5090** workstation (10M is not run in CI); standard laptops will be slower.
 
 <details>
 <summary>Build from Source & Headless CLI (doctor / diag / replay / audit / render / export)</summary>
@@ -132,15 +132,15 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 ## Core Capabilities
 
-- **Live Bilingual 3D Studio & Engine-Side Design Decisions**: Single binary with an embedded Three.js WebGL2 viewport, instant startup with async local `.jar` texture extraction, live **English / 中文** UI switching (Studio & Ore UI Manual), 4 local parametric wizards, crash recovery, and persistent design branches (`ouranix_design_choice` samples 2–4 architectural variants server-side with thumbnails; preview with keys `1–4` or split-compare in Studio, then commit atomically with automatic re-audit).
-- **Physical Gates & Closed-Loop Auto-Repair**: Built-in `audit_craft` diagnostic gate + `ouranix_fix` automatically repair floating clusters, unsupported gravity blocks, roof pinholes, and sealed unreachable rooms; paired with the zero-dependency independent verifier [`bench/verify.py`](bench/verify.py) for objective acceptance on exported schematics.
-- **Universal Export & Deterministic Replay**: Minecraft Java world saves `.zip` (including non-destructive in-place `.mca` patching with `session.lock` checks), `Litematica v6/v7` (`.litematic`), Sponge `.schem`, legacy `.schematic`, `.glb` (glTF 2.0), standalone offline 3D showcase `.html`, layer-by-layer blueprint manuals `.html`, survival shulker BOMs, and deterministic `.recipe.json` replays.
+- **Bilingual 3D Studio & Design Branches**: Single binary with an embedded Three.js WebGL2 viewport, async local `.jar` texture extraction, live **English / 中文** UI switching (Studio and offline manual), 4 local parametric wizards, crash recovery, and `ouranix_design_choice` (samples 2–4 variants with server-rendered thumbnails; compare in Studio with keys `1–4` and commit atomically).
+- **Physical Audits & Auto-Repair**: Built-in `audit_craft` checks and `ouranix_fix` repair floating clusters, unsupported gravity blocks, roof pinholes, and sealed rooms. Exported schematics can also be checked independently with [`bench/verify.py`](bench/verify.py).
+- **Exports & Replay**: Minecraft Java world saves `.zip` (including in-place `.mca` patching with `session.lock` checks), `Litematica v6/v7` (`.litematic`), Sponge `.schem`, legacy `.schematic`, `.glb` (glTF 2.0), offline 3D showcase `.html`, layer-by-layer blueprint `.html`, survival shulker BOMs, and deterministic `.recipe.json` replays.
 
 ---
 
 ## Ecosystem & Alternatives
 
-Ouranix is optimized for **AI-agent developers, server admins, map makers, and technical builders** who need deterministic compilation, independent verification, and safe save write-back. Depending on how you prefer to build, other community tools may fit your workflow better:
+Ouranix targets AI-agent developers, server admins, map makers, and technical builders who want deterministic compilation, independent verification, and safe save write-back. For other workflows, several community tools cover different parts of the space:
 
 | Workflow / Need | Project | License / Distribution | Focus |
 | --- | --- | --- | --- |
@@ -150,7 +150,7 @@ Ouranix is optimized for **AI-agent developers, server admins, map makers, and t
 | Build directly inside a live Minecraft world without switching to external MCP/CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT` (Open-source NeoForge `1.21.1` mod) | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft |
 | Dedicated 3D architectural workbench & agent workflow | [Archivox](https://github.com/ariamather/Archivox) | Closed-source workbench | 3D Minecraft building workbench and agent-assisted workflow |
 
-*Independent community directory — no sponsorship, affiliation, or ranking; descriptions follow each project's public repository and documentation.*
+*Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs.*
 
 ---
 
@@ -186,4 +186,4 @@ Special thanks to all 12 supporters who sponsored **Ouranix** on [Afdian (Chthol
 ## License
 
 - Copyright (c) 2026 Ouranix Contributors.
-- Source code is licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** with **Section 7 Additional Permissions** (at the end of [`LICENSE`](LICENSE)) explicitly exempting all user-created builds, saves, schematics, renders, and exported HTML/blueprint/datapack outputs from AGPL copyleft — creators retain 100% ownership for commercial or non-commercial use. Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.
+- Source code is licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** with **Section 7 Additional Permissions** (at the end of [`LICENSE`](LICENSE)) exempting all user-created builds, saves, schematics, renders, and exported HTML/blueprint/datapack outputs from AGPL copyleft. Creators keep 100% ownership for commercial or non-commercial use. Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.

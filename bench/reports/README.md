@@ -1,6 +1,6 @@
 # External Third-Party Benchmark Reports (`bench/reports/`)
 
-欢迎在**你自己的机器、你自己的模型与 Agent 栈**上独立复跑 Ouranix 评测，并把完整原始报告提交到这里——**哪怕通过率更低、耗时更长、或者暴露了新缺陷，都同样极受欢迎！**
+欢迎在**你自己的机器、模型和 Agent 栈**上独立复跑 Ouranix 评测，并把完整原始报告提交到这里。哪怕通过率更低、耗时更长，或者暴露了新缺陷，同样欢迎。
 
 > 截至目前，[`BENCHMARK.md`](../../BENCHMARK.md) 中收录的 20 题 `suite_v1` 与 1M/10M 性能基线均由作者本人执行。独立的外部复跑数据是验证“可复现性”与定位真实短板最稀缺的资产。
 
@@ -14,7 +14,7 @@
        --out-md bench/reports/YYYY-MM-DD_<handle>_<model>/report.md \
        --out-json bench/reports/YYYY-MM-DD_<handle>_<model>/report.json
    ```
-2. **本机大世界 1M / 10M 性能与 GPU/CPU 对比复跑**（尤其欢迎普通笔记本、MacBook M 系列、核显或纯 CPU 机器的数据！）：
+2. **本机大世界 1M / 10M 性能与 GPU/CPU 对比复跑**（尤其欢迎普通笔记本、MacBook M 系列、核显或纯 CPU 机器的数据）：
    ```bash
    python scripts/bench_large_world.py \
        --bin target/release/ouranix \

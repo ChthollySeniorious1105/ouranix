@@ -12,7 +12,7 @@
    - 像给真人建筑师下委托一样描述功能、空间、体量、场地要素；
    - **禁止**泄露任何 Ouranix 内部工具名（如 `ouranix_build_structure`、`hall_box` 等）。
 3. 编写 **8–12 条二值几何/空间谓词 `requirements[]`**（只验客观物理与功能合同，不把个人审美当硬阈值）。
-4. 在本地一键校验语法与谓词名（未新增题目时也可先对模板目录跑 `--suite tasks/_template`）：
+4. 在本地校验语法和谓词名（未新增题目时也可先对模板目录跑 `--suite tasks/_template`）：
    ```bash
    python bench/eval_agents.py --suite tasks --validate-only
    ```

@@ -1,6 +1,6 @@
 # E2E Demos & "Audit → Fix" Video Archive (`docs/VIDEOS.md`)
 
-> 本索引归档 Ouranix 的端到端实操录屏、离线渲染展示，以及聚焦 **「体检发现缺陷 → 定向修复 → 复验通过」** 闭环的短片，便于用户、测试者与贡献者按版本、Commit SHA 与对应 `.recipe.json` / `.litematic` 产物回溯复核。
+> 本索引归档 Ouranix 的端到端实操录屏、离线渲染展示，以及聚焦 **「体检发现缺陷 → 定向修复 → 复验通过」** 流程的短片，便于按版本、Commit SHA 和对应 `.recipe.json` / `.litematic` 产物复核。
 
 ---
 
@@ -8,14 +8,14 @@
 
 | 日期 / 版本 | Commit | 主题 | 视频链接 | 关联可复现产物 / 验证命令 | 实拍与排障要点 |
 | --- | --- | --- | --- | --- | --- |
-| `v1.5.x` | `main` | **源码架构与实操全流程录屏**（Source Code & Live Walkthrough） | [Bilibili · BV19ckyzBEWT](https://www.bilibili.com/video/BV19ckyzBEWT/) | `ouranix serve` + MCP `progressive` / Pure-TCP `:7861` | 引擎启动、Studio 实时视口、MCP 工具调用与导出闭环演示 |
+| `v1.5.x` | `main` | **源码架构与实操全流程录屏**（Source Code & Live Walkthrough） | [Bilibili · BV19ckyzBEWT](https://www.bilibili.com/video/BV19ckyzBEWT/) | `ouranix serve` + MCP `progressive` / Pure-TCP `:7861` | 引擎启动、Studio 实时视口、MCP 工具调用与导出演示 |
 | `v1.5.x` | `main` | **离线渲染与建筑合集**（Render Showcase） | [Bilibili · BV1pnkhzEEj2](https://www.bilibili.com/video/BV1pnkhzEEj2/) | [`examples/canal_station_complex.litematic`](../examples/canal_station_complex.litematic) (`python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict`) | Vanilla / Cinematic 双着色器对照、多风格建筑体积与细部表现 |
 
 ---
 
 ## 2. 「审计 → 修复 → 复验」专题任务视频规划与归档槽位（Audit-to-Fix Series）
 
-以下专题每期控制在 **2–3 分钟**，完整演示真实失败案例、独立校验器输出、定向修复命令与修复后复验结果（欢迎社区创作者认领并提 PR 填入链接与对应产物）：
+以下专题每期控制在 **2–3 分钟**，演示真实失败案例、独立校验器输出、定向修复命令和复验结果（欢迎社区创作者认领并提 PR 填入链接和产物）：
 
 | 编号 | 专题主题 | 核心缺陷码 / 场景 | 复现与验证链路 | 状态 / 链接 |
 | --- | --- | --- | --- | --- |

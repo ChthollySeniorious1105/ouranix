@@ -102,5 +102,5 @@ url = "http://127.0.0.1:7860/mcp"
 ---
 
 ## 多工作流并行施工（Multi-Workflow）
-* 在 URL 后附加 `?world=<workflow_id>`（例如 `http://127.0.0.1:7860/mcp?world=castle_a` 或 `/sse?world=castle_a`），或在 Stdio 参数加 `--world castle_a`，即可让多个不同客户端 / CLI / 子 Agent 同时在不同世界里并行施工，互不干扰！
+* 在 URL 后附加 `?world=<workflow_id>`（例如 `http://127.0.0.1:7860/mcp?world=castle_a` 或 `/sse?world=castle_a`），或在 Stdio 参数加 `--world castle_a`，即可让多个客户端 / CLI / 子 Agent 同时在不同世界里并行施工，互不干扰。
 * 保存/续编：点击右上角 **💾 保存** 或调用 `ouranix_save_world`，数据将无损持久化到 `projects/<id>.ouranix`。

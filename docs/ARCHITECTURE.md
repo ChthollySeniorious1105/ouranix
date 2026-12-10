@@ -54,9 +54,9 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 
 ### Cargo Workspace Crates (`crates/`)
 
-- `crates/ouranix-core/`: cycle-free domain primitives re-exported by the root crate — `lock_order.rs` (ascending `Library(10) -> Mods(20) -> World(30)` rank guard + disk-I/O assertion + `--cfg loom` exhaustive concurrency tests in `crates/ouranix-core/tests/loom_concurrency.rs`), `mc_version.rs` (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` protocol & block substitution semantics), and `audit_log.rs` (secret-redacting JSONL audit logger with 10 MiB rotation and 50-entry diagnostic ring).
-- `crates/ouranix-io/`: security-hardened I/O boundary guards (`io_guard.rs` — gzip/zlib/ZIP/PNG bomb caps, Windows/POSIX path confinement, SNBT/HTML/header escaping) and pure deterministic binary/orientation codecs (`codecs.rs` — Sponge VarInts, Litematica cross-`u64` bit-packing, blockstate/XZ rotation & mirror transforms).
-- `crates/ouranix-mcp/`: single-source-of-truth MCP 2025-03-26 / 2025-06-18 wire contract crate — `errors.rs` (`StructuredToolError` classifier), `structure_kinds.rs` (`VALID_BUILD_STRUCTURE_KINDS` & known-arg registry), `manifest.rs` (embeds `src/mcp/manifest.json`), and `registry/` (`mod.rs`, `sub_schemas.rs` — annotations, `outputSchema`, `<= 2 KB` flat sub-schemas & `structuredContent` normalizer).
+- `crates/ouranix-core/`: cycle-free domain primitives re-exported by the root crate: `lock_order.rs` (ascending `Library(10) -> Mods(20) -> World(30)` rank guard + disk-I/O assertion + `--cfg loom` exhaustive concurrency tests in `crates/ouranix-core/tests/loom_concurrency.rs`), `mc_version.rs` (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` protocol & block substitution semantics), and `audit_log.rs` (secret-redacting JSONL audit logger with 10 MiB rotation and 50-entry diagnostic ring).
+- `crates/ouranix-io/`: I/O boundary guards (`io_guard.rs`: gzip/zlib/ZIP/PNG bomb caps, Windows/POSIX path confinement, SNBT/HTML/header escaping) and deterministic binary/orientation codecs (`codecs.rs`: Sponge VarInts, Litematica cross-`u64` bit-packing, blockstate/XZ rotation & mirror transforms).
+- `crates/ouranix-mcp/`: single-source-of-truth MCP 2025-03-26 / 2025-06-18 wire contract crate: `errors.rs` (`StructuredToolError` classifier), `structure_kinds.rs` (`VALID_BUILD_STRUCTURE_KINDS` & known-arg registry), `manifest.rs` (embeds `src/mcp/manifest.json`), and `registry/` (`mod.rs`, `sub_schemas.rs`: annotations, `outputSchema`, `<= 2 KB` flat sub-schemas & `structuredContent` normalizer).
 
 ### Modular Subdirectories
 
@@ -85,9 +85,9 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 
 Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`parking_lot::{RwLock, Mutex}`** (poison-free by design, so recovering from a handler panic via `catch_unwind` can never trigger a lock-poisoning 500 cascade):
 
-- `workflows: WorkflowManager` (`src/projects.rs`) — holds per-workflow `Arc<WorldRwLock<World>>` + undo/redo stacks + disk persistence.
-- `library: Arc<LibraryRwLock<AssetLibrary>>` (`src/library/`) — persistent Level-3 3D building library & vector index.
-- `mods: Arc<ModsRwLock<ModRegistry>>` (`src/mods/`) — loaded NeoForge/Fabric/Forge `.jar` block/model definitions and priority `client_jars/` vanilla texture extraction (`src/base_atlas.rs`).
+- `workflows: WorkflowManager` (`src/projects.rs`): holds per-workflow `Arc<WorldRwLock<World>>` + undo/redo stacks + disk persistence.
+- `library: Arc<LibraryRwLock<AssetLibrary>>` (`src/library/`): persistent Level-3 3D building library & vector index.
+- `mods: Arc<ModsRwLock<ModRegistry>>` (`src/mods/`): loaded NeoForge/Fabric/Forge `.jar` block/model definitions and priority `client_jars/` vanilla texture extraction (`src/base_atlas.rs`).
 
 **Strict Lock-Order & Off-Lock Parsing Invariants**:
 

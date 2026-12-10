@@ -62,7 +62,7 @@ Run the manual `.github/workflows/build.yml` workflow for Windows x64 ZIP, Linux
 python scripts/test_packaging.py -v
 python scripts/check_docs_sync.py
 # Build a release first; on macOS build both targets listed above.
-python scripts/package_release.py --version 1.5.0
+python scripts/package_release.py --version 1.6.6
 # Optional explicit binary, excluding Skill ZIP generation:
 python scripts/package_release.py --platform linux-x64 --bin target/release/ouranix --skip-skills
 ```
@@ -73,9 +73,9 @@ Release runtime data defaults to the executable's directory. `--data-dir` overri
 
 ## Engineering Invariants (Please Respect)
 
-1. **Tool Surface Discipline**: Full MCP maintains its curated **51-tool surface** (served compactly via `progressive` by default: **15 tools = 14 core + `ouranix_discover_tools`**); Weak Mode maintains its lean **14-tool MCP / Pure-TCP** surface. Do not fragment existing multi-kind architectural builders into dozens of single-purpose tools.
+1. **Tool Surface Discipline**: Full MCP keeps a **51-tool surface** (served compactly via `progressive` by default: **15 tools = 14 core + `ouranix_discover_tools`**); Weak Mode keeps a **14-tool MCP / Pure-TCP** surface. Do not split existing multi-kind architectural builders into dozens of single-purpose tools.
 2. **Zero-Build Release Frontend**: Native modules under `web/` are embedded unchanged by Cargo; no Node.js / Vite toolchain is required for releases. Vite is optional development tooling only. Keep the static importmap and strict production CSP synchronized.
-3. **Locking Order (Prevent ABBA Deadlocks)**: Never hold `world` lock while acquiring `library` or `mods` lock (or perform disk I/O under `world` lock). Enforced at runtime in debug/test builds by [`src/lock_order.rs`](../src/lock_order.rs) (`Library (10)` -> `Mods (20)` -> `World (30)`, plus `assert_no_world_lock_for_io` and `parking_lot` deadlock detection). Always follow: acquire `library`/`mods` before `world`, or snapshot world data and drop `world` lock completely before touching `library` or disk.
+3. **Locking Order (Prevent ABBA Deadlocks)**: Never hold `world` lock while acquiring `library` or `mods` lock (or perform disk I/O under `world` lock). Enforced at runtime in debug/test builds by [`crates/ouranix-core/src/lock_order.rs`](../crates/ouranix-core/src/lock_order.rs) (`Library (10)` -> `Mods (20)` -> `World (30)`, plus `assert_no_world_lock_for_io` and `parking_lot` deadlock detection). Always acquire `library`/`mods` before `world`, or snapshot world data and drop `world` lock completely before touching `library` or disk.
 4. **Security & Bounds**: Validate coordinate ranges and volumes on new voxel mutators, and keep local-only defaults strict unless `--allow-remote` is explicitly enabled.
 5. **No Silent Failures**: Reject unknown `kind` / `action` inputs with clear error messages and actionable hints instead of silently returning `ok: true`.
 
@@ -83,9 +83,9 @@ Release runtime data defaults to the executable's directory. `--data-dir` overri
 
 Even if you do not write Rust, five structured PR directories are open for community contributions:
 
-- **Build Showcases**: [`showcase/`](../showcase/README.md) — real build screenshot + original prompt + attribution & license.
-- **Minimal Bug Reproducers**: [`repro/`](../repro/README.md) — `< 200 KB` slice or `.recipe.json` + mod links/SHA-256 (never commit `.jar` files).
-- **External Benchmark Tasks**: [`tasks/`](../tasks/README.md) — real commission prompt + 8–12 binary `verify.py` predicates.
-- **Architectural Style Skills**: [`skills/`](../skills/README.md) — plain-text `SKILL.md` methodology for any architectural style.
-- **Third-Party Benchmark Reruns**: [`bench/reports/`](../bench/reports/README.md) — independent reruns of `suite_v1` or `1M` perf on your own hardware/model.
-- **Audit-to-Fix Video Archive**: [`docs/VIDEOS.md`](VIDEOS.md) — structured E2E walkthrough and defect-remediation video index.
+- **Build Showcases** ([`showcase/`](../showcase/README.md)): real build screenshot + original prompt + attribution and license.
+- **Minimal Bug Reproducers** ([`repro/`](../repro/README.md)): `< 200 KB` slice or `.recipe.json` + mod links/SHA-256 (never commit `.jar` files).
+- **External Benchmark Tasks** ([`tasks/`](../tasks/README.md)): real commission prompt + 8-12 binary `verify.py` predicates.
+- **Architectural Style Skills** ([`skills/`](../skills/README.md)): plain-text `SKILL.md` methodology for any architectural style.
+- **Third-Party Benchmark Reruns** ([`bench/reports/`](../bench/reports/README.md)): independent reruns of `suite_v1` or `1M` perf on your own hardware/model.
+- **Audit-to-Fix Video Archive** ([`docs/VIDEOS.md`](VIDEOS.md)): structured E2E walkthrough and defect-remediation video index.

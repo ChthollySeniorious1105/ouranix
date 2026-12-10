@@ -6,27 +6,10 @@
 
 ---
 
-## P0 · 远程鉴权与数据可靠性加固
+## P0 · 远程鉴权安全收紧
 
-### 0.1 远程鉴权安全收紧（消除 `?token=` 查询参数泄漏）
-- [x] **API / MCP / SSE / WebSocket 强制 Header/Cookie-Only（已落地）**
-  - 已从 [`src/server/security.rs`](src/server/security.rs) `request_has_valid_token()` 移除 `?token=` 鉴权分支；向 `/api/*`、`/mcp`、`/sse`、`/ws` 传 `?token=` 直接返回 `401 Unauthorized` + `Deprecation: true` + `Warning: 299` + `QUERY_TOKEN_DEPRECATED`。
-  - 旧浏览器入口 `GET /?token=` / `GET /manual?token=` 已标记 `Deprecation: true` + `Warning: 299` 与 `stderr` 告警（保持 303 剥离防历史残留），并在 [`docs/SECURITY.md`](docs/SECURITY.md) 与 [`src/server/tests.rs`](src/server/tests.rs) 固化回归测试。
-- [x] **明文 Token 落盘文件权限检查与启动告警（已落地）**
-  - [`src/env_config.rs`](src/env_config.rs) `save_auth_token_to_configs()` 在 Unix 强制 `0600`（失败时显式告警），新增 `audit_plaintext_token_file()` 并在 [`src/main.rs`](src/main.rs) 启动加载磁盘 `.env` / `configs/ouranix.env` Token 时输出 `[Ouranix SECURITY WARN]`（Unix 若权限宽于 `0600` 额外点名要求 `chmod 600`）。
-- [ ] **浏览器首登进一步演进为一次性短 TTL Exchange Code**
-  - 后续以 `POST /api/auth/exchange` 或短 TTL 单次消费 `/?code=<one_time_nonce>` 彻底移除已废弃的 `/?token=` 兼容路径。
-
-### 0.2 大编辑撤销保底、未知方块实体与并发预览回归（已落地）
-- [x] **单次超大编辑绝不把自己挤出撤销历史 + 2M 方块 fill 撤销测试**
-  - [`src/world.rs`](src/world.rs)：支持可测 `max_undo_bytes`、解压失败显式错误日志，并在 `test_giant_2m_block_fill_never_evicts_itself_and_undoes_cleanly` 中实测 `2,000,000` 方块 `op_fill_box`（即使在 64 字节极限预算下也不挤出自身，撤销 100% 逐位恢复体素 SHA-256 与方块实体，重做无损）。
-  - [`src/mcp/mutation.rs`](src/mcp/mutation.rs)：修复 `dry_run` 预览在 `undo_stack` 已满或大编辑触发淘汰时漏回滚并挤掉原有历史的隐患（隔离预览栈并全量回滚）。
-- [x] **未知 / 模组方块实体原始 NBT 无损透传 + 异常 BE 显式上报**
-  - [`src/world.rs`](src/world.rs) / [`src/import_world.rs`](src/import_world.rs) / [`src/export_mca.rs`](src/export_mca.rs)：新增 `RawNbtValue` 与 `BlockEntityData::{raw_id, raw_nbt}`，对未知模组 BE（如 `create:mechanical_mixer`）与非结构化原版 BE（如 `minecraft:beacon`）跨 `.ouranix` / `.mca` / `.litematic` / `.schem` / 原版 `.nbt` 全链路无损透传；`ImportWorldReport` 显式上报 `block_entities_loaded`、`unknown_block_entities_preserved` 与 `dropped_block_entities`（不再静默消失）。
-- [x] **并发预览后外部写入拒收回归测试**
-  - [`src/mcp/mutation.rs`](src/mcp/mutation.rs)：新增 `test_concurrent_preview_then_external_write_rejects_commit_and_preserves_full_undo`，验证 Agent A `dry_run` 预览后 Agent B 并发写入，Agent A 持旧 `expected_revision` 提交必定触发 `REVISION_CONFLICT` 且零污染。
-- [x] **子体素 / Copycat 镜像翻面与 `1.20.1` → `1.21.11`/`26.3` 多版本 Fixture 验证与修复**
-  - [`src/import_world.rs`](src/import_world.rs)：新增 3 组 Fixture（`create:copycat_step` 内部 `Material`、`copycats:copycat_byte` 八分体 `material_data` 键、原版楼梯/门/活板门/斜坡与弯道铁轨），定位并修复了镜像/旋转时内部 `Material`、`material_data` 方向键与铁轨 `shape` 未同步翻转的真实 Bug。
+- [ ] **浏览器首登演进为一次性短 TTL Exchange Code**
+  - 新增 `POST /api/auth/exchange` 或短 TTL 单次消费 `/?code=<one_time_nonce>` 兑换 `HttpOnly` 会话 Cookie，彻底移除已废弃的 `GET /?token=` / `GET /manual?token=` 兼容路径（[`src/server/security.rs`](src/server/security.rs)）。
 
 ---
 

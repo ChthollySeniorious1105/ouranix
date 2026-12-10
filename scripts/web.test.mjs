@@ -155,7 +155,7 @@ test('Studio loads under its strict CSP and records wizard progress only when se
   const progress = page.locator('#taskWizardProgressPill');
   assert.ok(!await progress.isVisible());
   await page.locator('#btnTaskWizard').click();
-  await page.locator('#taskWizardCards').getByRole('button').first().click();
+  await page.locator('#taskWizardCards button[data-template="single_building"]').click();
   await page.locator('#taskWizardDetail .tw-step-list').getByRole('checkbox').first().click();
   const layer = page.locator('#taskWizardBackdrop');
   await layer.click({ position: { x: 2, y: 2 } });
@@ -177,4 +177,33 @@ test('file:// manual: sound icon has an accessible name and toggles both ways of
   await sound.press('Space');
   await iconOnly(sound);
   assert.equal(await sound.ariaSnapshot(), off);
+});
+
+test('Studio language toggle switches UI between Chinese and English', async t => {
+  const page = await fixture.open(t);
+  const langBtn = page.locator('#btnLangToggle');
+  const langTxt = page.locator('#btnLangToggleText');
+  const wizardBtn = page.locator('#btnTaskWizard');
+  assert.equal((await langTxt.innerText()).trim(), 'EN');
+  await langBtn.click();
+  assert.equal((await langTxt.innerText()).trim(), '中文');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  assert.match(await wizardBtn.innerText(), /Wizard/i);
+  await langBtn.click();
+  assert.equal((await langTxt.innerText()).trim(), 'EN');
+  assert.match(await wizardBtn.innerText(), /任务向导/);
+});
+
+test('tutorial_5min wizard template loads project and runs interactive step', async t => {
+  const page = await fixture.open(t);
+  await page.locator('#btnTaskWizard').click();
+  await page.locator('#taskWizardCards button[data-template="tutorial_5min"]').click();
+  await page.locator('#taskWizardDetail .tw-local-gen button.primary').click();
+  await page.locator('#taskWizardDetail .tw-step-list button').first().click();
+  const layer = page.locator('#taskWizardBackdrop');
+  await layer.click({ position: { x: 2, y: 2 } });
+  await layer.waitFor({ state: 'hidden' });
+  const progress = page.locator('#taskWizardProgressPill');
+  await progress.waitFor();
+  assert.match(await progress.innerText(), /1\s*\/\s*3/);
 });

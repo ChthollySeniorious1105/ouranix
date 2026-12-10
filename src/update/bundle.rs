@@ -97,6 +97,8 @@ pub(super) fn fetch_asset(
     Err(format!("Too many redirects for {name}").into())
 }
 
+// Only follow absolute HTTPS redirects to GitHub's release asset storage buckets;
+// reject relative paths, non-HTTPS URLs, and all other hosts (including github.com itself).
 fn asset_redirect(location: &str) -> Result<ureq::http::Uri> {
     let uri: ureq::http::Uri = location.parse()?;
     if uri.scheme_str() == Some("https")

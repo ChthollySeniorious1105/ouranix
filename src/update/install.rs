@@ -148,6 +148,7 @@ pub(super) fn replace_with_backup(
         }
         return Err(error.into());
     }
+    // Release the original file handle and exclusive lock before closing the backup; Windows refuses to delete a file we still hold open.
     drop(target);
     let backup = old.to_path_buf();
     if let Err(error) = old.close() {

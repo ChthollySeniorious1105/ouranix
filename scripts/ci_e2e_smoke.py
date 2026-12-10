@@ -7,7 +7,7 @@ Runs against the freshly built `ouranix` binary on Windows, macOS, and Linux in 
   2. Verifies Studio (`/`), Manual (`/manual`), every committed JS file against the embedded response bytes,
      and strict zero-`'unsafe-inline'` `script-src` CSP.
   3. Verifies `/api/info` reports `atlas.is_fallback == true` and `audit.write_failures == 0`.
-  4. Verifies MCP Streamable HTTP (`49` full tools vs `14` `?profile=weak` tools).
+  4. Verifies MCP Streamable HTTP (`15` progressive / `51` full / `14` weak tools).
   5. Executes the exact README 3-minute Pure-TCP quickstart build (`hall_box` + `parametric_roof` + trees),
      asserts `assert_craft_pass()`, and exports a valid `.litematic` file.
   6. Verifies structured `audit.jsonl` recorded the live tool calls with non-zero bytes.
@@ -49,7 +49,7 @@ def http_get(url: str) -> tuple[int, dict[str, str], bytes]:
 def verify_embedded_scripts(base_url: str) -> int:
     js_dir = ROOT / "web" / "js"
     names = sorted(script.relative_to(js_dir).as_posix() for script in js_dir.rglob("*.js"))
-    required = {"ui_bindings.js", "manual.js", "studio.js", "client_jar_modal.js", "parts_history_panel.js", "task_wizard.js"}
+    required = {"ui_bindings.js", "manual.js", "studio.js", "client_jar_modal.js", "parts_history_panel.js", "task_wizard.js", "i18n.js", "i18n_en.js"}
     missing = required.difference(names)
     assert not missing, f"Missing frontend entry points: {sorted(missing)}"
     for name in names:

@@ -293,7 +293,6 @@ export function initClientJarModal({
     const atlasMode = atlas.atlas_mode;
     const isFallback = atlasMode === 'procedural_fallback';
 
-    // Sync persistent (collapsible) bottom viewport warning bar & offline Render Studio panel notice
     fallbackActive = isFallback;
     syncFallbackBarLayout();
     const studioNotice = document.getElementById('studioFallbackNotice');
@@ -557,7 +556,6 @@ export function initClientJarModal({
     setClientJarStatus('', 'info');
     if (!autoDownloadBusy) {
       setOnboardingStep(1);
-      // When opened manually from footer bar or Mods panel, expose manual path/diagnostics cleanly if already loaded
       setManualBoxVisible(!fallbackActive);
     }
     await checkClientJarFallback(false);

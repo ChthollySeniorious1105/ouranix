@@ -32,7 +32,7 @@ async function put(root, file, value) {
 }
 
 test('committed deferred browser scripts parse as classic scripts, not just as ESM', async () => {
-  for (const name of ['manual.js', 'ui_bindings.js']) {
+  for (const name of ['manual.js', 'ui_bindings.js', 'i18n.js', 'i18n_en.js']) {
     const source = await readFile(new URL(`../web/js/${name}`, import.meta.url), 'utf8');
     new Script(source, { filename: name });
   }
@@ -69,8 +69,8 @@ test('clean TypeScript build detects missing, orphaned and byte-different JS wit
 
   await put(root, 'web/ts/widget.ts', 'export function title(x) { try { return x; } catch (e) { return e.message; } }');
   await assert.rejects(compileWeb(root), (error) => {
-    assert.match(error.message, /TS7006/); // noImplicitAny
-    assert.match(error.message, /TS18046/); // useUnknownInCatchVariables
+    assert.match(error.message, /TS7006/, 'expected noImplicitAny diagnostic');
+    assert.match(error.message, /TS18046/, 'expected useUnknownInCatchVariables diagnostic');
     return true;
   });
   await assert.rejects(stat(path.join(root, 'web/js/new.js')), { code: 'ENOENT' });

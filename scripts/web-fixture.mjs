@@ -19,6 +19,8 @@ const replies = {
   '/api/library': { ok: true, assets: [], total: 0 },
   '/api/resource_packs': { ok: true, data: { packs: [] } },
   '/api/studio/capabilities': { ok: true, capabilities: { gpu_enabled: false, ffmpeg_available: false } },
+  '/api/parts': { ok: true, parts: [] },
+  '/api/snapshots': { ok: true, snapshots: [] },
 };
 
 export async function startFixture() {
@@ -61,7 +63,7 @@ export async function startFixture() {
       '/api/recovery': { ok: true, pending: warnings ? { world_id: 'fixture', title: 'Browser fixture' } : null },
     };
     await context.routeWebSocket(/.*/, socket => {
-      if (!manual && socket.url() === `${origin.replace('http:', 'ws:')}/ws`) return; // Empty world; never connect to a server.
+      if (!manual && socket.url().startsWith(`${origin.replace('http:', 'ws:')}/ws`)) return; // Empty world; never connect to a server.
       problems.push(`unexpected socket: ${socket.url()}`);
       return socket.close();
     });
@@ -69,6 +71,37 @@ export async function startFixture() {
       const req = route.request();
       const url = new URL(req.url());
       if (manual && url.href.startsWith(local)) return route.continue();
+      if (!manual && url.origin === origin && req.method() === 'POST') {
+        if (url.pathname === '/api/wizard/tutorial') {
+          return route.fulfill({
+            json: {
+              ok: true,
+              world_id: 'tutorial_fixture',
+              report: {
+                summary: '已载入教程茶坊',
+                non_air_blocks: 1200,
+                parts_count: 5,
+                defect_budget_summary: '0 项阻断 / 0 项建议',
+              },
+            },
+          });
+        }
+        if (url.pathname === '/api/wizard/tutorial_step') {
+          return route.fulfill({
+            json: {
+              ok: true,
+              world_id: 'tutorial_fixture',
+              report: {
+                summary: '步骤完成',
+                defect_budget_summary: '0 项阻断 / 0 项建议',
+              },
+            },
+          });
+        }
+        if (/^\/api\/workflows\/[^/]+\/select$/.test(url.pathname)) {
+          return route.fulfill({ json: { ok: true } });
+        }
+      }
       if (!manual && url.origin === origin && req.method() === 'GET') {
         if (Object.hasOwn(data, url.pathname)) return route.fulfill({ json: data[url.pathname] });
         const name = url.pathname === '/' ? '/index.html' : url.pathname;

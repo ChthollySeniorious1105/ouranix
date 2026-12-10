@@ -226,7 +226,7 @@ export function initPartsHistoryPanel({
       },
     };
 
-    // Smoothly frame the selected part
+    // Snap camera along current view ray at 1.45x part diagonal; fallback to (1, 0.7, 1) when camera coincides with target.
     const diag = Math.max(8, Math.hypot(w, h, d));
     controls.target.set(cx, cy, cz);
     const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
@@ -381,7 +381,6 @@ export function initPartsHistoryPanel({
         empty.textContent = '暂无历史操作节点。';
         histEl.appendChild(empty);
       } else {
-        // Show newest first for fast inspection
         const rev = [...cachedHistory].reverse();
         for (const h of rev) {
           const row = document.createElement('div');
@@ -645,7 +644,6 @@ export function initPartsHistoryPanel({
     dismissCrashRecovery,
   });
 
-  // Check for ungraceful previous exit on boot
   checkCrashRecoveryBanner();
 
   return {

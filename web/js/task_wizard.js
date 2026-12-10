@@ -363,7 +363,6 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
             header.appendChild(titleWrap);
             header.appendChild(copyBtn);
             detailBox.appendChild(header);
-            // 5-Minute Interactive Tutorial Project Card (zero AI Agent, 1-click load + 3 live steps!)
             if (activeTpl.id === "tutorial_5min") {
                 const tutCard = document.createElement("div");
                 tutCard.className = "tw-local-gen";
@@ -430,7 +429,6 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                 }
                 detailBox.appendChild(tutCard);
             }
-            // Local Parameterized Execution Card (works offline with ZERO AI Agent required!)
             if (activeTpl.id === "single_building" ||
                 activeTpl.id === "building_complex") {
                 const genCard = document.createElement("div");

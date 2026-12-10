@@ -56,18 +56,16 @@
         try {
           window.localStorage.setItem(STORAGE_KEY, fromQuery);
         } catch {
-          // Ignore storage quota / privacy mode errors.
+          // Persistence is best-effort; private mode or restricted origins still switch language in memory.
         }
         return fromQuery;
       }
     } catch {
-      // Ignore malformed URL.
     }
     try {
       const stored = normalizeLang(window.localStorage.getItem(STORAGE_KEY));
       if (stored) return stored;
     } catch {
-      // Ignore storage access errors.
     }
     const navList = Array.isArray(navigator.languages) && navigator.languages.length
       ? navigator.languages
@@ -331,7 +329,6 @@
       return;
     }
 
-    // English mode
     if (!rec) {
       if (!CJK_RE.test(val)) return;
       rec = { zh: val, lastEn: null };
@@ -546,7 +543,6 @@
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
       }
     } catch {
-      // Ignore history API restrictions.
     }
   }
 
@@ -560,7 +556,6 @@
       try {
         window.localStorage.setItem(STORAGE_KEY, normalized);
       } catch {
-        // Ignore storage errors.
       }
       syncUrlLangParam(normalized);
     }
@@ -576,7 +571,6 @@
       try {
         window.dispatchEvent(new CustomEvent('ouranix:langchange', { detail: { lang: normalized } }));
       } catch {
-        // Ignore event errors.
       }
     }
     return normalized;

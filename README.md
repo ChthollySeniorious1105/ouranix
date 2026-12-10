@@ -8,8 +8,8 @@
 
 Deterministic voxel compilation · structural audits & auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast, minimap, terrain, and erosion) · `GNU AGPL-3.0-or-later`
 
-| Jiangnan Courtyard Pavilion                                                 | Gothic Spire Cathedral                                         |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Jiangnan Courtyard Pavilion | Gothic Spire Cathedral |
+| --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
 [Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
@@ -154,15 +154,15 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 Ouranix targets AI-agent developers, server admins, map makers, and technical builders who want deterministic compilation, independent verification, and safe save write-back. For other workflows, several community tools cover different parts of the space:
 
-| Workflow / Need                                                                                          | Project                                                          | License / Distribution                         | Focus                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Deterministic engine, independent verification, atomic rollback & safe `.mca` save write-back**        | **Ouranix (this repo)**                                          | `AGPL-3.0-or-later` (Open-source local binary) | Rust voxel compiler · physical audit & auto-repair · `bench/verify.py` independent verifier · multi-branch design review · `.litematic` / `.schem` / in-place `.mca`         |
-| Desktop 3D block editor + local MCP sharing undo history, global resource packs & Bedrock `.mcstructure` | [BuilderMCP (方块工坊)](https://github.com/IAFEnvoy/BuilderMCP)  | `AGPL-3.0` (Open-source Tauri 2 + Three.js)    | Full interactive 3D desktop editor + local MCP with modded block search/favorites, `.nbt` / `.litematic` / `.mcstructure` I/O, action record/replay & transparent PNG export |
-| Local NL-to-`.litematic` generator from imported terrain schematics with guided previews                 | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0` (Open-source Python)                 | Import terrain schematics, describe single buildings or clusters in natural language, preview construction steps, and export `.litematic`                                    |
-| Build directly inside a live Minecraft world without switching to external MCP/CLI                       | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder)     | `MIT` (Open-source NeoForge `1.21.1` mod)      | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft                                                                                 |
-| Dedicated 3D architectural workbench & agent workflow                                                    | [Archivox](https://github.com/ariamather/Archivox)               | Closed-source workbench                        | 3D Minecraft building workbench and agent-assisted workflow                                                                                                                  |
+| Workflow / Need | Project | License / Distribution | Focus |
+| --- | --- | --- | --- |
+| **Deterministic engine, independent verification, atomic rollback & safe `.mca` save write-back** | **Ouranix (this repo)** | `AGPL-3.0-or-later` (Open-source local binary) | Rust voxel compiler · physical audit & auto-repair · `bench/verify.py` independent verifier · multi-branch design review · `.litematic` / `.schem` / in-place `.mca` |
+| Desktop 3D block editor + local MCP sharing undo history, global resource packs & Bedrock `.mcstructure` | [BuilderMCP (方块工坊)](https://github.com/IAFEnvoy/BuilderMCP) | `AGPL-3.0` (Open-source Tauri 2 + Three.js) | Full interactive 3D desktop editor + local MCP with modded block search/favorites, `.nbt` / `.litematic` / `.mcstructure` I/O, action record/replay & transparent PNG export |
+| Local NL-to-`.litematic` generator from imported terrain schematics with guided previews | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0` (Open-source Python) | Import terrain schematics, describe single buildings or clusters in natural language, preview construction steps, and export `.litematic` |
+| Build directly inside a live Minecraft world without switching to external MCP/CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT` (Open-source NeoForge `1.21.1` mod) | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft |
+| Dedicated 3D architectural workbench & agent workflow | [Archivox](https://github.com/ariamather/Archivox) | Closed-source workbench | 3D Minecraft building workbench and agent-assisted workflow |
 
-_Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs._
+*Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs.*
 
 ---
 
@@ -187,11 +187,11 @@ _Independent community directory with no sponsorship, affiliation, or ranking. D
 
 Special thanks to all 12 supporters who sponsored **Ouranix** on [Afdian (Chtholli)](https://ifdian.net/a/Chtholli?tab=sponsor) (full list in [`CONTRIBUTORS.md`](CONTRIBUTORS.md)):
 
-| Sponsor                                                         | Sponsor                                                                    | Sponsor                                                                   | Sponsor                                                                    |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [liuzc](https://ifdian.net/u/f677ee380aba11ef842552540025c377)  | [爱发电用户\_26cbc](https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00) | [爱发电用户\_FfX9](https://ifdian.net/u/e3c855ba8c6911f1ae4e5254001e7c00) | [爱发电用户\_5HGc](https://ifdian.net/u/cc1ff24e8c3a11f1923b52540025c377)  |
-| [zhenshiz](https://ifdian.net/a/zhenshiz)                       | [爱发电用户\_57ebc](https://ifdian.net/u/57ebc508ebb011f19ec952540083324c) | [喀耳刻](https://ifdian.net/u/46180a84fb8611eeb05352540025c377)           | [T1ME](https://ifdian.net/a/Millian)                                       |
-| [游一王](https://ifdian.net/u/62044ae0a4fe11f18be952540025c377) | [水晶](https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377)              | [爱发电用户\_NHVR](https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377) | [爱发电用户\_bd02e](https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377) |
+| Sponsor | Sponsor | Sponsor | Sponsor |
+| --- | --- | --- | --- |
+| [liuzc](https://ifdian.net/u/f677ee380aba11ef842552540025c377) | [爱发电用户\_26cbc](https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00) | [爱发电用户\_FfX9](https://ifdian.net/u/e3c855ba8c6911f1ae4e5254001e7c00) | [爱发电用户\_5HGc](https://ifdian.net/u/cc1ff24e8c3a11f1923b52540025c377) |
+| [zhenshiz](https://ifdian.net/a/zhenshiz) | [爱发电用户\_57ebc](https://ifdian.net/u/57ebc508ebb011f19ec952540083324c) | [喀耳刻](https://ifdian.net/u/46180a84fb8611eeb05352540025c377) | [T1ME](https://ifdian.net/a/Millian) |
+| [游一王](https://ifdian.net/u/62044ae0a4fe11f18be952540025c377) | [水晶](https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377) | [爱发电用户\_NHVR](https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377) | [爱发电用户\_bd02e](https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377) |
 
 ---
 

@@ -37,4 +37,5 @@ interface Window {
   OuranixUI?: Readonly<OuranixUIApi>;
   OuranixI18n?: Readonly<OuranixI18nApi>;
   __OURANIX_I18N_EN__?: OuranixI18nDict;
+  selectWorkflow?: (id: string) => Promise<void>;
 }

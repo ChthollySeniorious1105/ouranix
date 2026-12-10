@@ -12,6 +12,7 @@ pub(super) const RUNNING: &[u8] = concat!(
 .as_bytes();
 
 pub(super) fn matches_running_version(mut image: impl Read) -> io::Result<bool> {
+    // Prevent the compiler or linker from folding or splitting RUNNING so the full stamp stays intact in the binary image.
     let stamp = std::hint::black_box(RUNNING);
     let mut window = vec![0; 64 * 1024 + stamp.len() - 1];
     let mut overlap = 0;

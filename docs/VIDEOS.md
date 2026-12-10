@@ -8,8 +8,7 @@
 
 | 日期 / 版本 | Commit | 主题 | 视频链接 | 关联可复现产物 / 验证命令 | 实拍与排障要点 |
 | --- | --- | --- | --- | --- | --- |
-| `v1.5.x` | `main` | **源码架构与实操全流程录屏**（Source Code & Live Walkthrough） | [Bilibili · BV19ckyzBEWT](https://www.bilibili.com/video/BV19ckyzBEWT/) | `ouranix serve` + MCP `progressive` / Pure-TCP `:7861` | 引擎启动、Studio 实时视口、MCP 工具调用与导出演示 |
-| `v1.5.x` | `main` | **离线渲染与建筑合集**（Render Showcase） | [Bilibili · BV1pnkhzEEj2](https://www.bilibili.com/video/BV1pnkhzEEj2/) | [`examples/canal_station_complex.litematic`](../examples/canal_station_complex.litematic) (`python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict`) | Vanilla / Cinematic 双着色器对照、多风格建筑体积与细部表现 |
+| *待补充* | — | 欢迎提交可公开播放的实操录屏或修复演示 | （待投稿，见第 3 节） | 附 `.recipe.json` / `.litematic` 与 `python bench/verify.py ...` | 注明版本、Commit SHA 与复现命令 |
 
 ---
 

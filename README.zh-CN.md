@@ -15,7 +15,7 @@
 [下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) ｜ [快速启动与 MCP 接入](#快速启动与-mcp-接入) ｜ [基准评测与独立校验](BENCHMARK.md) ｜ [生态与选型参考](#生态与选型参考) ｜ [`llms.txt`](llms.txt) ｜ [FAQ](docs/FAQ.md) ｜ [QQ 交流群：1134551346](#社区与文档)
 
 > **为什么不做端到端 3D 体素扩散，而改走确定性编译？（前期失败复盘：[`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：做 Ouranix 之前，我们在 32 GB 单卡上训了四代原生 3D 体素扩散模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），结果还是过不了 Minecraft 的可建造底线：只要有 2–3% 的单格误差，楼梯朝向/正反、屋脊和室内通道就会坏掉，而且版权干净的 3D 数据集也很缺。失败过程按 MIT 协议开源在 [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)，这也是 Ouranix 把 AI 规划、确定性 Rust 编译和独立物理验收拆开做的原因。  
-> **独立验收与演示**：零依赖 `.litematic` / `.schem` 校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（[`BENCHMARK.md`](BENCHMARK.md)）｜ B 站：[源码与实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)
+> **独立验收**：零依赖 `.litematic` / `.schem` 校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（[`BENCHMARK.md`](BENCHMARK.md)）
 
 ---
 
@@ -156,7 +156,7 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 
 ## 社区与文档
 
-- **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知） · **视频归档**：[`docs/VIDEOS.md`](docs/VIDEOS.md)（[实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)）
+- **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知） · **视频归档**：[`docs/VIDEOS.md`](docs/VIDEOS.md)
 - **低门槛社区贡献（无需会 Rust）**：[`showcase/`](showcase/README.md)（建筑案例） ｜ [`repro/`](repro/README.md)（最小 `< 200 KB` Bug 复现） ｜ [`tasks/`](tasks/README.md)（外部盲测题库） ｜ [`skills/`](skills/README.md)（风格 Skill） ｜ [`bench/reports/`](bench/reports/README.md)（第三方独立复跑）
 - **文档直达**：[`docs/FAQ.md`](docs/FAQ.md)（常见问题与设计说明） ｜ [`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
 

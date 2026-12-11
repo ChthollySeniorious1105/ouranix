@@ -4,7 +4,7 @@
 >
 > **其余四条边界声明**：
 > 1. **编译器回归 ≠ 智能体评测**：本报告拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
-> 2. **L0/L1 与性能基线为作者实跑，外部第三方复跑仍待补充**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚未收集独立第三方复跑；L3 双盲投票站已采集首批 **102 票**（覆盖 `20/20` 题、`6` 个独立浏览器 / `7` 个独立 IP Hash，见第 1.6 节），更大规模外部投票与 `decision_choices.jsonl` 仍在持续收集。仓库完整公开题库、产物、原始 JSON 与一键复现命令，同时支持任意第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
+> 2. **L0/L1 为作者自跑，L3 仍处内测种子样本规模**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚无独立第三方复跑；L3 双盲投票站目前采集的 **102 票**来自 **`6` 个独立浏览器 / `7` 个独立 IP Hash**（覆盖 `20/20` 题，见第 1.6 节），属于**初期种子/内测批次**，距离统计意义上充分多样的大规模公测（如 `30–50+` 独立外部评分人）仍差一到两个数量级。`bench/`、`examples/tasks/suite_v1/`、`scripts/verify_web.py` 与 `scripts/blind_eval_web.py` 已通过 [`bench/LICENSE`](bench/LICENSE) 额外授予 **MIT 许可豁免**，欢迎任意第三方评测者或同类工具直接复用、分叉，或传入自有盲测题库目录（`--suite /path/to/external_holdout`）独立复验。
 > 3. **净室独立校验 ≠ 自动化真实游戏客户端 E2E**：[`bench/verify.py`](bench/verify.py) 证明的是“独立于 Ouranix 引擎的第三方 NBT/位压缩解码器能够解析产物并通过物理/空间门禁”，**并非**自动化启动 Mojang 官方 Minecraft Java 客户端 + Litematica 模组的端到端加载测试（官方客户端/服务端 JAR 受 Mojang EULA 约束，不纳入开源净室 CI；详见第 3 节本机手动加载步骤）。
 > 4. **零伪造数据**：所有尚未完成外部独立复跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
 > 5. **产品配置对照声明**：**This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.**
@@ -62,7 +62,7 @@ python bench/eval_agents.py \
 | 20 题冻结题库（`suite_v1`） | ✔ 已冻结（20 题 / 224 谓词） | 含外部盲测目录协议 `--suite <dir>` |
 | 偏好采集遥测（`decision_choices.jsonl` v2 + `/api/decisions/choices`） | ✔ 已上线并通过 CI E2E | 自动提取 `(chosen > rejected)` 成对样本 |
 | 作者自跑·零谓词泄露（`rubric_blind_author_run`，2 Arm × 20 题） | ✔ 已采集（`40/40` 完整覆盖） | 已收录 `DeepSeek Flash` 与 `Gemini 4 Neon Xhigh` 两套产物与合并对账报告 [`combined_report.md`](examples/eval_runs/combined_report.md)（**跨栈对照，非第三方盲测**） |
-| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **L3 盲评已采集 102 票（`20/20` 题）· 外部第三方复跑 `PENDING`** | 已部署 20 题双盲投票站 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（端口 `7862`）与 40 张统一无水印白天盲评图（`renders_blind/`）；首批 102 票（6 独立浏览器 / 7 独立 IP Hash）结果：`DeepSeek Flash 2 : 100 Gemini 4 Neon Xhigh`（`2.0%`，CI `[0.5%, 6.9%]`，Elo `670.2` vs `1329.8`）；外部第三方复跑仍待收集 |
+| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **L3 种子内测批 102 票（`6` 浏览器 / `20/20` 题）· 外部复跑 `PENDING`** | 已部署 20 题双盲投票站 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（端口 `7862`）与 40 张统一无水印白天盲评图（`renders_blind/`）；种子内测批（6 独立浏览器 / 7 独立 IP Hash）结果：`DeepSeek Flash 2 : 100 Gemini 4 Neon Xhigh`（`2.0%`，CI `[0.5%, 6.9%]`，Elo `670.2` vs `1329.8`）；**样本独立评分人数仍为内测级**，大规模外部公测与外部第三方 L0/L1 复跑仍待收集 |
 
 ### 1.5 双 Arm × 20 题零谓词泄露自跑对账记录（Ouranix `v1.6.1` · 跨栈对照）
 
@@ -92,9 +92,9 @@ python bench/eval_agents.py \
   - Gemini 4 Neon Xhigh 包：[`README.md`](examples/eval_runs/gemini_4_neon_xhigh/README.md) ｜ [`report.md`](examples/eval_runs/gemini_4_neon_xhigh/report.md) ｜ [`manifest.json`](examples/eval_runs/gemini_4_neon_xhigh/manifest.json)
   - 历史 Weak Profile 归档夹具（仅评测用）：[`bench/fixtures/weak_profile/`](bench/fixtures/weak_profile/README.md)（公共 `?profile=weak` 已下线返回 `410 Gone`，Pure-TCP `:7861` 传输保留）
 
-### 1.6 L3 人类双盲实测结果（首批 102 票）与 20 题投票站
+### 1.6 L3 人类双盲实测结果（种子内测批 102 票）与 20 题投票站
 
-#### 实时盲评统计快照（`2026-12-11` · Wilson 95% CI + Bradley-Terry）
+#### 实时盲评统计快照（`2026-12-11` · 种子内测批 · Wilson 95% CI + Bradley-Terry）
 
 - **样本规模与去重**：累计有效盲评 **`102` 票** ｜ 独立浏览器：**`6`** ｜ 独立 IP Hash：**`7`** ｜ 已覆盖题目：**`20 / 20`**
 - **Bradley-Terry 评分**（中心 `1000` 标尺）：`Gemini 4 Neon Xhigh`: **`1329.8 Elo`** ｜ `DeepSeek Flash`: **`670.2 Elo`**
@@ -103,9 +103,12 @@ python bench/eval_agents.py \
 | --- | :---: | :---: | :---: |
 | `DeepSeek Flash` vs `Gemini 4 Neon Xhigh` | **`2 : 100`** (`102`) | `2.0%` | `[0.5%, 6.9%]` |
 
-> **核心结论**：在结构门禁几乎持平甚至弱模型略占优的前提下（`DeepSeek Flash` L0 `20/20`、L1 `99.5%`；`Gemini 4 Neon Xhigh` L0 `19/20`、L1 `98.6%`），人类盲选以 **`2 : 100`** 压倒性偏向强模型。**即：结构差异可以被工程抹平，审美差异不能。**
+> **初步观察**：在结构门禁几乎持平甚至弱模型略占优的前提下（`DeepSeek Flash` L0 `20/20`、L1 `99.5%`；`Gemini 4 Neon Xhigh` L0 `19/20`、L1 `98.6%`），该批次人类盲选以 **`2 : 100`** 偏向强模型——即结构差异可以被工程抹平，审美差异不能。
 >
-> *样本与口径说明：本组为公开盲评站首批实测快照（`6` 个独立浏览器 / `7` 个独立 IP Hash、覆盖全部 `20/20` 题），盲评脚本完整性 SHA-256 与复跑清单固定在 [`bench/reports/BLIND_EVAL_CHECKLIST.md`](bench/reports/BLIND_EVAL_CHECKLIST.md)；本结果仍遵循产品配置对照口径（推荐模型 + 接口 + Skill 组合，非裸模型榜），后续更大样本投票及 `votes.jsonl` 脱敏归档将持续更新。*
+> **样本局限性与利益相关声明（请勿当成大规模公测终论）**：
+> 1. **内测种子样本规模**：`102` 票仅来自 **`6` 个独立浏览器 / `7` 个独立 IP Hash**（人均完成约 17 题），反映的是首批小范围种子评审的一致倾向，**不能等同于大规模外部公测**；独立评分人规模仍需扩充 1–2 个数量级（并随后续批次归档脱敏 `votes.jsonl` 供任何人复算）。
+> 2. **作者自跑与非裸模型口径**：被评 40 份产物仍为作者自跑（`rubric_blind_author_run`），且比较的是各档位推荐产品配置栈而非裸模型榜单。
+> 3. **校验器独立性边界**：`bench/verify.py`、题库 `suite_v1` 与 `scripts/blind_eval_web.py` 均位于本仓内（由同一作者维护），只能作为“与 Rust 主引擎代码隔离的交叉校验器”；为方便社区外部独立使用或分叉建独立评测基准，上述评测组件均已附带 **MIT 许可豁免**（[`bench/LICENSE`](bench/LICENSE) / [`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md)），盲评脚本哈希锚点固定于 [`bench/reports/BLIND_EVAL_CHECKLIST.md`](bench/reports/BLIND_EVAL_CHECKLIST.md)。
 
 #### 一键部署 20 题 L3 人类双盲投票站
 

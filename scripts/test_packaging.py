@@ -50,6 +50,7 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue((bundle / "licenses" / "third-party-licenses.json").is_file())
                 self.assertTrue((bundle / "licenses" / "THREEJS-LICENSE.txt").is_file())
                 self.assertTrue((bundle / "MANUAL.md").is_file())
+                self.assertTrue((bundle / "LICENSE-EXCEPTIONS.md").is_file())
                 for removed in (
                     "start_ouranix.bat",
                     "start_ouranix.sh",

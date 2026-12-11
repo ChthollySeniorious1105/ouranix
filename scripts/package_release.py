@@ -45,7 +45,7 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
     if platform != "win64":
         executable.chmod(0o755)
 
-    for filename in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
+    for filename in ("README.md", "LICENSE", "LICENSE-EXCEPTIONS.md", "THIRD_PARTY_NOTICES.md"):
         destination = bundle_dir / filename
         shutil.copy2(ROOT / filename, destination)
     for filename in ("SECURITY.md", "PROVENANCE.md", "MANUAL.md"):

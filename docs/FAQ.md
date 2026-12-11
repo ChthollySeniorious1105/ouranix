@@ -84,7 +84,7 @@ python scripts/check_docs_sync.py
 
 如果导出器与校验器共用同一套 Rust 编解码实现，一旦位打包或格式序列化存在对称性缺陷（例如 Litematica 跨 `u64` 边界的 `BlockStates` 移位错误），自写自读会全部通过内部测试，直到导入真实 Minecraft 客户端才会暴露损坏。
 
-[`bench/verify.py`](../bench/verify.py) 仅依赖 Python 标准库，独立实现 NBT 解析、`.litematic` / `.schem` 还原与物理拓扑校验，充当与主引擎物理隔离的**独立裁判（Oracle）**。你无需安装或运行 Ouranix，即可直接校验任意工具导出的原理图：
+[`bench/verify.py`](../bench/verify.py) 仅依赖 Python 标准库，独立实现 NBT 解析、`.litematic` / `.schem` 还原与物理拓扑校验，作为与 Rust 主引擎物理隔离的**独立交叉校验器（Cross-Checker）**使用（不自封“全行业中立裁判”——同仓维护天然存在利益相关性，真正的中立评测需要外部独立题库与第三方复跑）。为了让任何开源、源码可见或商业工具都能无顾虑地复用或二次分叉校验器与题库，`bench/`、`examples/tasks/suite_v1/`、`scripts/verify_web.py` 与 `scripts/blind_eval_web.py` 均已通过 [`bench/LICENSE`](../bench/LICENSE) 与 [`LICENSE-EXCEPTIONS.md`](../LICENSE-EXCEPTIONS.md) 额外授予 **MIT 许可豁免**（不受 AGPL 传染）。你无需安装或运行 Ouranix，即可直接校验任意工具导出的原理图：
 
 ```bash
 python bench/verify.py your_build.litematic
@@ -92,11 +92,14 @@ python bench/verify.py your_build.litematic
 
 ---
 
-## 6. 需要配置 MCP 与手动导入 `client.jar`，普通玩家上手门槛是否过高？
+## 6. 既然现在已经支持双击即开，为什么定位仍写“面向开发者与技术型建筑师”？
 
-是的，Ouranix 的定位明确面向 **AI Agent 开发者、技术型建筑师、地图作者与服务器维护者**，而非面向休闲玩家的一键消费级应用。
+“降低启动摩擦”与“明确核心受众”并不矛盾：
 
-如果你的主要诉求是轻量化快速生成，或直接在游戏内交互建造，可以参考 README 中的[生态与选型参考](../README.zh-CN.md#%E7%94%9F%E6%80%81%E4%B8%8E%E9%80%89%E5%9E%8B%E5%8F%82%E8%80%83)（如 [`BuilderMCP`](https://github.com/IAFEnvoy/BuilderMCP)、[`SmartBuilder`](https://github.com/xuebogod-lab/smartbuilder)、[`梦绘`](https://github.com/chaijiaxiugou/menghuigit)、[`Archivox`](https://github.com/ariamather/Archivox) 等），按实际工作流选择最顺手的工具。
+- **开箱体验已收口**：现在解压便携包后直接双击 `ouranix.exe`（macOS 双击 `ouranix`）即可启动服务并自动打开 3D Studio；不接 AI 也能直接点顶栏「任务向导」试跑样板建筑、本地 `.jar` 贴图通过弹窗引导导入，接入 AI 客户端也只需一条 `./ouranix connect`。
+- **核心设计仍面向工程工作流**：Ouranix 把复杂度花在确定性编译、物理审计、原子回滚、配方回放与原存档 `.mca` 安全写回上，默认假设使用者会结合外部 MCP 客户端（Codex / Claude Code / Cursor 等）或脚本通道工作，并非面向休闲玩家的一键消费级聊天造房应用。
+
+如果你的主要诉求是零配置网页生成、桌面端纯手工交互编辑，或直接在游戏内边玩边建，可以参考 README 中的[生态与选型参考](../README.zh-CN.md#%E7%94%9F%E6%80%81%E4%B8%8E%E9%80%89%E5%9E%8B%E5%8F%82%E8%80%83)（如 [`BuilderMCP`](https://github.com/IAFEnvoy/BuilderMCP)、[`SmartBuilder`](https://github.com/xuebogod-lab/smartbuilder)、[`梦绘`](https://github.com/chaijiaxiugou/menghuigit)、[`Archivox`](https://github.com/ariamather/Archivox)、[`像素景构`](https://pixelbuilder.cn/) 等），按实际工作流选择最顺手的工具。
 
 不随安装包分发原版方块贴图（`atlas.png`）是因为原版纹理属于 Mojang 版权资产，仓库与 Release 严格执行零版权素材分发；程序默认内置无版权程序化回退贴图，如需原版或高清资源包材质，指向本地正版客户端 `.jar` 即可自动提取缓存。
 

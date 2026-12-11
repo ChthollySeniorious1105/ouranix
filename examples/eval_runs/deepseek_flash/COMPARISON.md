@@ -3,7 +3,7 @@
 > **Method & Scope Disclosure (Non-Controlled, Author Rubric-Blind Runs)**
 > - **Not a third-party blind evaluation**: Both arms were run by the author on the author's frozen `examples/tasks/suite_v1` (20 tasks, 224 binary predicates). Each builder agent saw only the neutral task `prompt` (**rubric-blind**, zero predicate leakage), not third-party holdout tasks.
 > - **Product-configuration comparison, NOT a bare-model benchmark**: **This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.** `DeepSeek Flash` ran via **Pure-TCP (`:7961`) + `ouranix_weak` (14 tools)**, whereas `Gemini 4 Neon Xhigh` ran via **MCP HTTP progressive (`15/51` tools) + `ouranix_architect_survival` / `ouranix_architect_complex` / per-category `ouranix_style_*` skills**. This table compares **`Model + Interface + Skill Stack`** together.
-> - **Reproducible contract floor ≠ aesthetic verdict**: Structural gates (L0/L1) are nearly tied, whereas initial L3 blind human pairwise voting (`102` votes across `20/20` tasks, `6` browsers / `7` IP hashes) chose `Gemini 4 Neon Xhigh` over `DeepSeek Flash` **`100 : 2`** (`2.0%` for DeepSeek, Wilson 95% CI `[0.5%, 6.9%]`, Bradley-Terry `1329.8` vs `670.2 Elo`). Engineering closes the structural gap, not the aesthetic gap. Studio `decision_choices.jsonl` telemetry remains `PENDING`.
+> - **Reproducible contract floor ≠ aesthetic verdict (seed-batch sample caveat)**: Structural gates (L0/L1) are nearly tied, whereas an initial **seed / internal-beta batch** of L3 blind human pairwise votes (`102` votes across `20/20` tasks from **`6` unique browsers / `7` unique IP hashes**) chose `Gemini 4 Neon Xhigh` over `DeepSeek Flash` **`100 : 2`** (`2.0%` for DeepSeek, Wilson 95% CI `[0.5%, 6.9%]`, Bradley-Terry `1329.8` vs `670.2 Elo`). Treat this as an initial small-rater signal rather than a large-scale external benchmark (`n_raters = 6` is still 1–2 orders of magnitude below a broad public study). Studio `decision_choices.jsonl` telemetry and third-party L0/L1 reruns remain `PENDING`.
 > - **Single source of truth**: All `v1.2` figures below are strictly reconciled with [`examples/eval_runs/combined_report.json`](../combined_report.json) (`python bench/eval_agents.py --suite examples/tasks/suite_v1 --runs examples/eval_runs/combined_suite_v1_manifest.json`).
 
 ## Reconciled Metrics (`bench/verify.py v1.2` · with `v1.1` Historical Reference)
@@ -26,7 +26,7 @@
 | Total 20-task cost | `~5 CNY (peak)` | `~1% Ultra 20x weekly quota` | Aggregate 20-task billing / subscription quota observed by author |
 | Median `tool_calls` | `32.0` *(estimated)* | `56.0` *(measured)* | DS: regex count of `c.<method>(` in scripts; Neon: `audit.jsonl` |
 | Median `wall_sec` | `1,177.0 s` *(estimated)* | `1,043.76 s` *(measured)* | DS: directory file `mtime` span; Neon: workflow stopwatch |
-| L3 Blind Pairwise Human Votes (`n=102`, `20/20` tasks) | `2/102` (`2.0%`, CI `0.5–6.9%`, `670.2 Elo`) | **`100/102`** (**`98.0%`**, CI `93.1–99.5%`, **`1329.8 Elo`**) | `6` unique browsers / `7` IP hashes (`2026-12-11` snapshot) |
+| L3 Blind Pairwise Human Votes (seed batch, `n=102`, `20/20` tasks) | `2/102` (`2.0%`, CI `0.5–6.9%`, `670.2 Elo`) | **`100/102`** (**`98.0%`**, CI `93.1–99.5%`, **`1329.8 Elo`**) | **Small-rater seed batch**: only `6` unique browsers / `7` IP hashes (`2026-12-11`); not yet a large-scale public study |
 | L3 Studio `decision_choices.jsonl` | `PENDING` | `PENDING` | Zero fabricated choices |
 
 ## Reading

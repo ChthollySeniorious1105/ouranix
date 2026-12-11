@@ -15,7 +15,7 @@ Deterministic voxel compilation & programmable Rhai geometry · physical audits,
 [Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
 
 > **Why Deterministic Compilation Instead of 3D Diffusion? (Postmortem: [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before writing Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M). Even 2–3% per-voxel noise breaks stair `facing`/`half` states, roof ridges, and walkable interiors, and clean copyright-safe 3D datasets are hard to come by. The MIT-licensed notes in [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI) explain why Ouranix splits agent planning from deterministic Rust compilation and independent verification.  
-> **Verifier & Benchmark Scope**: Zero-dependency `.litematic` / `.schem` checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) ([`BENCHMARK.md`](BENCHMARK.md)). *This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.*
+> **Verifier & Benchmark Scope**: Zero-dependency `.litematic` / `.schem` cross-checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) (additionally **MIT-licensed** via [`bench/LICENSE`](bench/LICENSE) so any third-party tool can reuse or fork them without AGPL copyleft; see [`BENCHMARK.md`](BENCHMARK.md)). *This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark; L0/L1 runs are author-executed and current L3 blind votes (`102` votes / `6` browsers) are an initial seed batch.*
 
 ---
 
@@ -165,21 +165,19 @@ Ouranix targets AI-agent developers, server admins, map makers, and technical bu
 
 | Workflow / Need | Project | License / Distribution | Focus |
 | --- | --- | --- | --- |
-| **Deterministic engine, independent verification, atomic rollback & safe `.mca` save write-back** | **Ouranix (this repo)** | `AGPL-3.0-or-later` (Open-source local binary) | Rust voxel compiler · physical audit & auto-repair · `bench/verify.py` independent verifier · multi-branch design review · `.litematic` / `.schem` / in-place `.mca` |
+| **Deterministic engine, cross-checker verification, atomic rollback & safe `.mca` save write-back** | **Ouranix (this repo)** | `AGPL-3.0-or-later` (`bench/` also `MIT`) | Rust voxel compiler · physical audit & auto-repair · `bench/verify.py` (`MIT`) cross-checker · multi-branch design review · `.litematic` / `.schem` / in-place `.mca` |
 | Desktop 3D block editor + local MCP sharing undo history, global resource packs & Bedrock `.mcstructure` | [BuilderMCP (方块工坊)](https://github.com/IAFEnvoy/BuilderMCP) | `AGPL-3.0` (Open-source Tauri 2 + Three.js) | Full interactive 3D desktop editor + local MCP with modded block search/favorites, `.nbt` / `.litematic` / `.mcstructure` I/O, action record/replay & transparent PNG export |
 | Local NL-to-`.litematic` generator from imported terrain schematics with guided previews | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0` (Open-source Python) | Import terrain schematics, describe single buildings or clusters in natural language, preview construction steps, and export `.litematic` |
 | Build directly inside a live Minecraft world without switching to external MCP/CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT` (Open-source NeoForge `1.21.1` mod) | Standalone in-game mod bringing AI-assisted architectural planning directly inside Minecraft |
 | Dedicated 3D architectural workbench & agent workflow | [Archivox](https://github.com/ariamather/Archivox) | Closed-source workbench | 3D Minecraft building workbench and agent-assisted workflow |
 | Zero-install browser-based web generation without local setup | [PixelBuilder (像素景构)](https://pixelbuilder.cn/) | Source-available web service (sustainability unknown) | Hosted web builder with no local setup required; currently has no payment/top-up entry, and long-term operational sustainability is unknown |
 
-> **Listing note**: I test the open-source projects listed here myself and report any issues I find back to their authors via GitHub issues. For reference only, not a rating.
-
 **Explicit Non-Goals (Out of Scope)**:
 - **No in-game live Mod MCP**: Live building inside a running Minecraft client belongs to client-mod projects such as `SmartBuilder`. Ouranix stays an offline, auditable voxel compiler decoupled from MC client versions and mod loaders.
 - **No native Bedrock `.mcstructure` direct export**: Bedrock worlds/structures can be converted from `.litematic` / `.schem` / `.mca` via external converters such as Chunker rather than maintaining a parallel Bedrock exporter here.
 - **No adjacent MC authoring tools**: Out of scope are YSM model authoring, Minecraft mod development, shader packs, and skin editors.
 
-*Independent community directory with no sponsorship, affiliation, or ranking. Descriptions come from each project's public repo and docs.*
+*Independent community directory for reference only — no sponsorship, affiliation, endorsement, ranking, or rating. Descriptions summarize each project's public repository and docs.*
 
 ---
 
@@ -217,4 +215,8 @@ Special thanks to all 12 supporters who sponsored **Ouranix** on [Afdian (Chthol
 ## License
 
 - Copyright (c) 2026 Ouranix Contributors.
-- Source code is licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** with **Section 7 Additional Permissions** (at the end of [`LICENSE`](LICENSE)) exempting all user-created builds, saves, schematics, renders, and exported HTML/blueprint/datapack outputs from AGPL copyleft. Creators keep 100% ownership for commercial or non-commercial use. Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.
+- Core engine (`src/`, `crates/`) and Studio (`web/`) are licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)**.
+- **Explicit Exemptions ([`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md) & [`LICENSE`](LICENSE) Section 7)**:
+  - **User-Created Outputs**: All builds, saves, schematics, renders, videos, BOMs, recipes, and exported HTML/blueprint/datapack outputs generated with Ouranix are **100% exempt from AGPL copyleft** and remain 100% owned by their creators for commercial or non-commercial use.
+  - **Verifier & Benchmark Suite (`MIT`)**: `bench/`, `examples/tasks/suite_v1/`, `tasks/`, `scripts/verify_web.py`, and `scripts/blind_eval_web.py` are additionally licensed under the **[MIT License](bench/LICENSE)** so any third-party project, CI pipeline, or evaluator can reuse or fork them without AGPL obligations.
+- Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.

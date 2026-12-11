@@ -15,7 +15,7 @@
 [下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) ｜ [快速启动与 MCP 接入](#快速启动与-mcp-接入) ｜ [基准评测与独立校验](BENCHMARK.md) ｜ [生态与选型参考](#生态与选型参考) ｜ [`llms.txt`](llms.txt) ｜ [FAQ](docs/FAQ.md) ｜ [QQ 交流群：1134551346](#社区与文档)
 
 > **为什么不做端到端 3D 体素扩散，而改走确定性编译？（前期失败复盘：[`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：做 Ouranix 之前，我们在 32 GB 单卡上训了四代原生 3D 体素扩散模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），结果还是过不了 Minecraft 的可建造底线：只要有 2–3% 的单格误差，楼梯朝向/正反、屋脊和室内通道就会坏掉，而且版权干净的 3D 数据集也很缺。失败过程按 MIT 协议开源在 [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)，这也是 Ouranix 把 AI 规划、确定性 Rust 编译和独立物理验收拆开做的原因。  
-> **独立验收与评测口径**：零依赖 `.litematic` / `.schem` 校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（[`BENCHMARK.md`](BENCHMARK.md)）。*This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.*
+> **独立交叉校验与评测口径**：零依赖 `.litematic` / `.schem` 交叉校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（通过 [`bench/LICENSE`](bench/LICENSE) 额外授予 **MIT 许可豁免**，任意外部工具均可无 AGPL 顾虑复用或分叉；详见 [`BENCHMARK.md`](BENCHMARK.md)）。*本评测为推荐产品配置栈对照，非裸模型榜；L0/L1 为作者自跑，当前 L3 盲评（`102` 票 / `6` 独立浏览器）属种子内测样本。*
 
 ---
 
@@ -165,21 +165,19 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 
 | 你的核心工作流 / 需求 | 项目 | 开源协议 / 形态 | 定位与特点 |
 | --- | --- | --- | --- |
-| **需要确定性编译、独立验收、原子回滚与原存档 `.mca` 安全写回** | **Ouranix（本仓库）** | `AGPL-3.0-or-later`（开源本地 Rust 引擎） | 确定性体素编译 · 物理审计与自动修复 · 独立校验器 `bench/verify.py` · 多分支选稿 · `.litematic` / `.schem` / `.mca` 无损导出 |
+| **需要确定性编译、交叉校验、原子回滚与原存档 `.mca` 安全写回** | **Ouranix（本仓库）** | `AGPL-3.0-or-later`（`bench/` 附 `MIT` 豁免） | 确定性体素编译 · 物理审计与自动修复 · `bench/verify.py`（`MIT`）交叉校验器 · 多分支选稿 · `.litematic` / `.schem` / `.mca` 无损导出 |
 | 需要桌面 3D 交互编辑器 + 本机 MCP 共享撤销、全局资源包与基岩版 `.mcstructure` | [BuilderMCP（方块工坊）](https://github.com/IAFEnvoy/BuilderMCP) | `AGPL-3.0`（开源 Tauri 2 + Three.js 桌面端） | 完整交互式 3D 建筑编辑器 + 本机 MCP，支持模组方块检索/收藏、Java `.nbt` / `.litematic` 与基岩版 `.mcstructure`、操作录制回放与透明 PNG 导出 |
 | 导入地形投影后用自然语言生成单体或建筑群 `.litematic` 投影 | [梦绘（menghuigit）](https://github.com/chaijiaxiugou/menghuigit) | `GPL-3.0`（开源 Python 本地生成器） | 聚焦导入地形后的自然语言建筑生成（中式/中世纪/现代）与可选施工打样，输出 `.litematic` |
 | 直接在游戏内边玩边建，不想切出到外部 MCP / CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | `MIT`（开源 NeoForge `1.21.1` 模组） | 游戏内独立模组，在运行中的 Minecraft 世界里直接进行 AI 辅助建筑规划与施工 |
 | 偏好专用 3D 建筑工作台与 Agent 协作体验 | [Archivox](https://github.com/ariamather/Archivox) | 闭源工作台 | 面向 Minecraft 建筑的 3D 工作台交互与 Agent 工作流 |
 | 想要零安装网页端直接在线生成，不想折腾本地环境 | [像素景构（PixelBuilder）](https://pixelbuilder.cn/) | 源码可见网页端在线服务（可持续性未知） | 网页端在线生成、无需本地部署；目前无充值入口，长期运营与维护可持续性未知 |
 
-> **收录说明**：这里推荐的开源项目，我会实际试用，并把发现的问题以 issue 的形式反馈给原作者。仅供参考，不代表评级。
-
 **产品边界（明确不做）**：
 - **不做游戏内实时 Mod MCP**：游戏内边玩边建的实时施工归属 `SmartBuilder` 等客户端 Mod 赛道；Ouranix 专注离线可审计、可回滚、可批量写回的体素引擎，避免与 MC 客户端版本和 Mod 加载器强绑定。
 - **不做原生基岩版 `.mcstructure` 直出**：基岩版结构可由 `.litematic` / `.schem` / `.mca` 经 Chunker 等通用工具转换，不在本引擎内另行维护基岩版结构直出。
 - **不做外延周边工具**：明确不做 YSM 建模、Minecraft Mod 编写、光影包与皮肤制作工具。
 
-*注：以上为独立社区生态索引，无任何商业赞助、关联合作或排名含义；各项目定位均按其公开仓库与文档如实整理。*
+*注：以上仅为社区同类项目客观索引，无任何商业赞助、关联合作、排名或评级含义；各项目介绍均据其公开仓库与文档整理，请按自身工作流自行评估选用。*
 
 ---
 
@@ -217,4 +215,8 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 ## 许可证
 
 - Copyright (c) 2026 Ouranix Contributors.
-- 源码基于 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源，并在 [`LICENSE`](LICENSE) 末尾附带符合 **AGPL 第 7 条的附加许可（Additional Permissions）**：明确豁免所有用户创作的建筑、存档、原理图、渲染成图及导出展厅/蓝图 HTML/数据包产物不受 AGPL 传染约束，创作者保留 100% 版权并可自由用于商业或非商业用途。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
+- 引擎核心（`src/`、`crates/`）与内嵌 Studio（`web/`）基于 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源。
+- **两项明确豁免（详见 [`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md) 与 [`LICENSE`](LICENSE) 第 7 条附加许可）**：
+  - **用户创作产物完全豁免**：所有使用 Ouranix 生成的建筑、存档、原理图、渲染成图/视频、BOM、配方及导出展厅/蓝图 HTML/数据包均不受 AGPL 传染约束，创作者保留 100% 版权并可自由用于商业或非商业用途。
+  - **校验器与评测套件 `MIT` 豁免**：`bench/`、`examples/tasks/suite_v1/`、`tasks/`、`scripts/verify_web.py` 与 `scripts/blind_eval_web.py` 额外授予 **[MIT 协议](bench/LICENSE)**，任意开源或商业项目、外部评测者均可零 AGPL 义务自由复用、集成进 CI 或独立分叉。
+- 本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。

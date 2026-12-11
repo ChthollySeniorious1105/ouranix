@@ -41,7 +41,7 @@
 <summary>从源码编译与无头 CLI（doctor / diag / replay / audit / render / export）</summary>
 
 ```bash
-# 需 Rust 1.89+ (Edition 2024)；前端已内嵌二进制，无需 Node.js
+# 需 Rust 1.89+ (Edition 2024)；Cargo 会直接内嵌已提交的前端资源，无需 Node.js
 cargo build --release --locked --bin ouranix
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
@@ -65,6 +65,16 @@ python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
 
 # 20 题 L3 人类双盲投票网页一键部署（默认 7861 端口，一浏览器一票 + IP Hash + 限流）
 python scripts/blind_eval_web.py --host 0.0.0.0 --port 7861
+```
+
+如需修改前端，请编辑 `web/ts/` 并同步提交编译生成的 `web/js/`：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev                          # 启动 Rust + Vite 热重载开发环境
+pnpm typecheck                    # 仅做 TypeScript 类型检查，不输出 JS
+pnpm build:web && pnpm check:web  # 编译 JS 并逐字节校验生成产物一致
+pnpm build                        # 编译前端并构建内嵌资源的 Rust Release 二进制
 ```
 
 开发验证与打包（详见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)）：

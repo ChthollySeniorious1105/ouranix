@@ -4,8 +4,8 @@ Fast Cross-Platform CI Live-Binary E2E Smoke Suite (`scripts/ci_e2e_smoke.py`).
 
 Runs against the freshly built `ouranix` binary on Windows, macOS, and Linux in GitHub Actions:
   1. Boots `ouranix serve` in an isolated temp workspace under `OURANIX_NO_AUTO_MC_JAR=1` (zero Mojang assets).
-  2. Verifies HTTP Studio (`/`), Ore UI Manual (`/manual`), external JS modules (`/js/ui_bindings.js`,
-     `/js/manual.js`, `/js/client_jar_modal.js`, `/js/studio.js`), and strict zero-`'unsafe-inline'` `script-src` CSP.
+  2. Verifies Studio (`/`), Manual (`/manual`), every committed JS file against the embedded response bytes,
+     and strict zero-`'unsafe-inline'` `script-src` CSP.
   3. Verifies `/api/info` reports `atlas.is_fallback == true` and `audit.write_failures == 0`.
   4. Verifies MCP Streamable HTTP (`15` default progressive tools, `51` `?profile=full` tools, and `410 Gone` on retired `?profile=weak`).
   5. Executes the exact README 3-minute Pure-TCP quickstart build (`hall_box` + `parametric_roof` + trees),
@@ -44,6 +44,22 @@ def http_get(url: str) -> tuple[int, dict[str, str], bytes]:
     with urllib.request.urlopen(req, timeout=15) as resp:
         headers = {k.lower(): v for k, v in resp.headers.items()}
         return resp.status, headers, resp.read()
+
+
+def verify_embedded_scripts(base_url: str) -> int:
+    js_dir = ROOT / "web" / "js"
+    names = sorted(script.relative_to(js_dir).as_posix() for script in js_dir.rglob("*.js"))
+    required = {"ui_bindings.js", "manual.js", "studio.js", "client_jar_modal.js", "parts_history_panel.js", "task_wizard.js", "i18n.js", "i18n_en.js"}
+    missing = required.difference(names)
+    assert not missing, f"Missing frontend entry points: {sorted(missing)}"
+    for name in names:
+        url = f"{base_url}/js/{name}"
+        code, headers, body = http_get(url)
+        assert code == 200 and "application/javascript" in headers.get("content-type", ""), url
+        if name in required:
+            assert len(body) > 100, f"Failed to fetch /js/{name}"
+        assert body == (js_dir / name).read_bytes(), f"Embedded bytes do not match /js/{name}"
+    return len(names)
 
 
 def mcp_post(url: str, payload: dict) -> dict:
@@ -133,9 +149,7 @@ def main() -> int:
             code_m, _, man_bytes = http_get(f"http://127.0.0.1:{http_port}/manual")
             assert code_m == 200 and b"js/manual.js" in man_bytes
 
-            for js_name in ("ui_bindings.js", "i18n.js", "i18n_en.js", "manual.js", "client_jar_modal.js", "studio.js"):
-                jc, _, jb = http_get(f"http://127.0.0.1:{http_port}/js/{js_name}")
-                assert jc == 200 and len(jb) > 100, f"Failed to fetch /js/{js_name}"
+            js_count = verify_embedded_scripts(f"http://127.0.0.1:{http_port}")
 
             # 3. Verify /api/info clean-room fallback + audit health
             _, _, info_raw = http_get(f"http://127.0.0.1:{http_port}/api/info")
@@ -413,7 +427,7 @@ def main() -> int:
                 assert code == 200 and content_type in headers["content-type"] and len(body) > 100
 
             print(
-                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 15/51/410-weak, "
+                f"[CI E2E PASS] Live binary verified (strict CSP, {js_count} embedded JS files, MCP 15/51/410-weak, "
                 f"design_choice draft->ask->answer+idempotent, quickstart + bench/verify.py, audit.jsonl={audit_p.stat().st_size}B)"
             )
             return 0

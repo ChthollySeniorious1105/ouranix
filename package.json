@@ -7,13 +7,21 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "dev:web": "vite",
+    "dev": "pnpm run build:web && node scripts/dev.mjs",
+    "dev:web": "pnpm run build:web && vite",
+    "build:web": "tsc -p tsconfig.json",
+    "watch:web": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:web": "node scripts/dev-check-web.mjs",
     "test:dev": "node --test scripts/dev.test.mjs",
-    "build": "cargo build --release --locked --bin ouranix",
-    "check": "cargo check --locked --tests"
+    "test:web": "node --test scripts/web.test.mjs",
+    "build": "pnpm run build:web && cargo build --release --locked --bin ouranix",
+    "build:debug": "pnpm run build:web && cargo build --locked --bin ouranix",
+    "check": "pnpm run typecheck && cargo check --locked --tests"
   },
   "devDependencies": {
+    "playwright-core": "1.63.0",
+    "typescript": "^7.0.2",
     "vite": "8.4.1"
   }
 }

@@ -35,7 +35,22 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  frontend:
+    name: Verify generated web assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run check:web
+
   build:
+    needs: frontend
     name: Build & Package (${{ matrix.platform }})
     runs-on: ${{ matrix.platform == 'macos-universal' && (inputs.runner || 'macos-latest') || matrix.os }}
     timeout-minutes: 90

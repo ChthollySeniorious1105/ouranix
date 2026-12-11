@@ -45,21 +45,9 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
     if platform != "win64":
         executable.chmod(0o755)
 
-    if platform == "win64":
-        launchers: tuple[str, ...] = ("start_ouranix.bat",)
-    elif platform == "macos-universal":
-        launchers = (
-            "start_ouranix.sh",
-            "start_ouranix.command",
-        )
-    else:
-        launchers = ("start_ouranix.sh",)
-    for filename in (*launchers, "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
+    for filename in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         destination = bundle_dir / filename
         shutil.copy2(ROOT / filename, destination)
-        if filename.endswith((".sh", ".command")):
-            destination.write_bytes(destination.read_bytes().replace(b"\r\n", b"\n"))
-            destination.chmod(0o755)
     for filename in ("SECURITY.md", "PROVENANCE.md", "MANUAL.md"):
         shutil.copy2(ROOT / "docs" / filename, bundle_dir / filename)
     licenses_src = ROOT / "licenses"
@@ -96,12 +84,12 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
         "Stop the running instance before upgrading. Preserve projects/, library/, mods/,\n"
         "resourcepacks/, client_jars/, exports/, assets/, and ouranix_config.json.\n"
         "Extract upgrades to a new folder and move your data, or keep a separate --data-dir.\n\n"
-        "Windows: start_ouranix.bat.\n"
-        "macOS: double-click start_ouranix.command (or run ./start_ouranix.sh in Terminal).\n"
-        "Linux: ./start_ouranix.sh.\n"
-        "If executable bits were lost: chmod +x ouranix start_ouranix.sh start_ouranix.command\n"
+        "Windows: double-click ouranix.exe (or run .\\ouranix.exe in PowerShell).\n"
+        "macOS: double-click ouranix (or run ./ouranix in Terminal).\n"
+        "Linux: ./ouranix.\n"
+        "If executable bits were lost: chmod +x ouranix\n"
         "macOS only, if Gatekeeper blocks a trusted download: xattr -dr com.apple.quarantine .\n"
-        "Set OURANIX_NO_BROWSER=1 for headless launch. HTTP defaults to 7860, TCP to 7861.\n",
+        "Pass --no-browser or set OURANIX_NO_BROWSER=1 for headless launch. HTTP defaults to 7860, TCP to 7861.\n",
         encoding="utf-8",
     )
     return executable

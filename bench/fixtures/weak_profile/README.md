@@ -7,7 +7,7 @@ The public `?profile=weak` HTTP/SSE/CLI profile has been **retired** and now ret
 | Former `?profile=weak` usage | Current replacement |
 | --- | --- |
 | `http://127.0.0.1:7860/mcp?profile=weak` | Default `http://127.0.0.1:7860/mcp` (`progressive`, 14 core tools + `ouranix_discover_tools`) + [`skills/ouranix_weak/SKILL.md`](../../../skills/ouranix_weak/SKILL.md) |
-| `start_ouranix_weak.*` | Removed; use `start_ouranix.bat` / `start_ouranix.command` / `./start_ouranix.sh` |
+| `start_ouranix_weak.*` | Removed (along with `start_ouranix.*` wrappers); launch `ouranix.exe` / `./ouranix` directly |
 | Scripted / benchmark weak-model arm | Keep using **Pure-TCP** `127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) — transport kept intact for scripted and eval workflows |
 
 ## What lives here

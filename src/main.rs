@@ -3,7 +3,7 @@
 // Additional Permissions under GNU AGPL v3 Section 7 (User-Created Outputs Exception):
 // See the "Additional Permissions" addendum at the end of the root LICENSE file.
 
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches};
 use ouranix::projects::WorkflowManager;
 use ouranix::server::{AppState, build_router};
 use ouranix::{
@@ -14,298 +14,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+mod cli;
 mod launcher;
 mod update;
 
-#[derive(Parser)]
-#[command(
-    name = "ouranix",
-    version,
-    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, MCP Server (progressive default; full legacy/debug only), Pure-TCP Transport, and Offline Renderer")
-)]
-struct Cli {
-    /// Runtime data root (or OURANIX_DATA_DIR); release builds default to the executable directory
-    #[arg(long, global = true)]
-    data_dir: Option<PathBuf>,
-    /// Open Studio after binding HTTP (OURANIX_NO_BROWSER=1 suppresses browser launch)
-    #[arg(long, global = true)]
-    open_browser: bool,
-    #[command(subcommand)]
-    cmd: Option<Commands>,
-}
-
-#[derive(Subcommand)]
-enum Commands {
-    /// Check upstream Releases and install a newer executable after confirmation
-    Update,
-    /// Run live Ouranix multi-workflow Rust engine + Hardware GPU Offload + Ouranix Studio 3D viewport + MCP HTTP (/mcp)
-    Serve {
-        // Launchers prepend defaults; explicit user options must win.
-        #[arg(long, default_value_t = 7860, overrides_with = "port")]
-        port: u16,
-        /// Bind IP/host (defaults to `127.0.0.1` in local-only mode, or `0.0.0.0` when `--allow-remote` is set without `--host`; pass `--host 127.0.0.1 --allow-remote` to bind loopback-only behind a reverse proxy or SSH tunnel)
-        #[arg(long)]
-        host: Option<String>,
-        /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
-        #[arg(long, default_value_t = false)]
-        no_gpu: bool,
-        /// Default MCP tool profile: `progressive` (default ~16 KB / 15 tools + on-demand `ouranix_discover_tools`) or `full` (legacy/debug only: complete 51-tool upfront manifest). (`weak` is retired -> 410 Gone.)
-        #[arg(long, default_value = "progressive", overrides_with = "profile")]
-        profile: String,
-        /// Native Pure-TCP NDJSON server port (0 disables; script/eval transport). Zero MCP overhead; shares live Ouranix Studio 3D state.
-        #[arg(long, default_value_t = 7861, overrides_with = "tcp_port")]
-        tcp_port: u16,
-        /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and defaults `--host` to `0.0.0.0` if omitted (explicit `--host 127.0.0.1` stays loopback-only). Combine with `--auth-token` for protected remote access.
-        #[arg(long, default_value_t = false)]
-        allow_remote: bool,
-        /// Trust the rightmost proxy-appended `X-Forwarded-For` IP (only from loopback/private proxy peers) for HTTP rate-limiting and audit attribution. Default false: always key strictly on socket peer IP.
-        #[arg(long, default_value_t = false)]
-        trusted_proxy: bool,
-        /// Optional bearer/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
-        #[arg(long)]
-        auth_token: Option<String>,
-        /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
-        #[arg(long)]
-        mc_jar: Option<PathBuf>,
-        /// Override embedded frontend with an external web directory (or OURANIX_WEB_DIR)
-        #[arg(long)]
-        web_dir: Option<PathBuf>,
-        /// Maximum number of worlds kept resident in RAM (`0` = unlimited). Excess idle worlds auto-offload to disk via LRU.
-        #[arg(long, default_value_t = 8)]
-        max_resident_worlds: usize,
-        /// Per-world maximum Undo stack depth (`1..=256`, default `32`).
-        #[arg(long, default_value_t = 32)]
-        max_undo_depth: usize,
-        /// Safe Mode: skips third-party mods/resource packs, forces CPU Rayon fallback, suppresses crash auto-recovery, and isolates any corrupted world files so the server always boots cleanly.
-        #[arg(long, default_value_t = false)]
-        safe_mode: bool,
-    },
-    /// Send NDJSON commands directly to the Pure-TCP transport (default 127.0.0.1:7861) with zero MCP overhead
-    Tcp {
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        #[arg(long, default_value_t = 7861)]
-        port: u16,
-        /// Optional default world/workflow ID injected into requests missing `world`
-        #[arg(long)]
-        world: Option<String>,
-        /// Optional auth token (or env `OURANIX_AUTH_TOKEN`) when connecting to a `--auth-token` protected server
-        #[arg(long)]
-        token: Option<String>,
-        /// Optional path to an NDJSON file to execute over one persistent TCP session
-        #[arg(long)]
-        file: Option<PathBuf>,
-        /// Optional single JSON command (if omitted and --file omitted, reads NDJSON lines from stdin)
-        cmd: Option<String>,
-    },
-    /// Run MCP Stdio transport bridge (supports newline-JSON & Content-Length framing for any Stdio MCP harness)
-    McpStdio {
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        #[arg(long, default_value_t = 7860)]
-        port: u16,
-        /// Optional dedicated workflow/world ID so multiple agents build in parallel!
-        #[arg(long)]
-        world: Option<String>,
-        /// Optional MCP profile override (`progressive` default | `full` legacy/debug only; `weak` is retired)
-        #[arg(long)]
-        profile: Option<String>,
-    },
-    /// Interactive agent MCP & Ouranix-skills configurator (Codex / Claude Code / OpenCode / Antigravity(Gemini) / Pi / Oh My Pi (omp.sh))
-    Connect {
-        /// Skip interactive menu and connect directly to an agent (codex | claude | opencode | antigravity | pi | omp | later)
-        #[arg(long)]
-        agent: Option<String>,
-        /// Skip skills confirmation prompt (`true` installs skills, `false` skips)
-        #[arg(long)]
-        skills: Option<bool>,
-        /// Ouranix HTTP host for MCP endpoint
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        /// Ouranix HTTP port for MCP endpoint (honors OURANIX_PORT from env / .env / configs/ouranix.env)
-        #[arg(long, default_value_t = 7860)]
-        port: u16,
-        /// Optional default workflow/world ID appended as `?world=<id>`
-        #[arg(long)]
-        world: Option<String>,
-        /// Optional auth token override (also reads OURANIX_AUTH_TOKEN from env / .env / configs/ouranix.env)
-        #[arg(long)]
-        auth_token: Option<String>,
-        /// Persist `--auth-token` into `configs/ouranix.env` for future launches
-        #[arg(long, default_value_t = false)]
-        save_token: bool,
-        /// Preview actions without modifying any files
-        #[arg(long, default_value_t = false)]
-        dry_run: bool,
-        /// Run a fast (<=60s, zero-GPU, zero-client-JAR) starter house smoke build after connecting
-        #[arg(long, default_value_t = false)]
-        smoke: bool,
-    },
-    /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | pi | omp | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
-    Setup {
-        #[arg(default_value = "all")]
-        client: String,
-        #[arg(long, default_value_t = 7860)]
-        port: u16,
-        #[arg(long)]
-        world: Option<String>,
-    },
-    /// Headless batch structural/craft/enclosure/attachment audit for .ouranix/.litematic/.schem/.schematic/.nbt/world files
-    Audit {
-        /// Input world or schematic file/directory (.ouranix, .litematic, .schem, .schematic, .nbt, .mca, or MC save dir)
-        file: PathBuf,
-        /// Emit machine-readable JSON report to stdout
-        #[arg(long, default_value_t = false)]
-        json: bool,
-        /// Audit mode: all | craft | enclosure | floating | micro
-        #[arg(long, default_value = "all")]
-        mode: String,
-        /// Exit with status code 2 when audit verdict is FAIL / has defects
-        #[arg(long, default_value_t = false)]
-        fail_on_error: bool,
-        /// Opt-in offline benchmark regression score (`structural_score`); never exposed via MCP
-        #[arg(long, default_value_t = false)]
-        benchmark_score: bool,
-        /// Optional path to a local official Minecraft client `.jar`
-        #[arg(long)]
-        mc_jar: Option<PathBuf>,
-    },
-    /// Headless offline PNG render for .ouranix/.litematic/.schem/.schematic/.nbt/world files
-    Render {
-        /// Input world or schematic file/directory
-        file: PathBuf,
-        /// Output PNG file path
-        #[arg(long, short = 'o')]
-        out: PathBuf,
-        /// Output image width in pixels (160..3840)
-        #[arg(long, default_value_t = 1280)]
-        width: u32,
-        /// Output image height in pixels (120..2160)
-        #[arg(long, default_value_t = 720)]
-        height: u32,
-        /// Named view preset: front_right | front_left | front | back | left | right | top | turnaround
-        #[arg(long, default_value = "front_right")]
-        view: String,
-        /// Render quality: standard | vanilla | cinematic
-        #[arg(long, default_value = "standard")]
-        quality: String,
-        /// Time of day lighting: day | sunset | night
-        #[arg(long, default_value = "day")]
-        time_of_day: String,
-        /// Disable GPU compute offload and force pure CPU Rayon renderer
-        #[arg(long, default_value_t = false)]
-        no_gpu: bool,
-        /// Optional path to a local official Minecraft client `.jar`
-        #[arg(long)]
-        mc_jar: Option<PathBuf>,
-    },
-    /// Headless batch exporter for blueprint-html, glb, or survival bom (Markdown/CSV)
-    Export {
-        /// Input world or schematic file/directory
-        file: PathBuf,
-        /// Target export format: blueprint-html | glb | bom
-        #[arg(long, short = 'f')]
-        format: String,
-        /// Optional output file path or directory (defaults to ./exports)
-        #[arg(long, short = 'o')]
-        out: Option<PathBuf>,
-        /// Optional output stem / display name
-        #[arg(long)]
-        name: Option<String>,
-        /// For --format bom: md (default) or csv
-        #[arg(long, default_value = "md")]
-        bom_format: String,
-        /// Optional path to a local official Minecraft client `.jar`
-        #[arg(long)]
-        mc_jar: Option<PathBuf>,
-    },
-    /// Run a one-shot environment diagnostic check (ffmpeg, client_jars, GPU vs CPU fallback, ports 7860/7861, data-dir & project integrity)
-    Doctor {
-        /// Emit machine-readable JSON report to stdout
-        #[arg(long, default_value_t = false)]
-        json: bool,
-        /// Host to probe for port occupancy
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        /// HTTP/Studio/MCP port to check
-        #[arg(long, default_value_t = 7860)]
-        port: u16,
-        /// Pure-TCP NDJSON transport port to check (0 skips)
-        #[arg(long, default_value_t = 7861)]
-        tcp_port: u16,
-        /// Skip GPU probe and test CPU Rayon fallback status
-        #[arg(long, default_value_t = false)]
-        no_gpu: bool,
-    },
-    /// Export a secret-redacted local diagnostic ZIP bundle (doctor report + last 50 tool calls + audit tail + project health) for bug reports
-    Diag {
-        /// Output ZIP file path (defaults to `./ouranix-diag-v<ver>-<ts>.zip`)
-        #[arg(long, short = 'o')]
-        out: Option<PathBuf>,
-        /// Running Ouranix server host to fetch live in-memory 50-call ring buffer from
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
-        /// Running Ouranix server HTTP port
-        #[arg(long, default_value_t = 7860)]
-        port: u16,
-        /// Pure-TCP port to check inside doctor report
-        #[arg(long, default_value_t = 7861)]
-        tcp_port: u16,
-        /// Optional auth token (or OURANIX_AUTH_TOKEN) when querying a token-protected live server
-        #[arg(long)]
-        token: Option<String>,
-        /// Skip GPU probe inside doctor report
-        #[arg(long, default_value_t = false)]
-        no_gpu: bool,
-        /// Emit machine-readable JSON summary to stdout
-        #[arg(long, default_value_t = false)]
-        json: bool,
-    },
-    /// Deterministically replay a `.recipe.json` (`ouranix.recipe.v1`) build offline in-process, with optional audit, export & render
-    Replay {
-        /// Path to a `.recipe.json` build recipe
-        recipe: PathBuf,
-        /// Output directory for exported files (defaults to `<data_dir>/exports`)
-        #[arg(long, short = 'o')]
-        out: Option<PathBuf>,
-        /// Export format(s) after replay (repeatable or comma-separated: ouranix | litematic | schem | world | blueprint-html | all)
-        #[arg(long, short = 'e', value_delimiter = ',')]
-        export: Vec<String>,
-        /// Optional output PNG path to render after replay
-        #[arg(long)]
-        render: Option<PathBuf>,
-        /// Render view preset when `--render` is set
-        #[arg(long, default_value = "front_right")]
-        view: String,
-        /// Render quality when `--render` is set: standard | vanilla | cinematic
-        #[arg(long, default_value = "standard")]
-        quality: String,
-        /// Render width when `--render` is set
-        #[arg(long, default_value_t = 1280)]
-        width: u32,
-        /// Render height when `--render` is set
-        #[arg(long, default_value_t = 720)]
-        height: u32,
-        /// Optional seed override (replaces `recipe.seed`)
-        #[arg(long)]
-        seed: Option<u64>,
-        /// Run `audit_craft` after replay and include results in report
-        #[arg(long, default_value_t = false)]
-        audit: bool,
-        /// Exit with status code 2 if `expected_metrics` in the recipe do not match
-        #[arg(long, default_value_t = false)]
-        strict: bool,
-        /// Force pure CPU Rayon renderer if `--render` is set
-        #[arg(long, default_value_t = false)]
-        no_gpu: bool,
-        /// Emit machine-readable JSON report to stdout
-        #[arg(long, default_value_t = false)]
-        json: bool,
-        /// Optional path to a local official Minecraft client `.jar`
-        #[arg(long)]
-        mc_jar: Option<PathBuf>,
-    },
-}
+use cli::{Cli, Commands, ServeArgs};
 
 fn resolve_web_dir(explicit: Option<PathBuf>, root: &std::path::Path) -> Result<PathBuf, String> {
     let explicit = explicit.or_else(|| {
@@ -534,9 +247,11 @@ async fn main() {
     let matches = Cli::command().get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let sub_matches = matches.subcommand().map(|(_, m)| m);
+    let default_launch = cli.cmd.is_none();
+    let active_matches = sub_matches.unwrap_or(&matches);
     let cli_arg_explicit = |name: &str| -> bool {
-        sub_matches
-            .and_then(|m| m.value_source(name))
+        active_matches
+            .value_source(name)
             .is_some_and(|src| src == clap::parser::ValueSource::CommandLine)
     };
 
@@ -547,7 +262,7 @@ async fn main() {
         .or_else(|| pre_env.get("OURANIX_DATA_DIR").map(PathBuf::from));
     let root = ouranix::runtime::resolve_data_dir(data_dir_arg).unwrap_or_else(|error| {
         eprintln!("[Ouranix] Cannot resolve data directory: {error}");
-        std::process::exit(1);
+        launcher::exit_for_launch(1, default_launch);
     });
     let env_cfg = env_config::EnvConfig::load(cwd.as_deref(), Some(&root));
     if !matches!(
@@ -567,31 +282,18 @@ async fn main() {
             "[Ouranix] Cannot initialize data directory {}: {error}. Use --data-dir <writable-directory> or OURANIX_DATA_DIR.",
             root.display()
         );
-        std::process::exit(1);
+        launcher::exit_for_launch(1, default_launch);
     }
 
-    match cli.cmd.unwrap_or(Commands::Serve {
-        port: 7860,
-        host: None,
-        no_gpu: false,
-        profile: "progressive".to_string(),
-        tcp_port: 7861,
-        allow_remote: false,
-        trusted_proxy: false,
-        auth_token: None,
-        mc_jar: None,
-        web_dir: None,
-        max_resident_worlds: 8,
-        max_undo_depth: 32,
-        safe_mode: false,
-    }) {
+    let default_serve = cli.default_serve;
+    match cli.cmd.unwrap_or(Commands::Serve(default_serve)) {
         Commands::Update => {
             if let Err(error) = update::run() {
                 eprintln!("[Ouranix Update] {error}");
                 std::process::exit(1);
             }
         }
-        Commands::Serve {
+        Commands::Serve(ServeArgs {
             port,
             host,
             no_gpu,
@@ -605,7 +307,7 @@ async fn main() {
             max_resident_worlds,
             max_undo_depth,
             safe_mode,
-        } => {
+        }) => {
             let port = if cli_arg_explicit("port") {
                 port
             } else {
@@ -692,7 +394,7 @@ async fn main() {
             }
             if weak_mode::McpProfile::is_retired_weak_query(Some(&profile)) {
                 eprintln!("[Ouranix] {}", weak_mode::RETIRED_WEAK_PROFILE_MIGRATION);
-                std::process::exit(2);
+                launcher::exit_for_launch(2, default_launch);
             }
             let def_prof = weak_mode::McpProfile::parse(Some(&profile))
                 .unwrap_or(weak_mode::McpProfile::Progressive);
@@ -705,7 +407,7 @@ async fn main() {
             let client_jars_dir = root.join("client_jars");
             let web_dir = resolve_web_dir(web_dir, &root).unwrap_or_else(|error| {
                 eprintln!("[Ouranix] {error}");
-                std::process::exit(1);
+                launcher::exit_for_launch(1, default_launch);
             });
             eprintln!("[Ouranix] Data directory: {}", root.display());
             eprintln!(
@@ -883,9 +585,16 @@ async fn main() {
             let state_shutdown = state.clone();
             let app = build_router(state);
             let addr = format!("{}:{}", effective_host, port);
-            let listener = tokio::net::TcpListener::bind(&addr)
-                .await
-                .unwrap_or_else(|e| panic!("Failed to bind {}: {}", addr, e));
+            let listener = match tokio::net::TcpListener::bind(&addr).await {
+                Ok(l) => l,
+                Err(e) => {
+                    eprintln!(
+                        "[Ouranix] Failed to bind {}: {} (pass --port <free-port> or set OURANIX_PORT)",
+                        addr, e
+                    );
+                    launcher::exit_for_launch(1, default_launch);
+                }
+            };
             if defer_jar_extract {
                 tokio::spawn(async move {
                     let assets_p = state_bg_atlas.assets_dir.clone();
@@ -1008,11 +717,19 @@ async fn main() {
                 boot_lib_count
             );
             let _ = std::io::Write::flush(&mut std::io::stdout());
-            if cli.open_browser {
+            let should_open_browser = if cli.no_browser {
+                false
+            } else if cli.open_browser {
+                true
+            } else {
+                default_launch
+            };
+            if default_launch || cli.open_browser {
                 launcher::announce(
                     listener.local_addr().expect("bound HTTP address"),
                     def_prof.as_str(),
                     tcp_port,
+                    should_open_browser,
                 );
             }
             let serve_res = axum::serve(
@@ -1023,7 +740,7 @@ async fn main() {
             state_shutdown.workflows.mark_clean_shutdown();
             if let Err(e) = serve_res {
                 eprintln!("[Ouranix] HTTP server error: {}", e);
-                std::process::exit(1);
+                launcher::exit_for_launch(1, default_launch);
             }
         }
         Commands::Tcp {
@@ -1155,7 +872,7 @@ async fn main() {
                                     "error": {
                                         "code": -32002,
                                         "message": format!(
-                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (start_ouranix.bat / ./start_ouranix.sh / ouranix serve --port {}).",
+                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (ouranix.exe / ./ouranix / ouranix serve --port {}).",
                                             host, port, path, e, port
                                         )
                                     }
@@ -2001,7 +1718,7 @@ async fn run_tcp_cli(
 ) -> Result<(), String> {
     let stream = tokio::net::TcpStream::connect((host, port)).await.map_err(|e| {
         format!(
-            "Cannot connect to Ouranix Pure-TCP transport at {}:{}: {}. Please start Ouranix first (start_ouranix.bat / ./start_ouranix.sh / ouranix serve).",
+            "Cannot connect to Ouranix Pure-TCP transport at {}:{}: {}. Please start Ouranix first (ouranix.exe / ./ouranix / ouranix serve).",
             host, port, e
         )
     })?;
@@ -2190,8 +1907,8 @@ async fn post_local_mcp(
 
 #[cfg(test)]
 mod main_tests {
-    use super::{Cli, Commands, decode_http_chunked, resolve_bind_host};
-    use clap::Parser;
+    use super::{Cli, Commands, ServeArgs, decode_http_chunked, resolve_bind_host};
+    use clap::{CommandFactory, Parser};
 
     #[test]
     fn launcher_defaults_allow_explicit_scalar_overrides() {
@@ -2222,12 +1939,12 @@ mod main_tests {
                 let parsed =
                     Cli::try_parse_from(args).expect("explicit launcher options override defaults");
                 match parsed.cmd {
-                    Some(Commands::Serve {
+                    Some(Commands::Serve(ServeArgs {
                         port,
                         tcp_port,
                         profile: actual_profile,
                         ..
-                    }) => {
+                    })) => {
                         assert_eq!(port, 18760);
                         assert_eq!(tcp_port, 0);
                         assert_eq!(actual_profile, profile);
@@ -2236,6 +1953,36 @@ mod main_tests {
                 }
             }
         }
+        // Verify direct zero-subcommand (double-click / top-level flag) invocation parses cleanly
+        Cli::command().debug_assert();
+        let bare = Cli::try_parse_from(["ouranix"]).expect("bare zero-arg launch");
+        assert!(bare.cmd.is_none());
+        assert_eq!(bare.default_serve.port, 7860);
+        assert_eq!(bare.default_serve.tcp_port, 7861);
+        assert_eq!(bare.default_serve.profile, "progressive");
+        let direct = Cli::try_parse_from([
+            "ouranix",
+            "--port=1",
+            "--port=18760",
+            "--tcp-port=0",
+            "--profile=full",
+            "--no-gpu",
+            "--no-browser",
+        ])
+        .expect("direct top-level serve flags");
+        assert!(direct.cmd.is_none());
+        assert!(direct.no_browser);
+        assert_eq!(direct.default_serve.port, 18760);
+        assert_eq!(direct.default_serve.tcp_port, 0);
+        assert_eq!(direct.default_serve.profile, "full");
+        assert!(direct.default_serve.no_gpu);
+        let global_before_sub =
+            Cli::try_parse_from(["ouranix", "--data-dir", "custom", "serve", "--port", "8080"])
+                .expect("global arg before subcommand");
+        assert!(matches!(
+            global_before_sub.cmd,
+            Some(Commands::Serve(ServeArgs { port: 8080, .. }))
+        ));
         assert!(
             Cli::try_parse_from(["ouranix", "serve", "--port", "7860", "--port", "invalid"])
                 .is_err()
@@ -2285,12 +2032,12 @@ mod main_tests {
         ])
         .expect("clap parse");
         match parsed.cmd {
-            Some(Commands::Serve {
+            Some(Commands::Serve(ServeArgs {
                 host,
                 allow_remote,
                 trusted_proxy,
                 ..
-            }) => {
+            })) => {
                 assert_eq!(host.as_deref(), Some("127.0.0.1"));
                 assert!(allow_remote);
                 assert!(trusted_proxy);
@@ -2303,12 +2050,12 @@ mod main_tests {
         let parsed_default =
             Cli::try_parse_from(["ouranix", "serve", "--allow-remote"]).expect("clap parse");
         match parsed_default.cmd {
-            Some(Commands::Serve {
+            Some(Commands::Serve(ServeArgs {
                 host,
                 allow_remote,
                 trusted_proxy,
                 ..
-            }) => {
+            })) => {
                 assert!(host.is_none());
                 assert!(allow_remote);
                 assert!(!trusted_proxy);
@@ -2392,10 +2139,10 @@ mod main_tests {
         let p_safe = Cli::try_parse_from(["ouranix", "serve", "--safe-mode"]).expect("safe parse");
         assert!(matches!(
             p_safe.cmd,
-            Some(Commands::Serve {
+            Some(Commands::Serve(ServeArgs {
                 safe_mode: true,
                 ..
-            })
+            }))
         ));
 
         // 2. End-to-end headless run on a temporary .ouranix snapshot

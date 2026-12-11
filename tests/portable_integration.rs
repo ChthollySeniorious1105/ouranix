@@ -264,35 +264,10 @@ fn explicit_data_root_overrides_environment_and_disk_web_updates_are_live() {
     assert!(!binary.parent().unwrap().join("assets").exists());
 }
 
-fn launcher_command(app: &Path, name: &str, arguments: &[&str]) -> Command {
-    let suffix = if cfg!(windows) { "bat" } else { "sh" };
-    let filename = format!("{name}.{suffix}");
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(&filename),
-        app.join(&filename),
-    )
-    .unwrap();
-    let script = app.join(&filename);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let mut command = Command::new("cmd.exe");
-        let arguments = arguments
-            .iter()
-            .map(|arg| format!("\"{arg}\""))
-            .collect::<Vec<_>>()
-            .join(" ");
-        command
-            .args(["/D", "/C"])
-            .raw_arg(format!("call \"{}\" {arguments}", script.display()));
-        command
-    }
-    #[cfg(not(windows))]
-    {
-        let mut command = Command::new("sh");
-        command.arg(script).args(arguments);
-        command
-    }
+fn direct_launch_command(binary: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(binary);
+    command.args(arguments);
+    command
 }
 
 fn isolate_launcher<'a>(command: &'a mut Command, cwd: &Path) -> &'a mut Command {
@@ -311,16 +286,13 @@ fn isolate_launcher<'a>(command: &'a mut Command, cwd: &Path) -> &'a mut Command
 }
 
 #[test]
-fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
+fn direct_launch_forwards_cli_overrides_without_duplicate_option_errors() {
     let workspace = Workspace::new();
     let binary = stage_binary(&workspace.0);
-    let app = binary.parent().unwrap();
     let cwd = workspace.0.join("unrelated caller");
     fs::create_dir_all(&cwd).unwrap();
-    let name = "start_ouranix";
-    let mut command = launcher_command(
-        app,
-        name,
+    let mut command = direct_launch_command(
+        &binary,
         &[
             "--port",
             "18760",
@@ -338,11 +310,11 @@ fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
     let output = isolate_launcher(&mut command, &cwd).output().unwrap();
     let error = String::from_utf8_lossy(&output.stderr);
     // Invalid configuration must not announce URLs or launch a browser.
-    assert_eq!(output.status.code(), Some(1), "{name}: {error}");
-    assert!(error.contains("Invalid --web-dir"), "{name}: {error}");
+    assert_eq!(output.status.code(), Some(1), "direct: {error}");
+    assert!(error.contains("Invalid --web-dir"), "direct: {error}");
     assert!(
         !error.contains("cannot be used multiple times"),
-        "{name}: {error}"
+        "direct: {error}"
     );
     assert!(!String::from_utf8_lossy(&output.stdout).contains("Ouranix Studio:"));
     assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
@@ -350,7 +322,6 @@ fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
     // Retired `--profile weak` must fail fast with exit code 2 and migration guidance.
     let retired = Command::new(&binary)
         .args([
-            "serve",
             "--port",
             "0",
             "--tcp-port",
@@ -361,6 +332,7 @@ fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
         ])
         .current_dir(&cwd)
         .env("OURANIX_NO_AUTO_MC_JAR", "1")
+        .env("OURANIX_NO_PAUSE", "1")
         .output()
         .unwrap();
     let retired_err = String::from_utf8_lossy(&retired.stderr);
@@ -376,13 +348,47 @@ fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
 }
 
 #[test]
-fn launchers_announce_bound_ports_and_final_profile_overrides() {
+fn direct_launch_announces_bound_ports_and_honors_env_and_cli_overrides() {
     let workspace = Workspace::new();
     let binary = stage_binary(&workspace.0);
-    let app = binary.parent().unwrap();
     let cwd = workspace.0.join("unrelated caller");
     fs::create_dir_all(&cwd).unwrap();
-    let name = "start_ouranix";
+
+    // 1. Bare zero-subcommand launch (same as double-clicking ouranix) honors OURANIX_* env defaults.
+    {
+        let reservation = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = reservation.local_addr().unwrap().port();
+        let log_path = workspace.0.join("direct-env.log");
+        let log = fs::File::create(&log_path).unwrap();
+        let mut command = direct_launch_command(&binary, &["--data-dir", "env data", "--no-gpu"]);
+        isolate_launcher(&mut command, &cwd)
+            .env("OURANIX_PORT", port.to_string())
+            .env("OURANIX_TCP_PORT", "0")
+            .env("OURANIX_PROFILE", "progressive")
+            .stdout(log.try_clone().unwrap())
+            .stderr(log);
+        drop(reservation);
+        let mut server = Server(command.spawn().unwrap(), port);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let studio = format!("Ouranix Studio: http://127.0.0.1:{port}/");
+        loop {
+            let output = fs::read_to_string(&log_path).unwrap();
+            assert!(server.0.try_wait().unwrap().is_none(), "env: {output}");
+            if output.contains(&studio) {
+                assert!(output.contains(&format!("Manual: http://127.0.0.1:{port}/manual")));
+                assert!(
+                    output.contains(&format!("MCP (progressive): http://127.0.0.1:{port}/mcp"))
+                );
+                assert!(output.contains("Pure-TCP: DISABLED"));
+                break;
+            }
+            assert!(Instant::now() < deadline, "env: {output}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(server.get("/").starts_with("HTTP/1.1 200"));
+    }
+
+    // 2. Explicit CLI flags override OURANIX_* env defaults in both split and `--flag=val` forms.
     for equals in [false, true] {
         let reservation = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = reservation.local_addr().unwrap().port();
@@ -394,6 +400,7 @@ fn launchers_announce_bound_ports_and_final_profile_overrides() {
                 port_option.as_str(),
                 "--tcp-port=0",
                 "--profile=full",
+                "--no-browser",
             ]
         } else {
             vec![
@@ -405,11 +412,12 @@ fn launchers_announce_bound_ports_and_final_profile_overrides() {
                 "0",
                 "--profile",
                 "full",
+                "--no-browser",
             ]
         };
-        let log_path = workspace.0.join(format!("{name}-{equals}.log"));
+        let log_path = workspace.0.join(format!("direct-{equals}.log"));
         let log = fs::File::create(&log_path).unwrap();
-        let mut command = launcher_command(app, name, &args);
+        let mut command = direct_launch_command(&binary, &args);
         isolate_launcher(&mut command, &cwd)
             .args(["--data-dir", "relative data", "--no-gpu"])
             .stdout(log.try_clone().unwrap())
@@ -420,7 +428,7 @@ fn launchers_announce_bound_ports_and_final_profile_overrides() {
         let studio = format!("Ouranix Studio: http://127.0.0.1:{port}/");
         loop {
             let output = fs::read_to_string(&log_path).unwrap();
-            assert!(server.0.try_wait().unwrap().is_none(), "{name}: {output}");
+            assert!(server.0.try_wait().unwrap().is_none(), "direct: {output}");
             if output.contains(&studio) {
                 assert!(output.contains(&format!("Manual: http://127.0.0.1:{port}/manual")));
                 assert!(output.contains(&format!("MCP (full): http://127.0.0.1:{port}/mcp")));
@@ -428,7 +436,7 @@ fn launchers_announce_bound_ports_and_final_profile_overrides() {
                 assert!(!output.contains("http://127.0.0.1:7860/"));
                 break;
             }
-            assert!(Instant::now() < deadline, "{name}: {output}");
+            assert!(Instant::now() < deadline, "direct: {output}");
             std::thread::sleep(Duration::from_millis(50));
         }
         assert!(server.get("/").starts_with("HTTP/1.1 200"));

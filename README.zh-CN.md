@@ -22,16 +22,18 @@
 ## 快速启动与 MCP 接入
 
 ```text
-解压便携包 → 启动 ouranix serve → 运行 ./ouranix connect --smoke 接入你的 MCP Agent 并验收首栋可验证建筑
+解压便携包 → 双击 ouranix.exe / 运行 ./ouranix → 运行 ./ouranix connect 接入你的 MCP 客户端（可选加 --smoke 跑一栋样板房验收）
 ```
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.7.0-win64.zip`，运行 **`start_ouranix.bat`**。
-- **Linux x64**：解压 `Ouranix-v1.7.0-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.7.0-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix.sh start_ouranix.command`）。
+- **Windows x64**：解压 `Ouranix-v1.7.0-win64.zip`，直接双击 **`ouranix.exe`**（或在 PowerShell 运行 `.\ouranix.exe`）。
+- **Linux x64**：解压 `Ouranix-v1.7.0-linux-x64.tar.gz`，运行 **`./ouranix`**。
+- **macOS Universal**：解压 `Ouranix-v1.7.0-macos-universal.zip`，直接双击 **`ouranix`** 或运行 **`./ouranix`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix`）。
 
-**更新已有安装**：若 `ouranix --help` 尚未列出 `update`，请先手动安装一次带此命令的版本。之后先停止运行中的 Ouranix，再在安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。有新版时输入 `Y`，程序会下载上游发布包、校验 SHA-256 并替换可执行文件；直接回车或输入 `N` 则取消。工程、配置和启动脚本不会被覆盖。
+直接运行 `ouranix`（不带子命令）即默认启动 HTTP `:7860`（`progressive` MCP）+ Pure-TCP `:7861` 并自动打开 Studio 视口；无头环境传 `--no-browser` 或设 `OURANIX_NO_BROWSER=1`，`OURANIX_PORT` / `OURANIX_TCP_PORT` / `--port` / `--no-gpu` 也可直接传入（无需额外写 `serve`）。
+
+**更新已有安装**：若 `ouranix --help` 尚未列出 `update`，请先手动安装一次带此命令的版本。之后先停止运行中的 Ouranix，再在安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。有新版时输入 `Y`，程序会下载上游发布包、校验 SHA-256 并替换可执行文件；直接回车或输入 `N` 则取消。工程和配置不会被覆盖。
 
 内嵌 3D 视口运行在 **`http://127.0.0.1:7860/`**（顶栏可切 **EN / 中文**；离线手册 `/manual`、错误码说明 `/manual#errors`），支持实时看 Agent 施工、多分支方案对比和 3D 标点返修；暂时不接 AI 也可以点顶栏「任务向导」直接跑一份样板建筑测试渲染和导出。本地没找到 Minecraft 客户端 `.jar` 时会弹可选的 EULA 提取引导，跳过则直接使用净室程序化贴图。
 
@@ -97,11 +99,14 @@ python scripts/test_packaging.py -v
 
 ## AI 客户端接入
 
-一条命令自动写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置、可选安装 12 套官方 Skills，并支持 `--smoke` 零 GPU / 零 client JAR 一键出你的第一栋 0 阻断建筑：
+运行 `./ouranix connect`（Windows：`.\ouranix.exe connect`）交互式写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置，并可选安装 12 套官方 Skills：
 
 ```bash
-./ouranix connect --smoke
+./ouranix connect          # 写入 MCP 客户端配置（并可选安装 12 套官方 Skills）
+./ouranix connect --smoke  # 可选：接入后顺手跑一栋 <=60s、零 GPU / 零 client JAR 的样板房冒烟自检，验证整条管线畅通
 ```
+
+> **`connect` 与 `connect --smoke` 的区别**：`./ouranix connect` 是标准的客户端接入命令，只负责配置 MCP 与可选安装 Skills；加 `--smoke` 会额外执行一次本地样板房构建+物理审计（0 阻断缺陷、无需 GPU 或原版 `.jar`），用于验证环境是否端到端跑通。
 
 或手动添加 Streamable HTTP MCP（其他客户端可用 `./ouranix setup <client>` 查看配置，模板见 [`configs/`](configs/)）：
 

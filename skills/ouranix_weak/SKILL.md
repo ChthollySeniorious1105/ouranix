@@ -11,7 +11,7 @@ description: Ouranix Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:786
 
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.
-2. **HTTP MCP Fallback** (for non-shell clients): default `http://127.0.0.1:7860/mcp` (`progressive` profile, 15 tools: 14 core + `ouranix_discover_tools`) started via `start_ouranix.bat` / `start_ouranix.command` / `./start_ouranix.sh` (note: legacy `?profile=weak` is retired and returns `410 Gone`).
+2. **HTTP MCP Fallback** (for non-shell clients): default `http://127.0.0.1:7860/mcp` (`progressive` profile, 15 tools: 14 core + `ouranix_discover_tools`) started directly via `ouranix.exe` / `./ouranix` (note: legacy `?profile=weak` is retired and returns `410 Gone`).
 
 ---
 

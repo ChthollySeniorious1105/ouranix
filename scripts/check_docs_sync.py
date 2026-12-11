@@ -7,7 +7,7 @@ offline user manuals, and Agent Skills:
   1. Verifies `src/mcp/manifest.json` parses cleanly, declares 51 unique `ouranix_*` tools,
      contains zero removed `ops_gothic` preset relics, and every tool name exists in Rust dispatch.
   2. Verifies `bench/fixtures/weak_profile/weak_tools_manifest.json` archives 14 Weak-Mode eval tools,
-     and active user docs never advertise removed `start_ouranix_weak.*` launchers.
+     and active user docs never advertise removed `start_ouranix*` wrapper scripts.
   3. Verifies `SECURITY.md` stays aligned with `src/server/security.rs` (loopback host list,
      no undocumented `*.localhost` allowance, CSP & `POST /api/auth/session`, generic panic error).
   4. Verifies `docs/MANUAL.md` and `web/manual.html` exist, use the unified `Ouranix` brand
@@ -772,7 +772,7 @@ def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: i
                     errors.append(
                         f"{rel}:{ln_no} weak-mode tool count '{m.group(0)}' contradicts archived fixture ({n_weak}) / progressive ({prog_total})"
                     )
-            if "start_ouranix_weak" in line and rel in (
+            if "start_ouranix" in line and rel in (
                 "README.md",
                 "README.zh-CN.md",
                 "docs/MANUAL.md",
@@ -781,7 +781,7 @@ def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: i
                 "llms.txt",
             ):
                 errors.append(
-                    f"{rel}:{ln_no} still references removed launcher 'start_ouranix_weak'"
+                    f"{rel}:{ln_no} still references removed launcher script 'start_ouranix*'"
                 )
             for m in skill_claim_re.finditer(line):
                 val = int(m.group(1) or m.group(2))

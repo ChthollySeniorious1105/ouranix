@@ -50,17 +50,17 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue((bundle / "licenses" / "third-party-licenses.json").is_file())
                 self.assertTrue((bundle / "licenses" / "THREEJS-LICENSE.txt").is_file())
                 self.assertTrue((bundle / "MANUAL.md").is_file())
-                suffix = ".bat" if platform == "win64" else ".sh"
-                self.assertTrue((bundle / f"start_ouranix{suffix}").is_file())
-                self.assertFalse((bundle / f"start_ouranix_weak{suffix}").exists())
-                if platform == "macos-universal":
-                    self.assertTrue((bundle / "start_ouranix.command").is_file())
-                    self.assertNotIn(b"\r", (bundle / "start_ouranix.command").read_bytes())
-                    self.assertFalse((bundle / "start_ouranix_weak.command").exists())
-                else:
-                    self.assertFalse((bundle / "start_ouranix.command").exists())
-                if platform != "win64":
-                    self.assertNotIn(b"\r", (bundle / "start_ouranix.sh").read_bytes())
+                for removed in (
+                    "start_ouranix.bat",
+                    "start_ouranix.sh",
+                    "start_ouranix.command",
+                    "start_ouranix_weak.bat",
+                    "start_ouranix_weak.sh",
+                    "start_ouranix_weak.command",
+                ):
+                    self.assertFalse((bundle / removed).exists(), f"Unexpected wrapper script: {removed}")
+                portable_txt = (bundle / "PORTABLE.txt").read_text(encoding="utf-8")
+                self.assertNotIn("start_ouranix", portable_txt)
 
     def test_zip_preserves_empty_directories_and_executable_permissions(self) -> None:
         bundle, _ = self.bundle("macos-universal")
@@ -70,8 +70,6 @@ class PackagingTests(unittest.TestCase):
             self.assertIsNone(archive.testzip())
             for name in (
                 "ouranix",
-                "start_ouranix.sh",
-                "start_ouranix.command",
                 "ouranix_tcp.py",
             ):
                 info = archive.getinfo(f"{bundle.name}/{name}")
@@ -87,7 +85,7 @@ class PackagingTests(unittest.TestCase):
         archive_path = self.root / "bundle.tar.gz"
         release.write_bundle_tar(bundle, archive_path)
         with tarfile.open(archive_path) as archive:
-            for name in ("ouranix", "start_ouranix.sh"):
+            for name in ("ouranix", "ouranix_tcp.py"):
                 self.assertEqual(archive.getmember(f"{bundle.name}/{name}").mode, 0o755)
             for info in archive.getmembers():
                 self.assertEqual((info.uid, info.gid, info.uname, info.gname), (0, 0, "", ""))
@@ -139,40 +137,6 @@ class PackagingTests(unittest.TestCase):
     def test_release_version_must_match_cargo(self) -> None:
         with self.assertRaises(ValueError):
             release.validate_version("0.0.0")
-
-    def test_posix_launcher_preserves_cwd_and_spaced_arguments(self) -> None:
-        shell = shutil.which("sh")
-        if shell is None and os.name == "nt":
-            git = shutil.which("git")
-            candidate = Path(git).parent.parent / "bin" / "bash.exe" if git else None
-            if candidate and candidate.is_file():
-                shell = str(candidate)
-        if shell is None:
-            self.skipTest("No POSIX shell installed")
-        bundle, executable = self.bundle("macos-universal")
-        executable.write_bytes(b"#!/bin/sh\nprintf 'CWD=%s\\n' \"$PWD\"\nprintf 'ARG=%s\\n' \"$@\"\n")
-        executable.chmod(0o755)
-        cwd = self.root / "unrelated directory"
-        cwd.mkdir()
-        env = {**os.environ, "OURANIX_NO_BROWSER": "1", "OURANIX_PORT": "18760", "OURANIX_TCP_PORT": "0"}
-        for script, profile in (
-            ("start_ouranix.sh", "full"),
-            ("start_ouranix.command", "full"),
-        ):
-            for overrides in ([], ["--port", "18762", "--profile", "full"], ["--port=18763", "--tcp-port=0"]):
-                result = subprocess.run([
-                    shell, str(bundle / script), "--data-dir", "relative data", "--no-gpu", *overrides,
-                ], cwd=cwd, env={**env, "OURANIX_PROFILE": "full"}, capture_output=True, text=True, check=True)
-                output = result.stdout
-                self.assertIn("/unrelated directory\n", output.replace("\\", "/"))
-                self.assertIn("ARG=serve\nARG=--open-browser\n", output)
-                self.assertIn(f"ARG=--profile\nARG={profile}\n", output)
-                self.assertIn("ARG=--port\nARG=18760\nARG=--tcp-port\nARG=0\n", output)
-                self.assertIn("ARG=--data-dir\nARG=relative data\nARG=--no-gpu\n", output)
-                for argument in overrides:
-                    self.assertIn(f"ARG={argument}\n", output)
-                self.assertNotIn("http://", output, "Only the parsed Rust listener may announce a URL")
-        self.assertEqual(list(cwd.iterdir()), [])
 
 
 if __name__ == "__main__":

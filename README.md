@@ -22,16 +22,18 @@ Deterministic voxel compilation & programmable Rhai geometry · physical audits,
 ## Quick Start & MCP Setup
 
 ```text
-Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wire your MCP client & verify your first auditable build
+Extract archive → Run ouranix (double-click or ./ouranix) → Run ./ouranix connect to wire your MCP client (add --smoke to also run a verification build)
 ```
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.7.0-win64.zip` and run **`start_ouranix.bat`**.
-- **Linux x64**: Extract `Ouranix-v1.7.0-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
-- **macOS Universal**: Extract `Ouranix-v1.7.0-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix.sh start_ouranix.command`).
+- **Windows x64**: Extract `Ouranix-v1.7.0-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
+- **Linux x64**: Extract `Ouranix-v1.7.0-linux-x64.tar.gz` and run **`./ouranix`**.
+- **macOS Universal**: Extract `Ouranix-v1.7.0-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
 
-**Updating an existing installation:** If `ouranix --help` does not list `update` yet, install a release containing it manually once. Then stop running instances and run `./ouranix update` (Windows PowerShell: `.\ouranix.exe update`). Enter `Y` to download and verify the upstream release before replacing the executable; Enter or `N` cancels. Projects, settings and launcher scripts are left alone.
+Launching `ouranix` with no subcommand starts HTTP `:7860` (`progressive` MCP) + Pure-TCP `:7861` and opens Studio in your browser automatically (pass `--no-browser` or set `OURANIX_NO_BROWSER=1` for headless use; `OURANIX_PORT` / `OURANIX_TCP_PORT` / `--port` / `--no-gpu` work directly without needing `serve`).
+
+**Updating an existing installation:** If `ouranix --help` does not list `update` yet, install a release containing it manually once. Then stop running instances and run `./ouranix update` (Windows PowerShell: `.\ouranix.exe update`). Enter `Y` to download and verify the upstream release before replacing the executable; Enter or `N` cancels. Projects and settings are left alone.
 
 The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and zero-MCP quick trials (click **Wizard** to generate, inspect, and export a sample build immediately before wiring an AI client). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
 
@@ -97,11 +99,14 @@ python scripts/test_packaging.py -v
 
 ## Connect Your AI Agent
 
-One command configures global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi**, optionally installs the 12 official Skills, and with `--smoke` verifies a zero-blocking starter house with zero GPU and zero client `.jar`:
+Run `./ouranix connect` (Windows: `.\ouranix.exe connect`) to interactively configure global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** and optionally install the 12 official Skills:
 
 ```bash
-./ouranix connect --smoke
+./ouranix connect          # Configure your MCP client (+ optional 12 official Skills)
+./ouranix connect --smoke  # Optional: after connecting, run a <=60s zero-GPU / zero-JAR starter house build to verify the full pipeline
 ```
+
+> **`connect` vs `connect --smoke`**: `./ouranix connect` only writes client MCP configuration (and optional Skills); adding `--smoke` additionally executes a fast local starter-house smoke build (`0` blocking defects, no GPU or client `.jar` needed) to confirm your installation works end-to-end.
 
 Or add the Streamable HTTP MCP endpoint manually (run `./ouranix setup <client>` for client-specific snippets, or browse [`configs/`](configs/)):
 

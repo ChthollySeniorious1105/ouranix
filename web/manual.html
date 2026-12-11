@@ -891,33 +891,33 @@
         </div>
 
         <div id="osGuideWin">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">双击 <code>start_ouranix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>），或在终端运行：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">直接双击 <code>ouranix.exe</code>（默认开启 HTTP <code>:7860</code>、Pure-TCP <code>:7861</code> 并自动打开浏览器），或在终端运行：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe serve --port 7860 --tcp-port 7861&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
-            <pre># 标准模式（默认仅限本机访问，/mcp 为 progressive，同时开放 Pure-TCP :7861）：
-.\ouranix.exe serve --port 7860 --tcp-port 7861
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe --port 7860 --tcp-port 7861&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
+            <pre># 直接启动（默认仅限本机访问，/mcp 为 progressive，同时开放 Pure-TCP :7861）：
+.\ouranix.exe --port 7860 --tcp-port 7861
 # 允许局域网/非本地远程访问（强烈建议配合 --auth-token）：
 .\ouranix.exe serve --allow-remote --auth-token your_secret_token
-# 无独显 / 远程服务器加 --no-gpu 切换多核 CPU Rayon 渲染：
-.\ouranix.exe serve --port 7860 --no-gpu</pre>
+# 无独显 / 远程服务器加 --no-gpu --no-browser 切换多核 CPU Rayon 无头运行：
+.\ouranix.exe --port 7860 --no-gpu --no-browser</pre>
           </div>
         </div>
         <div id="osGuideMac" style="display:none;">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。双击 <code>start_ouranix.command</code>，也可在终端运行 <code>./start_ouranix.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。直接双击 <code>ouranix</code> 或在终端运行 <code>./ouranix</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix.command &amp;&amp; ./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix &amp;&amp; ./ouranix&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>xattr -dr com.apple.quarantine .
-chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix.command
-./start_ouranix.sh</pre>
+chmod +x ./ouranix
+./ouranix</pre>
           </div>
         </div>
         <div id="osGuideLinux" style="display:none;">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">解压 <code>Ouranix-v&lt;版本&gt;-linux-x64.tar.gz</code>（glibc 2.35+），在终端运行启动器。有 GPU 时使用 Vulkan，无头环境可禁用自动打开浏览器：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">解压 <code>Ouranix-v&lt;版本&gt;-linux-x64.tar.gz</code>（glibc 2.35+），在终端直接运行 <code>./ouranix</code>。有 GPU 时使用 Vulkan，无头环境可禁用自动打开浏览器：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
-            <pre>./start_ouranix.sh
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;./ouranix&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
+            <pre>./ouranix
 # 无 GPU / 无头环境：
-OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
+./ouranix --no-gpu --no-browser</pre>
           </div>
         </div>
         <p style="margin:14px 0 0;color:var(--ore-ink-2);">Studio、Three.js 与本手册均已嵌入程序，无需外置 <code>web/</code>、Node.js 或 Python。数据默认保存在可执行文件旁，不随启动目录改变；用 <code>--data-dir</code> / <code>OURANIX_DATA_DIR</code> 指定可写数据目录（CLI 优先，相对路径以调用目录为准）。升级前停止实例并保留原数据；外部前端可用 <code>--web-dir</code> / <code>OURANIX_WEB_DIR</code> 显式覆盖。</p>

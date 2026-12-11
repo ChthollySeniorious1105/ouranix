@@ -44,19 +44,20 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 - **Windows x64**：解压 `Ouranix-v<版本>-win64.zip` 至可写目录（避免放入 `Program Files`）。
 - **Linux x64**：解压 `Ouranix-v<版本>-linux-x64.tar.gz`，需要 glibc 2.35+；有 GPU 时使用 Vulkan，无 GPU 可加 `--no-gpu`。
-- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon 与 Intel），双击 `start_ouranix.command`（或终端运行 `./start_ouranix.sh`）。如可信下载被 Gatekeeper 拦截，在解压目录执行一次：
+- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon 与 Intel），直接双击 `ouranix`（或终端运行 `./ouranix`）。如可信下载被 Gatekeeper 拦截，在解压目录执行一次：
   ```bash
   xattr -dr com.apple.quarantine .
-  chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix.command
+  chmod +x ./ouranix
   ```
 
-### 2.2 启动脚本
+### 2.2 直接启动与默认行为
 
-| 启动目标 | Windows | macOS | Linux | 实际执行命令 |
+| 启动方式 | Windows | macOS | Linux | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| **标准启动**（HTTP `:7860` + Pure-TCP `:7861`） | 双击 `start_ouranix.bat` | 双击 `start_ouranix.command` / `./start_ouranix.sh` | 终端运行 `./start_ouranix.sh` | `ouranix serve --port 7860 --tcp-port 7861` |
+| **默认启动（自动开浏览器）** | 双击 `ouranix.exe` 或 `.\ouranix.exe` | 双击 `ouranix` 或 `./ouranix` | `./ouranix` | 默认启动 HTTP `:7860`（`progressive` MCP）+ Pure-TCP `:7861` 并自动打开 Studio；Windows 双击出错会等待按键再关闭 |
+| **无头 / 服务模式（不开浏览器）** | `.\ouranix.exe --no-browser` 或 `.\ouranix.exe serve` | `./ouranix --no-browser` 或 `./ouranix serve` | `./ouranix --no-browser` 或 `./ouranix serve` | 适合脚本、CI 或远程服务器；显式加 `--open-browser` 可重新开启自动弹窗 |
 
-启动器自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。设置 `OURANIX_NO_BROWSER=1` 可用于无头环境；`OURANIX_PORT` / `OURANIX_TCP_PORT` 修改端口，TCP 为 `0` 时禁用；额外 CLI 参数会原样转发。
+直接运行 `ouranix`（不带子命令）会自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。传入 `--no-browser` 或设置 `OURANIX_NO_BROWSER=1` 可用于无头环境；`OURANIX_PORT` / `OURANIX_TCP_PORT` / `OURANIX_PROFILE` 或直接附加 `--port` / `--tcp-port` / `--no-gpu` 均可覆盖默认参数，TCP 为 `0` 时禁用。
 
 ### 2.3 运行目录说明
 
@@ -68,7 +69,7 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 Linux 自动更新仅支持 x64 且需要 glibc 2.35 或更高版本，musl 请继续使用为本机编译的程序。在 Windows 上，若旧程序仍被占用，更新器会显示保留的备份路径；退出旧进程并确认新版可运行后，可手动删除该备份。如果更新时断电或进程被强制终止，原可执行文件名缺失，可在关闭旧进程后将本次留下的非空 `.ouranix-previous-*.exe` 改回原名；也可从上游发布包重新取出程序，无需移除工程或配置。
 
-**更新整个便携包**：若还要更新启动脚本、Skills 或配置模板，请将完整发布包解压到新目录，再迁移原有数据，或继续使用独立数据根。
+**更新整个便携包**：若还要更新 Skills 或配置模板，请将完整发布包解压到新目录，再迁移原有数据，或继续使用独立数据根。
 
 | 目录 / 文件           | 用途说明                                                                                                                       |
 | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------- |

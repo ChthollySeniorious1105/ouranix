@@ -1,6 +1,26 @@
-//! Launcher output and browser navigation use the bound listener, not shell defaults.
+//! Launcher output, browser navigation, and double-click exit ergonomics.
+use std::io::IsTerminal;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::process::{Command, Stdio};
+
+/// Exit the process, pausing on Windows interactive double-click failures so users can read the error.
+pub fn exit_for_launch(code: i32, pause_on_error: bool) -> ! {
+    #[cfg(windows)]
+    if code != 0
+        && pause_on_error
+        && std::env::var_os("OURANIX_NO_PAUSE").as_deref() != Some(std::ffi::OsStr::new("1"))
+        && std::io::stdin().is_terminal()
+        && std::io::stderr().is_terminal()
+    {
+        eprintln!("Press Enter to exit...");
+        let _ = std::io::Write::flush(&mut std::io::stderr());
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+    }
+    #[cfg(not(windows))]
+    let _ = pause_on_error;
+    std::process::exit(code);
+}
 
 fn studio_url(address: SocketAddr) -> String {
     let ip = match address.ip() {
@@ -31,7 +51,7 @@ fn browser_command(url: &str, os: &str) -> Command {
     }
 }
 
-pub fn announce(address: SocketAddr, profile: &str, tcp_port: u16) {
+pub fn announce(address: SocketAddr, profile: &str, tcp_port: u16, open_browser: bool) {
     let url = studio_url(address);
     println!("Ouranix Studio: {url}");
     println!("Manual: {url}manual");
@@ -42,7 +62,9 @@ pub fn announce(address: SocketAddr, profile: &str, tcp_port: u16) {
         println!("Pure-TCP: {}", SocketAddr::new(address.ip(), tcp_port));
     }
     let _ = std::io::Write::flush(&mut std::io::stdout());
-    if std::env::var_os("OURANIX_NO_BROWSER").as_deref() != Some(std::ffi::OsStr::new("1")) {
+    if open_browser
+        && std::env::var_os("OURANIX_NO_BROWSER").as_deref() != Some(std::ffi::OsStr::new("1"))
+    {
         // Run separately and reap the opener without blocking the HTTP server startup.
         std::thread::spawn(move || {
             let result = browser_command(&url, std::env::consts::OS)

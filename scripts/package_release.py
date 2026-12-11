@@ -206,6 +206,12 @@ def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool =
                 "sha256": digest,
                 "bytes": (staging / filename).stat().st_size,
             })
+        cc_path = Path(__file__).resolve().parent.parent / "bench" / "CROSS_CHECKER_SHA256.json"
+        cross_checker = (
+            json.loads(cc_path.read_text(encoding="utf-8"))
+            if cc_path.is_file()
+            else None
+        )
         manifest_payload = {
             "schemaVersion": "1.0.0",
             "project": "Ouranix",
@@ -215,6 +221,7 @@ def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool =
             "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "checksumsFile": sums_name,
             "artifacts": manifest_artifacts,
+            **({"crossChecker": cross_checker} if cross_checker else {}),
         }
         manifest_name = f"release-manifest-{platform}.json"
         manifest_text = json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n"

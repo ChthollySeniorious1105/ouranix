@@ -108,7 +108,7 @@ python bench/eval_agents.py \
 > **样本局限性与利益相关声明（请勿当成大规模公测终论）**：
 > 1. **内测种子样本规模**：`102` 票仅来自 **`6` 个独立浏览器 / `7` 个独立 IP Hash**（人均完成约 17 题），反映的是首批小范围种子评审的一致倾向，**不能等同于大规模外部公测**；独立评分人规模仍需扩充 1–2 个数量级（并随后续批次归档脱敏 `votes.jsonl` 供任何人复算）。
 > 2. **作者自跑与非裸模型口径**：被评 40 份产物仍为作者自跑（`rubric_blind_author_run`），且比较的是各档位推荐产品配置栈而非裸模型榜单。
-> 3. **校验器独立性边界**：`bench/verify.py`、题库 `suite_v1` 与 `scripts/blind_eval_web.py` 均位于本仓内（由同一作者维护），只能作为“与 Rust 主引擎代码隔离的交叉校验器”；为方便社区外部独立使用或分叉建独立评测基准，上述评测组件均已附带 **MIT 许可豁免**（[`bench/LICENSE`](bench/LICENSE) / [`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md)），盲评脚本哈希锚点固定于 [`bench/reports/BLIND_EVAL_CHECKLIST.md`](bench/reports/BLIND_EVAL_CHECKLIST.md)。
+> 3. **校验器独立性边界与官方哈希识别**：`bench/verify.py`、题库 `suite_v1` 与 `scripts/blind_eval_web.py` 均位于本仓内（由同一作者维护），只能作为“与 Rust 主引擎代码隔离的交叉校验器”；为方便社区外部独立使用或分叉建独立评测基准，上述评测组件均已附带 **MIT 许可豁免**（[`bench/LICENSE`](bench/LICENSE) / [`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md)）。**只有 hash 匹配的版本才叫 Ouranix Cross-Checker**——每个发布版本的官方 SHA-256 与正/反测试向量（`known-good` / `known-bad`）均固定记录于 [`bench/SHA256SUMS.txt`](bench/SHA256SUMS.txt)、[`bench/CROSS_CHECKER_SHA256.json`](bench/CROSS_CHECKER_SHA256.json) 与 [`bench/vectors/`](bench/vectors/README.md)（运行 `python bench/checksums.py --verify` 一键验真）；盲评脚本哈希锚点固定于 [`bench/reports/BLIND_EVAL_CHECKLIST.md`](bench/reports/BLIND_EVAL_CHECKLIST.md)。
 
 #### 一键部署 20 题 L3 人类双盲投票站
 

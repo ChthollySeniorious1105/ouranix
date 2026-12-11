@@ -1,0 +1,59 @@
+{
+  "schema": "ouranix.cross_checker_vectors.v1",
+  "license": "MIT",
+  "vectors": {
+    "known_good": {
+      "file": "bench/vectors/known_good.litematic",
+      "description": "Clean grounded 15x10x15 walkable brick structure with open doorway and watertight roof; MUST PASS all 4 L0 gates.",
+      "expected": {
+        "formats_all_valid": true,
+        "l0_passed": true,
+        "gates": {
+          "floating_clusters": {
+            "passed": true,
+            "count": 0
+          },
+          "unsupported_gravity_blocks": {
+            "passed": true,
+            "count": 0
+          },
+          "roof_open_holes": {
+            "passed": true,
+            "count": 0
+          },
+          "interior_reachable": {
+            "passed": true,
+            "min_reachable_cells": 40,
+            "sealed_rooms": 0
+          }
+        }
+      }
+    },
+    "known_bad": {
+      "file": "bench/vectors/known_bad.litematic",
+      "description": "Valid 25x10x15 Litematica v7 artifact deliberately containing all 4 L0 physical failures (1 floating cluster, 2 unsupported gravity blocks, open roof sky hole in west room, sealed unreachable east room); MUST FAIL all 4 L0 gates.",
+      "expected": {
+        "formats_all_valid": true,
+        "l0_passed": false,
+        "gates": {
+          "floating_clusters": {
+            "passed": false,
+            "count": 1
+          },
+          "unsupported_gravity_blocks": {
+            "passed": false,
+            "count": 2
+          },
+          "roof_open_holes": {
+            "passed": false,
+            "min_count": 1
+          },
+          "interior_reachable": {
+            "passed": false,
+            "min_sealed_rooms": 1
+          }
+        }
+      }
+    }
+  }
+}

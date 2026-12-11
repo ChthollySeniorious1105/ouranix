@@ -1,0 +1,11 @@
+# Ouranix Cross-Checker v1.7.0 (verifier ouranix-independent-verifier/1.2 (python-stdlib-only)) — Official SHA-256 Manifest
+# License: MIT (see bench/LICENSE and LICENSE-EXCEPTIONS.md)
+# Identity Rule: Only builds whose SHA-256 matches this manifest may be called the Ouranix Cross-Checker.
+# Text files are hashed with LF line endings; binary .litematic test vectors use exact raw bytes.
+8aeeb939c9809a8d70e3887caffc4af0803f4ff12a7a52bf65360120fbee039a  bench/verify.py
+0f03c9ea7406e005f9e0a5c54240495ee180459981a50e69c9676b290075cf26  bench/eval_agents.py
+881906c7fb90672113457fffa828b2780a14f9efad3daf9665c2eb4357fcc6c3  bench/checksums.py
+e80b6e2b05b36bcbdb9469fc8292f9cf1621ce8f7aa370747ae1b28b1e5044f7  bench/LICENSE
+ff6a272b062fb8363da8a730f20be1fb772499d8684975983f252d6d857d35bd  bench/vectors/known_good.litematic
+e9fd958abb3b3e8c01db8aa2ca97ae2a17ed41ceab625528fd2a75a6783b8f8d  bench/vectors/known_bad.litematic
+1d45a0997686a89401ff598ac931c187f2808bd3b6f6015e83487aef529749c3  bench/vectors/expected_verdicts.json

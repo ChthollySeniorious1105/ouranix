@@ -837,6 +837,15 @@ def check_blind_eval_integrity(errors: list[str]) -> None:
             )
 
 
+def check_cross_checker_manifest(errors: list[str]) -> None:
+    bench_dir = str(ROOT / "bench")
+    if bench_dir not in sys.path:
+        sys.path.insert(0, bench_dir)
+    import checksums  # noqa: E402
+
+    errors.extend(checksums.verify_all(ROOT, check_cargo_version=True))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
     ap.add_argument(
@@ -856,6 +865,7 @@ def main() -> int:
     check_web_i18n_sync(errors)
     check_zero_mojang_assets(errors)
     check_blind_eval_integrity(errors)
+    check_cross_checker_manifest(errors)
     cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)
 
     if check_skills() != 0:

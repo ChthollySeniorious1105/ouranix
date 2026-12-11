@@ -123,6 +123,8 @@ class PackagingTests(unittest.TestCase):
                     self.assertEqual(bundle_art["filename"], archive.name)
                     self.assertEqual(bundle_art["sha256"], release.sha256_file(archive))
                     self.assertEqual(bundle_art["bytes"], archive.stat().st_size)
+                    self.assertIn("crossChecker", manifest)
+                    self.assertIn("bench/verify.py", manifest["crossChecker"]["files"])
                     # Release skill packaging must emit ONLY Skills-All.zip (never split zips or blind eval)
                     skill_dist = self.root / f"skills_check_{platform}"
                     hashes = release.build_dist(skill_dist, version)

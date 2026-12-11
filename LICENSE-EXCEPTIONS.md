@@ -29,6 +29,8 @@ To ensure that other open-source, source-available, or commercial Minecraft buil
 
 You may copy, embed, modify, redistribute, or spin off any of the files above into an independent repository or CI workflow under the MIT License alone.
 
+> **Name / Hash Identity Rule**: While you are free to modify and redistribute `bench/` under MIT terms, **only unmodified builds whose SHA-256 matches the official release manifest ([`bench/SHA256SUMS.txt`](bench/SHA256SUMS.txt) / [`bench/CROSS_CHECKER_SHA256.json`](bench/CROSS_CHECKER_SHA256.json)) and passes the `known-good` / `known-bad` test vectors ([`bench/vectors/`](bench/vectors/README.md)) may be called the "Ouranix Cross-Checker"**. Modified forks must use a distinct name.
+
 ---
 
 ## 3. Scope Boundary (What Remains AGPL-3.0-or-later)

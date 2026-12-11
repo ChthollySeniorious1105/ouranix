@@ -833,6 +833,13 @@ class TestIndependentVerifier(unittest.TestCase):
         self.assertFalse(l0_fl["gates"]["floating_clusters"]["passed"], l0_fl)
         self.assertEqual(l0_fl["gates"]["floating_clusters"]["count"], 1)
 
+    def test_official_cross_checker_manifest_and_known_good_bad_vectors(self) -> None:
+        """Official bench/ SHA-256 manifest and known-good / known-bad vectors MUST always pass."""
+        import checksums  # noqa: E402
+
+        errs = checksums.verify_all(ROOT, check_cargo_version=True)
+        self.assertEqual(errs, [], f"Cross-Checker manifest/vector verification failed: {errs}")
+
 
 if __name__ == "__main__":
     unittest.main()

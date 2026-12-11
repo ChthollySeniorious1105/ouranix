@@ -42,15 +42,17 @@ export async function startFixture() {
   } catch (error) { await close(); throw error; }
 
   async function open(t, { manual = false, warnings = false, ...options } = {}) {
-    const context = await browser.newContext({ deviceScaleFactor: 0.5, ...options, serviceWorkers: 'block', offline: true });
+    // Default to reduced motion so CSS reveal animations do not race Playwright stability checks under SwiftShader; pass reducedMotion: 'no-preference' when explicitly testing motion.
+    const context = await browser.newContext({ deviceScaleFactor: 0.5, reducedMotion: 'reduce', ...options, serviceWorkers: 'block', offline: true });
     const problems = [];
     t.after(async () => {
       await context.close();
       assert.deepEqual(problems, [], 'unexpected browser errors or requests');
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(3500);
-    page.setDefaultNavigationTimeout(8000);
+    // Generous ceilings avoid slow-frame false timeouts on 2-vCPU SwiftShader CI runners without slowing down passing runs.
+    page.setDefaultTimeout(12000);
+    page.setDefaultNavigationTimeout(15000);
     page.on('pageerror', error => problems.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') problems.push(msg.text()); });
     await context.addInitScript(() => {

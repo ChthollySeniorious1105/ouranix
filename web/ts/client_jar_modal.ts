@@ -337,7 +337,8 @@ export function initClientJarModal({
       setClientJarStatus('', 'info');
       setManualBoxVisible(false);
       setOnboardingStep(1);
-      document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.showModal();
+      const dialog = document.querySelector<HTMLDialogElement>('#clientJarBackdrop');
+      if (dialog && !dialog.open) dialog.showModal();
     }
   }
 
@@ -559,7 +560,8 @@ export function initClientJarModal({
       setManualBoxVisible(!fallbackActive);
     }
     await checkClientJarFallback(false);
-    document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.showModal();
+    const dialog = document.querySelector<HTMLDialogElement>('#clientJarBackdrop');
+    if (dialog && !dialog.open) dialog.showModal();
   }
 
   function closeClientJarModal(rememberDismiss = false) {

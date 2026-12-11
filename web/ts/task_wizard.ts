@@ -901,9 +901,8 @@ export function initTaskWizard({
 
   function openTaskWizardModal() {
     renderWizard();
-    document
-      .querySelector<HTMLDialogElement>("#taskWizardBackdrop")
-      ?.showModal();
+    const dialog = document.querySelector<HTMLDialogElement>("#taskWizardBackdrop");
+    if (dialog && !dialog.open) dialog.showModal();
   }
 
   function closeTaskWizardModal() {

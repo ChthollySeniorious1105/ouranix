@@ -717,9 +717,9 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
     }
     function openTaskWizardModal() {
         renderWizard();
-        document
-            .querySelector("#taskWizardBackdrop")
-            ?.showModal();
+        const dialog = document.querySelector("#taskWizardBackdrop");
+        if (dialog && !dialog.open)
+            dialog.showModal();
     }
     function closeTaskWizardModal() {
         document.querySelector("#taskWizardBackdrop")?.close();

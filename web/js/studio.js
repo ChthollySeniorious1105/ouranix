@@ -13,6 +13,10 @@ function requiredElement(id, tag) {
         throw new Error(`Expected <${tag} id="${id}"> in the studio`);
     return el;
 }
+function showModalSafe(dialog) {
+    if (dialog && !dialog.open)
+        dialog.showModal();
+}
 function canvas2d(canvas, options) {
     const ctx = canvas.getContext('2d', options);
     if (!ctx)
@@ -1919,7 +1923,7 @@ function setStudioMode(mode) {
     renderStudioKeyframes();
 }
 async function openStudioModal() {
-    requiredElement('studioBackdrop', 'dialog').showModal();
+    showModalSafe(requiredElement('studioBackdrop', 'dialog'));
     updateStudioHistoryHint();
     updateStudioDurLbl();
     updateStudioElevLbl();
@@ -3215,7 +3219,7 @@ async function requestExportWithPreview(format, label, boundsOverride, execFn) {
     if (partsEl)
         partsEl.style.display = 'none';
     pendingExportAction = execFn;
-    bd.showModal();
+    showModalSafe(bd);
     try {
         const payload = { world_id: viewingWorldId, format, bounds: boundsOverride ?? undefined };
         const res = await fetch('/api/export/preview', {
@@ -3290,7 +3294,7 @@ function showExportedImagePreview(title, metaHtml, previewUrl, downloadUrl, file
         goBtn.style.display = 'inline-flex';
         goBtn.innerHTML = uiIcon('download') + ' 再次下载 PNG';
     }
-    bd.showModal();
+    showModalSafe(bd);
 }
 async function exportShowcaseCardPng() {
     setExportMenuOpen(false);
@@ -3480,7 +3484,7 @@ async function exportGlbModel() {
 let lastBomReport = null;
 async function openBomModal() {
     setExportMenuOpen(false);
-    requiredElement('bomBackdrop', 'dialog').showModal();
+    showModalSafe(requiredElement('bomBackdrop', 'dialog'));
     requiredElement('bomTableBody', 'tbody').innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--ink-3);padding:20px;">正在统计全图生存材料与潜影盒数量...</td></tr>`;
     try {
         const qs = viewingWorldId ? `?world=${encodeURIComponent(viewingWorldId)}` : '';
@@ -3558,7 +3562,7 @@ function openDatapackModal() {
     if (dpSel)
         dpSel.value = curVer;
     requiredElement('dpResultBox', 'div').style.display = 'none';
-    requiredElement('dpBackdrop', 'dialog').showModal();
+    showModalSafe(requiredElement('dpBackdrop', 'dialog'));
 }
 function closeDatapackModal() {
     requiredElement('dpBackdrop', 'dialog').close();
@@ -4440,7 +4444,7 @@ function initPlanCanvasEvents() {
 }
 function openPlanModal() {
     closeAllStudioPanels();
-    requiredElement('planBackdrop', 'dialog').showModal();
+    showModalSafe(requiredElement('planBackdrop', 'dialog'));
     initPlanCanvasEvents();
     renderPlanCanvas();
 }

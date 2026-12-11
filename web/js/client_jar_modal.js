@@ -295,7 +295,9 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
             setClientJarStatus('', 'info');
             setManualBoxVisible(false);
             setOnboardingStep(1);
-            document.querySelector('#clientJarBackdrop')?.showModal();
+            const dialog = document.querySelector('#clientJarBackdrop');
+            if (dialog && !dialog.open)
+                dialog.showModal();
         }
     }
     async function checkClientJarFallback(allowAutoPopup = false) {
@@ -520,7 +522,9 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
             setManualBoxVisible(!fallbackActive);
         }
         await checkClientJarFallback(false);
-        document.querySelector('#clientJarBackdrop')?.showModal();
+        const dialog = document.querySelector('#clientJarBackdrop');
+        if (dialog && !dialog.open)
+            dialog.showModal();
     }
     function closeClientJarModal(rememberDismiss = false) {
         if (autoDownloadBusy) {

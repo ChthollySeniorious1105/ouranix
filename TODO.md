@@ -9,7 +9,7 @@
 ## 待办事项（评测可信度与外部复跑）
 
 - [ ] **补齐 Token 成本真实遥测（消除 `tokens: uninstrumented`）**：在 `bench/eval_agents.py` 与 `manifest.json` 流程中接入请求/响应 Token 统计，使 `Pure-TCP` 与 `MCP HTTP progressive (15/51)` 的调用回合及真实费用可横向对比。
-- [ ] **收集 `suite_v1` 全量 20 题 L3 外部人类双盲投票（消除 `PENDING (0 votes)`）**：20 题一键双盲投票站（[`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)，端口 `7861`，含一浏览器一票 + IP Hash + 限流 + 40 张统一无水印白天盲评图 `renders_blind/`）已上线，待公网部署收集真实外部人类投票并合入 `--pairwise` Wilson 95% CI 报告。
+- [ ] **持续扩大 `suite_v1` 全量 20 题 L3 外部人类双盲投票样本并归档脱敏 `votes.jsonl`**：20 题一键双盲投票站（[`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)，含一浏览器一票 + IP Hash + 限流 + 40 张统一无水印白天盲评图 `renders_blind/`）已上线并采集首批 **102 票**（`20/20` 题、`6` 独立浏览器 / `7` IP Hash，`DeepSeek Flash 2 : 100 Gemini 4 Neon Xhigh`，详见 [`BENCHMARK.md`](BENCHMARK.md)），后续继续扩充公网样本并将脱敏 `votes.jsonl` 归档合入仓库。
 - [ ] **征集至少 2 份外部第三方独立复跑报告合入 `bench/reports/`**：改变目前仅靠作者自跑（`rubric_blind_author_run`）的局面，明确附带复跑命令与失败用例留档。
 
 ---

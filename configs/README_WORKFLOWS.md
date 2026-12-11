@@ -1,16 +1,17 @@
 # Ouranix 主流 MCP / Pure-TCP 客户端 / CLI 接入指南
 
 启动引擎后，打开实时 3D 视口：**http://127.0.0.1:7860/**  
-Ouranix 支持 **完整模式（51 工具：默认 `/mcp` 按需渐进 15 个工具 = 14 核心 + `ouranix_discover_tools`，或 `?profile=full` 展开全部 51 工具）** 与 **弱模型引导版（Pure-TCP NDJSON `127.0.0.1:7861` + 零依赖 `ouranix_tcp.py` SDK + HTTP `/mcp?profile=weak` 回退）**：
+Ouranix 支持 **标准 MCP（51 工具：默认 `/mcp` 按需渐进 15 个工具 = 14 核心 + `ouranix_discover_tools`；`?profile=full` 仅为 `legacy/debug only` 全量展开）** 与 **Pure-TCP 传输通道（NDJSON `127.0.0.1:7861` + 零依赖 `ouranix_tcp.py` SDK，面向脚本与评测直连）**：
+
+> 注：旧公共入口 `?profile=weak` / `--profile weak` 及旧版专用弱模型启动脚本已下线（HTTP 返回 `410 Gone` 并附迁移提示）。弱模型 HTTP 客户端请直接连接默认 `/mcp`（`progressive` 15 工具）并配合 `skills/ouranix_weak/SKILL.md`；脚本/评测场景继续使用 Pure-TCP `:7861`。旧 14 工具 schema 已归档至 `bench/fixtures/weak_profile/` 仅供评测复现。
 
 | 模式 / 传输方式                        | 端点 / 命令                                                                              | 适用模型与客户端                                                              |
 | :------------------------------------- | :--------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- |
-| **完整模式 · Streamable HTTP**         | `http://127.0.0.1:7860/mcp`                                                              | 默认 `progressive` 15 个工具（14 核心 + `ouranix_discover_tools`，`?profile=full` 展开全部 51 工具） |
-| **弱模型模式 · Pure-TCP 直连（推荐）** | `tcp://127.0.0.1:7861`（`python ouranix_tcp.py` / `ouranix tcp`）                        | 支持 Python/Shell 的轻量模型；NDJSON 直连，无 MCP Schema 开销                 |
-| **弱模型模式 · Streamable HTTP 回退**  | `http://127.0.0.1:7860/mcp?profile=weak`                                                 | 无终端环境的 MCP 客户端（14 精简工具，见 `configs/weak_model_http_mcp.json`） |
-| **弱模型启动器（Win / Mac / Linux）**  | `start_ouranix_weak.bat` / `start_ouranix_weak.command` / `./start_ouranix_weak.sh`（`--profile weak --tcp-port 7861`） | 同时拉起 Studio + Pure-TCP `:7861` + 默认 Weak MCP                            |
-| **Legacy SSE（2024-11-05）**           | `http://127.0.0.1:7860/sse`（弱模型：`?profile=weak`）                                   | 旧版 SSE 客户端                                                               |
-| **Stdio Bridge**                       | `ouranix mcp-stdio --port 7860`（弱模型加 `--profile weak`）                             | Claude Desktop、Zed、Continue 等仅支持 Stdio 的客户端                         |
+| **默认 · Streamable HTTP (`progressive`)** | `http://127.0.0.1:7860/mcp`                                                           | 默认 15 个工具（14 核心 + `ouranix_discover_tools`），强/弱模型通用；弱模型配 `ouranix_weak` Skill |
+| **旧版/调试 · Streamable HTTP (`full`, legacy/debug only)** | `http://127.0.0.1:7860/mcp?profile=full`                                 | 仅供旧版兼容/调试使用：一次展开全部 51 工具 schema                            |
+| **Pure-TCP 脚本/评测直连**             | `tcp://127.0.0.1:7861`（`python ouranix_tcp.py` / `ouranix tcp`）                        | 脚本化建造与基准评测；NDJSON 直连，零 MCP Schema 开销                         |
+| **Legacy SSE（2024-11-05）**           | `http://127.0.0.1:7860/sse`                                                              | 旧版 SSE 客户端                                                               |
+| **Stdio Bridge**                       | `ouranix mcp-stdio --port 7860`                                                          | Claude Desktop、Zed、Continue 等仅支持 Stdio 的客户端                         |
 
 > 运行 `ouranix.exe setup all`（macOS / Linux：`./ouranix setup all`）或 `ouranix setup <客户端名>` 打印配置；也可在 Studio 抽屉底部复制。正式版前端已嵌入程序，无需外置 `web/`；数据默认位于可执行文件旁，使用 `--data-dir` / `OURANIX_DATA_DIR` 可指定独立目录。
 

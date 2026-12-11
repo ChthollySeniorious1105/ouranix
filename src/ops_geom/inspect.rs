@@ -1106,7 +1106,7 @@ pub fn op_inspect_region(
                         None
                     }
                 });
-            let max_rooms = j_i32(args, "max_rooms", 16).clamp(1, 24) as usize;
+            let max_rooms = j_i32(args, "max_rooms", 64).clamp(1, 256) as usize;
             let rep = crate::interior::analyze_interior(
                 world,
                 [xa, ya, za, xb, yb, zb],

@@ -1,17 +1,16 @@
 # Ouranix Engineering & Community Roadmap (`TODO.md`)
 
-> 这里记录 Ouranix 后续的工程计划、社区贡献入口以及明确不改的边界。之前列出的 P0–P5 项（安全加固、12 个大文件拆分 + 4-Crate Workspace + `--cfg loom` 并发检测、属性测试/供应链审计/v1–v5 迁移矩阵、文档数字检查、锁序守卫与夜间工作流、5 个零 Rust 社区目录）都已合入主线并接入 CI。
+> 这里记录 Ouranix 尚未完成的高优先级计划、社区贡献入口以及明确不改的边界。历史已落地项详见 [`CHANGELOG.md`](CHANGELOG.md)。
 >
-> 当前基线（`v1.6.6` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），12 个大模块已拆到单文件 ≤ 1,500 行，`335` 项 Rust 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵与 `--cfg loom` 并发检测；另有 `22` 项 Python 单测和 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`），`14` 个弱模型 Pure-TCP 工具。
+> 当前基线（`v1.7.0` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`236` 个 `.rs` 源码文件（`>= 100 KB` 文件数为 `0`），`361` 项 Rust 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测、可编程 Rhai 几何与确定性预算、Studio 一次性令牌人工申诉与 `?profile=weak -> 410 Gone` 合同测试；另有 `35` 项 Python 评测/盲评/打包单测与 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`；`?profile=full` 仅供 legacy/debug；`?profile=weak` 已下线返回 `410 Gone`，原 14 工具 schema 归档于 `bench/fixtures/weak_profile/`），保留 Pure-TCP `:7861` 脚本/评测通道。
 
 ---
 
-## 后续 Workspace 拆分计划
+## 待办事项（评测可信度与外部复跑）
 
-目前已经先拆出 3 个无环叶 Crate（`crates/ouranix-core`、`crates/ouranix-io`、`crates/ouranix-mcp`），后续有空窗期再按需拆上层模块：
-
-- [ ] 把渲染相关模块（`src/raycast/`、`src/mesher.rs`、`src/gpu/`、`src/studio_render.rs`）拆为 `crates/ouranix-render`。
-- [ ] 把 HTTP / WS / Pure-TCP 服务层（`src/server/`、`src/tcp_weak/`）和 CLI 入口（`src/main.rs`）拆为 `crates/ouranix-server` 与 `crates/ouranix-cli`。
+- [ ] **补齐 Token 成本真实遥测（消除 `tokens: uninstrumented`）**：在 `bench/eval_agents.py` 与 `manifest.json` 流程中接入请求/响应 Token 统计，使 `Pure-TCP` 与 `MCP HTTP progressive (15/51)` 的调用回合及真实费用可横向对比。
+- [ ] **持续扩大 `suite_v1` 全量 20 题 L3 外部人类双盲投票样本并归档脱敏 `votes.jsonl`**：20 题一键双盲投票站（[`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)，含一浏览器一票 + IP Hash + 限流 + 40 张统一无水印白天盲评图 `renders_blind/`）已上线并采集首批 **102 票**（`20/20` 题、`6` 独立浏览器 / `7` IP Hash，`DeepSeek Flash 2 : 100 Gemini 4 Neon Xhigh`，详见 [`BENCHMARK.md`](BENCHMARK.md)），后续继续扩充公网样本并将脱敏 `votes.jsonl` 归档合入仓库。
+- [ ] **征集至少 2 份外部第三方独立复跑报告合入 `bench/reports/`**：改变目前仅靠作者自跑（`rubric_blind_author_run`）的局面，明确附带复跑命令与失败用例留档。
 
 ---
 
@@ -32,10 +31,16 @@
 
 ## 明确不做与暂缓边界（Intentional Non-Goals & Deferred Structural Work）
 
-以下三项为**有意为之的架构边界**，请勿作为 Bug 提交修改 PR：
+以下五项为**有意为之的架构与产品边界**，请勿作为 Bug 或重构任务提交 PR：
 
 1. **本地默认无鉴权（不改）**：`ouranix serve` 默认仅绑定 `127.0.0.1` 并强制校验精确回环 `Host` 与同源 `Origin`（防 DNS Rebinding / CSRF），本地桌面免密体验是设计目标，已在 [`docs/SECURITY.md`](docs/SECURITY.md) 明确声明。
 2. **`op_id` 幂等账本保持纯内存态（不改）**：[`src/mcp/mutation.rs`](src/mcp/mutation.rs) 明确声明 `MutationLedger` 非跨重启持久化 WAL；进程重启后由调用方读取最新 `revision` 并带 `expected_revision` 重试，无需引入复杂本地事务日志。
 3. **Rust 侧 3 处 NBT 编解码（结构性暂不动）& Python 校验器永不合并**：
    - Rust 内部几处轻量 NBT 读写实现属于维护成本而非功能缺陷，推迟到下次存储格式重大升级时再统一，避免无收益的大重构引入回归；
    - [`bench/verify.py`](bench/verify.py) 的纯 Python 独立 NBT 解码器是**刻意与 Rust 引擎物理隔离的独立裁判（Oracle）**，**永远不要**将其替换为调用 Ouranix 内部解码或与引擎合并。
+4. **不做游戏内实时 Mod MCP / 原生基岩版 `.mcstructure` 直出及外延周边工具（不改）**：
+   - 游戏内实时联机施工归属 `SmartBuilder` 等客户端 Mod 赛道，Ouranix 专注离线可审计、可回滚、可批量写回的建筑体素引擎，避免与 Minecraft 客户端版本及 Mod 加载器强绑定；
+   - 基岩版结构可通过 Chunker 等通用工具由 `.litematic` / `.schem` / `.mca` 转换，不另行维护原生 `.mcstructure` 直出；同时明确不做 YSM 建模、Mod 编写、光影与皮肤制作工具。
+5. **不再继续拆上层 Workspace Crate（永远不拆）**：
+   - 3 个无环叶 Crate（`crates/ouranix-core`、`crates/ouranix-io`、`crates/ouranix-mcp`）已完成抽离，且全仓单文件已全部压到 `< 100 KB`；
+   - 渲染层（`src/raycast/`、`src/mesher/`、`src/gpu/`、`src/studio_render/`）、服务层（`src/server/`、`src/tcp_weak/`）与 CLI 入口（`src/main.rs`）紧密共享 `World`、`Palette`、`ModRegistry` 等核心内存结构，强行继续拆成 `ouranix-render` / `ouranix-server` / `ouranix-cli` 只会制造人为 trait 胶水与跨 crate 维护摩擦，收益为负，永久保留在根 Crate 内部以模块目录治理。

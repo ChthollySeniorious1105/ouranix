@@ -1,82 +1,82 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 24 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 24 distinct bl",
-      "pos": [
-        5,
-        83,
-        5
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "active_world_id": "bench_ds30_coastal_lighthouse_pier",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 24,
-        "mean_materials_per_16x16": 10.9,
-        "message": "A 16x16 architectural patch mixes 24 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            43,
+            35,
+            39,
+            49,
+            37,
+            45
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "arch_parts_count": 54,
-    "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -27,
-      64,
-      -17,
-      38,
-      102,
-      28
+      17,
+      9,
+      27,
+      82,
+      47,
+      72
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 24,
-        "mean_materials_per_16x16": 10.9,
-        "message": "A 16x16 architectural patch mixes 24 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            43,
+            35,
+            39,
+            49,
+            37,
+            45
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.726,
       "column_symmetry": 0.076,
@@ -91,7 +91,7 @@
       "no_eave_style": true,
       "non_botanical_context": false,
       "roof_concavity_ratio": 0.47,
-      "roof_eave_y": 95.5,
+      "roof_eave_y": 40.5,
       "roof_kink_energy": 0.461,
       "roof_mean_pitch_deg": 54.5,
       "roof_profile": "dome",
@@ -106,10 +106,12 @@
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 62.2,
+      "lightness_range": 65.4,
       "local_16x16_materials": {
-        "max": 24,
-        "mean": 10.9
+        "max": 22,
+        "max_families": 7,
+        "mean": 11.4,
+        "mean_families": 4.3
       },
       "natural_share_pct": 92.0,
       "register_intrusion_loss": 0.0,
@@ -123,10 +125,10 @@
         "mid_pct": 35.1
       },
       "vertical_hierarchy": 0.29,
-      "weighted_median_chroma": 1.5
+      "weighted_median_chroma": 1.6
     },
     "metrics": {
-      "arch_parts_count": 54,
+      "arch_parts_count": 0,
       "attachment_violation_count": 28,
       "chaotic_subblock_pct": 1.6,
       "cluster_regularity": {
@@ -138,8 +140,8 @@
             "area": 21,
             "axis_dev_deg": 17.6,
             "center_xz": [
-              -6,
-              -15
+              38,
+              29
             ],
             "oblique_edge_pct": 100.0,
             "rotated": true,
@@ -154,8 +156,8 @@
             "area": 499,
             "axis_dev_deg": 19.8,
             "center_xz": [
-              -8,
-              0
+              36,
+              44
             ],
             "oblique_edge_pct": 24.8,
             "rotated": true,
@@ -170,8 +172,8 @@
             "area": 32,
             "axis_dev_deg": 5.4,
             "center_xz": [
-              7,
-              25
+              51,
+              69
             ],
             "oblique_edge_pct": 72.4,
             "rotated": true,
@@ -197,7 +199,7 @@
       "dominant_arch_block": "smooth_stone",
       "dominant_arch_pct": 15.0,
       "dominant_ground_block": "grass_block",
-      "dominant_ground_pct": 76.0,
+      "dominant_ground_pct": 85.0,
       "eave_overhang_gaps": 0,
       "enclosure_score": 100,
       "facade_relief_score": 68,
@@ -213,10 +215,10 @@
       },
       "floating_clusters": 0,
       "floating_voxels": 0,
-      "foliage_blocks": 1869,
+      "foliage_blocks": 1878,
       "footprint_boxiness_pct": 26.0,
       "gravity_violations": 0,
-      "ground_y": 63,
+      "ground_y": 8,
       "light_sources": 11,
       "liveliness_score": 99,
       "liveliness_spam_penalty": 0,
@@ -228,21 +230,21 @@
         "flat_tonal_range": false,
         "harmony_clash": false,
         "high_chroma_pct": 0.0,
-        "lightness_range": 62.0,
+        "lightness_range": 65.0,
         "loud_blocks": []
       },
-      "parts_count": 55,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 4,
       "subblock_sculpt_pct": 23.0,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 63,
+      "terrain_rim_p90": 8,
       "unique_arch_blocks": 32,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 55,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
@@ -290,7 +292,6 @@
         ",,,,,,,,,,,ttttt,,t11t,,,,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
@@ -300,12 +301,819 @@
       "reachable_cells": 289,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [
+        [
+          43,
+          35,
+          39,
+          49,
+          37,
+          45
+        ]
+      ],
+      "unreachable_upper_floors_count": 1,
       "walkable_cells": 359
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds30_coastal_lighthouse_pier",
-    "world_rev": 188,
-    "world_uid": 423
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds30_coastal_lighthouse_pier"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      88,
+      47,
+      88
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      89,
+      48,
+      89
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T10_coastal_lighthouse_pier.litematic",
+  "floating": {
+    "attachment_violation_count": 28,
+    "attachment_violations": [
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          31,
+          13,
+          45
+        ],
+        "pos": [
+          31,
+          14,
+          45
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (31,13,45)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          9,
+          43
+        ],
+        "pos": [
+          46,
+          9,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,9,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          10,
+          43
+        ],
+        "pos": [
+          46,
+          10,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,10,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          11,
+          43
+        ],
+        "pos": [
+          46,
+          11,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,11,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          12,
+          43
+        ],
+        "pos": [
+          46,
+          12,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,12,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          13,
+          43
+        ],
+        "pos": [
+          46,
+          13,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,13,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          14,
+          43
+        ],
+        "pos": [
+          46,
+          14,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,14,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          15,
+          43
+        ],
+        "pos": [
+          46,
+          15,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,15,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          16,
+          43
+        ],
+        "pos": [
+          46,
+          16,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,16,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          17,
+          43
+        ],
+        "pos": [
+          46,
+          17,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,17,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          19,
+          43
+        ],
+        "pos": [
+          46,
+          19,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,19,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          20,
+          43
+        ],
+        "pos": [
+          46,
+          20,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,20,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          21,
+          43
+        ],
+        "pos": [
+          46,
+          21,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,21,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          22,
+          43
+        ],
+        "pos": [
+          46,
+          22,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,22,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          23,
+          43
+        ],
+        "pos": [
+          46,
+          23,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,23,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          24,
+          43
+        ],
+        "pos": [
+          46,
+          24,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,24,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          26,
+          43
+        ],
+        "pos": [
+          46,
+          26,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,26,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          27,
+          43
+        ],
+        "pos": [
+          46,
+          27,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,27,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          28,
+          43
+        ],
+        "pos": [
+          46,
+          28,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,28,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          29,
+          43
+        ],
+        "pos": [
+          46,
+          29,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,29,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          30,
+          43
+        ],
+        "pos": [
+          46,
+          30,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,30,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          31,
+          43
+        ],
+        "pos": [
+          46,
+          31,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,31,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:ladder",
+        "expected_support": [
+          46,
+          32,
+          43
+        ],
+        "pos": [
+          46,
+          32,
+          42
+        ],
+        "reason": "Wall-mounted 'ladder' [facing=north] lacks backing support at (46,32,43)",
+        "rule": "wall_mounted_facing"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          43,
+          38,
+          39
+        ],
+        "pos": [
+          43,
+          39,
+          39
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (43,38,39)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          43,
+          38,
+          45
+        ],
+        "pos": [
+          43,
+          39,
+          45
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (43,38,45)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          49,
+          38,
+          39
+        ],
+        "pos": [
+          49,
+          39,
+          39
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (49,38,39)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          49,
+          38,
+          45
+        ],
+        "pos": [
+          49,
+          39,
+          45
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (49,38,45)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          37,
+          13,
+          48
+        ],
+        "pos": [
+          37,
+          14,
+          48
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (37,13,48)",
+        "rule": "standing_floor_support"
+      }
+    ],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      88,
+      47,
+      88
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 74563
+  },
+  "micro": {
+    "bbox_size": [
+      89,
+      48,
+      89
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 43,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 28,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      88,
+      47,
+      88
+    ],
+    "sub_voxel_blocks": 800,
+    "sub_voxel_ratio_pct": 1.1,
+    "total_solid_blocks": 74563,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          31,
+          14,
+          45
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          9,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,9,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          10,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,10,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          11,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,11,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          12,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,12,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          13,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,13,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          14,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,14,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          15,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,15,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          16,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,16,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          17,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,17,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          19,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,19,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          20,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,20,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          21,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,21,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          22,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,22,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          23,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,23,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          24,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,24,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          26,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,26,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          27,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,27,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          28,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,28,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          29,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,29,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          30,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,30,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          31,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,31,43)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          46,
+          32,
+          42
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (46,32,43)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          43,
+          39,
+          39
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          43,
+          39,
+          45
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          49,
+          39,
+          39
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          49,
+          39,
+          45
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          37,
+          14,
+          48
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 88,
+      "max_y": 47,
+      "max_z": 88,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 36,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T10_coastal_lighthouse_pier",
+    "non_air_blocks": 76548,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.01,
+    "unique_biomes": 1,
+    "unique_states": 57,
+    "vanilla_entities_count": 0
+  }
 }

@@ -66,9 +66,8 @@ body:
       label: Connection Mode & MCP Profile / 接入方式与 MCP 档位
       options:
         - "MCP — progressive (default, 15 tools: 14 core + ouranix_discover_tools)"
-        - "MCP — weak (?profile=weak, 14 tools)"
         - "MCP — full (?profile=full, 51 tools)"
-        - "Pure-TCP Weak Protocol (127.0.0.1:7861)"
+        - "Pure-TCP NDJSON Transport (127.0.0.1:7861)"
         - "Ouranix Studio WebUI only (no external Agent)"
         - "CLI / HTTP API / Python Script"
         - "Not applicable / 不涉及"

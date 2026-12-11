@@ -7,7 +7,7 @@ Runs against the freshly built `ouranix` binary on Windows, macOS, and Linux in 
   2. Verifies Studio (`/`), Manual (`/manual`), every committed JS file against the embedded response bytes,
      and strict zero-`'unsafe-inline'` `script-src` CSP.
   3. Verifies `/api/info` reports `atlas.is_fallback == true` and `audit.write_failures == 0`.
-  4. Verifies MCP Streamable HTTP (`15` progressive / `51` full / `14` weak tools).
+  4. Verifies MCP Streamable HTTP (`15` default progressive tools, `51` `?profile=full` tools, and `410 Gone` on retired `?profile=weak`).
   5. Executes the exact README 3-minute Pure-TCP quickstart build (`hall_box` + `parametric_roof` + trees),
      asserts `assert_craft_pass()`, and exports a valid `.litematic` file.
   6. Verifies structured `audit.jsonl` recorded the live tool calls with non-zero bytes.
@@ -182,18 +182,25 @@ def main() -> int:
                 f"http://127.0.0.1:{http_port}/mcp?profile=full",
                 {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}},
             )["result"]["tools"]
-            weak_tools = mcp_post(
-                f"http://127.0.0.1:{http_port}/mcp?profile=weak",
-                {"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {}},
-            )["result"]["tools"]
             assert len(prog_tools) == 15, f"Expected 15 default progressive tools, got {len(prog_tools)}"
             assert len(full_tools) >= 51, f"Expected >=51 full tools, got {len(full_tools)}"
-            assert len(weak_tools) == 14, f"Expected 14 weak tools, got {len(weak_tools)}"
+            # Retired `?profile=weak` must return HTTP 410 Gone with migration guidance
+            weak_req = urllib.request.Request(
+                f"http://127.0.0.1:{http_port}/mcp?profile=weak",
+                data=json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {}}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+            )
+            try:
+                with urllib.request.urlopen(weak_req, timeout=15) as _:
+                    raise AssertionError("POST /mcp?profile=weak must return HTTP 410 Gone, not 200")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 410, f"Expected HTTP 410 on ?profile=weak, got {exc.code}"
+                gone_body = json.loads(exc.read().decode("utf-8"))
+                assert gone_body["error"]["code"] == "PROFILE_WEAK_REMOVED", gone_body
+                assert gone_body["error"]["migration"]["profile"] == "progressive", gone_body
             full_tools_str = json.dumps(full_tools, ensure_ascii=False)
             assert "include_score" not in full_tools_str, "MCP schema must NEVER expose include_score"
             assert "craft_score" not in full_tools_str and "craft_grade" not in full_tools_str, "MCP schema must NEVER mention craft_score/craft_grade"
-            bs_weak = next(t for t in weak_tools if t["name"] == "ouranix_build_structure")
-            assert len(bs_weak["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected kind enum in weak mode"
             # Stage A1 contract assertions: annotations, outputSchema, no top-level oneOf/$ref, <=2KB single-kind discovery, structuredContent
             for t in full_tools:
                 assert isinstance(t.get("annotations"), dict), f"Missing annotations on {t['name']}"
@@ -420,7 +427,7 @@ def main() -> int:
                 assert code == 200 and content_type in headers["content-type"] and len(body) > 100
 
             print(
-                f"[CI E2E PASS] Live binary verified (strict CSP, {js_count} embedded JS files, MCP 15/51/14, "
+                f"[CI E2E PASS] Live binary verified (strict CSP, {js_count} embedded JS files, MCP 15/51/410-weak, "
                 f"design_choice draft->ask->answer+idempotent, quickstart + bench/verify.py, audit.jsonl={audit_p.stat().st_size}B)"
             )
             return 0

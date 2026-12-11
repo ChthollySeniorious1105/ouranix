@@ -1,82 +1,82 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 29 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 29 distinct bl",
-      "pos": [
-        1,
-        75,
-        7
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "active_world_id": "bench_ds26_medieval_smithy_inn",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 29,
-        "mean_materials_per_16x16": 16.8,
-        "message": "A 16x16 architectural patch mixes 29 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            26,
+            14,
+            28,
+            41,
+            16,
+            38
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "arch_parts_count": 22,
-    "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -21,
-      65,
-      -12,
-      24,
-      85,
-      26
+      12,
+      3,
+      21,
+      57,
+      23,
+      59
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 29,
-        "mean_materials_per_16x16": 16.8,
-        "message": "A 16x16 architectural patch mixes 29 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            26,
+            14,
+            28,
+            41,
+            16,
+            38
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.49,
       "column_symmetry": 0.221,
@@ -91,7 +91,7 @@
       "no_eave_style": false,
       "non_botanical_context": false,
       "roof_concavity_ratio": 1.83,
-      "roof_eave_y": 76.0,
+      "roof_eave_y": 14.0,
       "roof_kink_energy": 0.166,
       "roof_mean_pitch_deg": 38.4,
       "roof_profile": "concave",
@@ -106,10 +106,12 @@
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 55.0,
+      "lightness_range": 55.1,
       "local_16x16_materials": {
-        "max": 29,
-        "mean": 16.8
+        "max": 28,
+        "max_families": 7,
+        "mean": 16.9,
+        "mean_families": 4.4
       },
       "natural_share_pct": 100.0,
       "register_intrusion_loss": 0.0,
@@ -123,10 +125,10 @@
         "mid_pct": 11.9
       },
       "vertical_hierarchy": 0.7,
-      "weighted_median_chroma": 2.1
+      "weighted_median_chroma": 2.4
     },
     "metrics": {
-      "arch_parts_count": 22,
+      "arch_parts_count": 0,
       "attachment_violation_count": 2,
       "chaotic_subblock_pct": 5.2,
       "cluster_regularity": {
@@ -138,8 +140,8 @@
             "area": 960,
             "axis_dev_deg": 4.2,
             "center_xz": [
-              3,
-              0
+              36,
+              33
             ],
             "oblique_edge_pct": 39.0,
             "rotated": true,
@@ -184,7 +186,7 @@
       "foliage_blocks": 1263,
       "footprint_boxiness_pct": 54.0,
       "gravity_violations": 0,
-      "ground_y": 64,
+      "ground_y": 2,
       "light_sources": 42,
       "liveliness_score": 100,
       "liveliness_spam_penalty": 0,
@@ -206,18 +208,18 @@
           }
         ]
       },
-      "parts_count": 22,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 4,
       "subblock_sculpt_pct": 27.9,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 64,
+      "terrain_rim_p90": 2,
       "unique_arch_blocks": 43,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 22,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
@@ -265,7 +267,6 @@
         ",,,,,,,,,,,,,,1,,,,,,,,,,,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
@@ -275,12 +276,195 @@
       "reachable_cells": 442,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [
+        [
+          26,
+          14,
+          28,
+          41,
+          16,
+          38
+        ]
+      ],
+      "unreachable_upper_floors_count": 1,
       "walkable_cells": 588
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds26_medieval_smithy_inn",
-    "world_rev": 122,
-    "world_uid": 57
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds26_medieval_smithy_inn"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      66,
+      23,
+      66
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      67,
+      24,
+      67
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T06_medieval_smithy_inn.litematic",
+  "floating": {
+    "attachment_violation_count": 2,
+    "attachment_violations": [
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          54,
+          4,
+          33
+        ],
+        "pos": [
+          54,
+          5,
+          33
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (54,4,33)",
+        "rule": "standing_floor_support"
+      },
+      {
+        "block": "minecraft:lantern",
+        "expected_support": [
+          54,
+          4,
+          37
+        ],
+        "pos": [
+          54,
+          5,
+          37
+        ],
+        "reason": "Standing 'lantern' lacks solid top-face support below at (54,4,37)",
+        "rule": "standing_floor_support"
+      }
+    ],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      66,
+      23,
+      66
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 20002
+  },
+  "micro": {
+    "bbox_size": [
+      67,
+      24,
+      67
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 64,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 2,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      66,
+      23,
+      66
+    ],
+    "sub_voxel_blocks": 1309,
+    "sub_voxel_ratio_pct": 6.5,
+    "total_solid_blocks": 20002,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          54,
+          5,
+          33
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      },
+      {
+        "block": "minecraft:lantern",
+        "pos": [
+          54,
+          5,
+          37
+        ],
+        "reason": "standing lantern has air below (set hanging=true or place support)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 66,
+      "max_y": 23,
+      "max_z": 66,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 25,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T06_medieval_smithy_inn",
+    "non_air_blocks": 20002,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.01,
+    "unique_biomes": 1,
+    "unique_states": 118,
+    "vanilla_entities_count": 0
+  }
 }

@@ -1332,7 +1332,8 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
             "step_block": j_str(args, "floor", "spruce_planks"),
             "pillar": j_str(args, "beam", "stripped_spruce_log"),
             "railing": j_str(args, "railing", "spruce_fence"),
-            "facing": j_str(args, "stair_facing", "north")
+            "facing": j_str(args, "stair_facing", "north"),
+            "force_carve": true
         });
         build_interior_staircase(world, &st_args);
     }

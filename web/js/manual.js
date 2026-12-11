@@ -192,12 +192,12 @@
         const client = element("mcpClientSel", HTMLSelectElement).value;
         const profileSelect = document.getElementById("mcpProfileSel");
         const profile = ((profileSelect instanceof HTMLSelectElement && profileSelect.value) ||
-            "full").trim();
+            "progressive").trim();
         const port = (element("mcpPortInp", HTMLInputElement).value || "7860").trim();
         const world = (element("mcpWorldInp", HTMLInputElement).value || "").trim();
         const params = [];
-        if (profile === "weak")
-            params.push("profile=weak");
+        if (profile === "full")
+            params.push("profile=full");
         if (world)
             params.push(`world=${encodeURIComponent(world)}`);
         const q = params.length ? `?${params.join("&")}` : "";
@@ -207,7 +207,7 @@
         if (client === "tcp") {
             const wArg = world ? `, world="${world}"` : ', world="my_weak_build"';
             out =
-                `# Pure-TCP Weak 直连（默认监听 tcp://127.0.0.1:7861，零 MCP 协议开销）\n` +
+                `# Pure-TCP 脚本/评测直连（默认监听 tcp://127.0.0.1:7861，零 MCP 协议开销）\n` +
                     `# 1) Python SDK (scripts/ouranix_tcp.py):\n` +
                     `from ouranix_tcp import OuranixTCP\nwith OuranixTCP("127.0.0.1", 7861${wArg}) as c:\n    print(c.status())\n\n` +
                     `# 2) 原生 CLI 命令行：\n` +
@@ -251,8 +251,8 @@
         }
         else {
             const args = ["mcp-stdio", "--port", String(port)];
-            if (profile === "weak")
-                args.push("--profile", "weak");
+            if (profile === "full")
+                args.push("--profile", "full");
             if (world)
                 args.push("--world", world);
             out =

@@ -34,3 +34,7 @@
 
 - **如实标注未埋点项**：若未统计 Token 消耗，填 `0` 并注明 `uninstrumented`；区分实测值与估算值。
 - **禁止挑樱桃**：哪怕只跑了前 5 题，也请在 `README.md` 明确写 `5/20`，不要隐藏失败题。
+
+## L3 盲评平台脚本完整性与复跑清单
+
+公开部署的 L3 20 题人工盲评脚本 [`scripts/blind_eval_web.py`](../../scripts/blind_eval_web.py) 及其渲染清单的 SHA-256 锚点与改后必跑 Checklist 固定记录在 [`BLIND_EVAL_CHECKLIST.md`](BLIND_EVAL_CHECKLIST.md) 中，并由 `scripts/check_docs_sync.py` 在 CI 中强制核对。每次修改盲评脚本后必须重跑清单并刷新哈希，再提交结果报告或更新线上实例。

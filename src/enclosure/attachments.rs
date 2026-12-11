@@ -705,9 +705,15 @@ pub fn is_diagonal_eave_ornament_exempt(
         }
 
         // Check 26-neighbor diagonal contact with a grounded roof/architectural eave block
-        // (excluding bare terrain/foliage and ensuring it's actually near an eave/roof contour)
+        // (excluding bare terrain/foliage and interior furnishings; a hanging lantern cannot
+        // act as a bottom strut resting diagonally on a lower block `dy < 0` to hold up a floating slab!)
+        let is_hanging_lantern = matches!(vis.shape, BlockShape::Lantern { .. })
+            && vis.full_spec.contains("hanging=true");
         if !has_diag_roof_anchor {
             'diag: for dy in -1..=1 {
+                if is_hanging_lantern && dy < 0 {
+                    continue;
+                }
                 for dz in -1..=1 {
                     for dx in -1..=1 {
                         if dx == 0 && dy == 0 && dz == 0 {
@@ -724,6 +730,45 @@ pub fn is_diagonal_eave_ornament_exempt(
                             continue;
                         }
                         let nvis = world.palette.vis(nid);
+                        let nbn = nvis.base_name.as_str();
+                        let is_interior_furnishing = matches!(
+                            nbn,
+                            "bookshelf"
+                                | "chiseled_bookshelf"
+                                | "barrel"
+                                | "chest"
+                                | "trapped_chest"
+                                | "ender_chest"
+                                | "crafting_table"
+                                | "lectern"
+                                | "furnace"
+                                | "blast_furnace"
+                                | "smoker"
+                                | "anvil"
+                                | "chipped_anvil"
+                                | "damaged_anvil"
+                                | "cauldron"
+                                | "water_cauldron"
+                                | "composter"
+                                | "loom"
+                                | "smithing_table"
+                                | "cartography_table"
+                                | "fletching_table"
+                                | "stonecutter"
+                                | "grindstone"
+                                | "enchanting_table"
+                                | "brewing_stand"
+                                | "jukebox"
+                                | "note_block"
+                                | "decorated_pot"
+                                | "flower_pot"
+                        ) || nbn.ends_with("_bed")
+                            || nbn.ends_with("_carpet")
+                            || nbn.ends_with("_shelf")
+                            || nbn.starts_with("potted_");
+                        if is_interior_furnishing {
+                            continue;
+                        }
                         // Anchor must be a roof/eave/beam element (stair, slab, trapdoor, wall, fence, or architectural full block)
                         let is_eave_anchor = matches!(
                             nvis.shape,

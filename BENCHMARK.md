@@ -4,9 +4,10 @@
 >
 > **其余四条边界声明**：
 > 1. **编译器回归 ≠ 智能体评测**：本报告拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
-> 2. **当前全部为作者实跑基线，尚无外部第三方独立复跑**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚未收集独立第三方复跑与真实人类 L3 盲选样本。仓库完整公开题库、产物、原始 JSON 与一键复现命令，同时支持任意第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
+> 2. **L0/L1 与性能基线为作者实跑，外部第三方复跑仍待补充**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚未收集独立第三方复跑；L3 双盲投票站已采集首批 **102 票**（覆盖 `20/20` 题、`6` 个独立浏览器 / `7` 个独立 IP Hash，见第 1.6 节），更大规模外部投票与 `decision_choices.jsonl` 仍在持续收集。仓库完整公开题库、产物、原始 JSON 与一键复现命令，同时支持任意第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
 > 3. **净室独立校验 ≠ 自动化真实游戏客户端 E2E**：[`bench/verify.py`](bench/verify.py) 证明的是“独立于 Ouranix 引擎的第三方 NBT/位压缩解码器能够解析产物并通过物理/空间门禁”，**并非**自动化启动 Mojang 官方 Minecraft Java 客户端 + Litematica 模组的端到端加载测试（官方客户端/服务端 JAR 受 Mojang EULA 约束，不纳入开源净室 CI；详见第 3 节本机手动加载步骤）。
 > 4. **零伪造数据**：所有尚未完成外部独立复跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
+> 5. **产品配置对照声明**：**This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.**
 
 ---
 
@@ -61,14 +62,14 @@ python bench/eval_agents.py \
 | 20 题冻结题库（`suite_v1`） | ✔ 已冻结（20 题 / 224 谓词） | 含外部盲测目录协议 `--suite <dir>` |
 | 偏好采集遥测（`decision_choices.jsonl` v2 + `/api/decisions/choices`） | ✔ 已上线并通过 CI E2E | 自动提取 `(chosen > rejected)` 成对样本 |
 | 作者自跑·零谓词泄露（`rubric_blind_author_run`，2 Arm × 20 题） | ✔ 已采集（`40/40` 完整覆盖） | 已收录 `DeepSeek Flash` 与 `Gemini 4 Neon Xhigh` 两套产物与合并对账报告 [`combined_report.md`](examples/eval_runs/combined_report.md)（**跨栈对照，非第三方盲测**） |
-| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **PENDING（待采集，0 伪造数据）** | 当前两套自跑仅证明「合同可复现」；审美判断与独立外部盲测待真实人类投票与第三方评测者补齐 |
+| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **L3 盲评已采集 102 票（`20/20` 题）· 外部第三方复跑 `PENDING`** | 已部署 20 题双盲投票站 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（端口 `7862`）与 40 张统一无水印白天盲评图（`renders_blind/`）；首批 102 票（6 独立浏览器 / 7 独立 IP Hash）结果：`DeepSeek Flash 2 : 100 Gemini 4 Neon Xhigh`（`2.0%`，CI `[0.5%, 6.9%]`，Elo `670.2` vs `1329.8`）；外部第三方复跑仍待收集 |
 
 ### 1.5 双 Arm × 20 题零谓词泄露自跑对账记录（Ouranix `v1.6.1` · 跨栈对照）
 
 > **四项透明边界声明**：
 > 1. **“零谓词泄露自跑” ≠ “第三方盲测”**：以下两套结果均属于 **`rubric_blind_author_run`**（建造 Agent 仅接收中性委托 `prompt`、不看 L1 谓词与 `verify.py`，但题库、技能包与运行环境均由作者提供），**只证明「合同可复现」，不证明「审美优劣」或「独立第三方盲测」**。
-> 2. **跨栈对比，非控制变量纯模型对比**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是 **`Model + Interface + Skill Stack`** 组合交付能力（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
-> 3. **成本遥测为半成品（明确标出口径）**：两套运行的 `tokens_in/out` **均未埋点**（manifest 中 `0` 表示 `uninstrumented`，非零消耗）；`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
+> 2. **产品配置对照，非裸模型评测（This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards.）**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是各档位模型搭配推荐栈的 **`Model + Interface + Skill Stack`** 组合交付表现（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
+> 3. **成本与遥测口径（如实标注）**：单题级 `tokens_in/out` 未埋点（manifest 中 `0` 表示 `uninstrumented`）；表内「成本」栏为 20 题整批实际账单/订阅额度口径汇总——`DeepSeek Flash` 20 题合计 `~5 元（峰）`，`Gemini 4 Neon Xhigh` 20 题合计消耗 `Ultra 20x 周额度 ~1%`。工具调用与耗时口径：`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
 > 4. **自动对账**：`bench/eval_agents.py` 已拆分 **`l0_and_l1_full_pass_count`**（严格 L0+L1 双满）与 **`l1_all_passed_count` / `l1_full_pass_count`**（纯 L1 满格），并在汇总时校验与 `cells[]` 逐格一致，避免文档与 JSON 统计不一致。
 
 ```bash
@@ -78,17 +79,49 @@ python bench/eval_agents.py \
     --runs examples/eval_runs/combined_suite_v1_manifest.json
 ```
 
-| Agent（`one_shot`） | 接口 / Profile / 技能栈 | 校验器 | 覆盖 | L0 物理通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位方块数 (`<25k` 题数) | 中位 Token | 中位工具调用 | 中位耗时(s) | L3 人类盲选 |
+| Agent（`one_shot`） | 接口 / Profile / 技能栈 | 校验器 | 覆盖 | L0 物理通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位方块数 (`<25k` 题数) | 成本 | 中位工具调用 | 中位耗时(s) | L3 人类盲选（`n=102`） |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`DeepSeek Flash`** | `pure_tcp_weak_14` / `weak` / `ouranix_weak` | **`v1.2`** | 20/20 | **20/20** (`100.0%`, `84–100%`) | **99.5%** (`223/224`) | **19 / 19** | `56,331` (`7`) | 未埋点 | `32.0` *(脚本估算)* | `1177.0` *(mtime 推算)* | `PENDING` |
-| **`Gemini 4 Neon Xhigh`** | `mcp_http_progressive_15_51` / `flagship_progressive` / `survival + complex + style_*` | **`v1.2`** | 20/20 | 19/20 (`95.0%`, `76–99%`) | 95.9% (`215/224`) | 10 / 11 | **`61,671.5`** (**`1`**) | 未埋点 | `56.0` *(audit.jsonl 实测)* | `1043.76` *(秒表实测)* | `PENDING` |
-| *DeepSeek Flash（历史对照）* | *同上* | *`v1.1`* | *20/20* | *19/20 (`95.0%`)* | *84.0% (`189/224`)* | *5 / 5* | *`56,331` (`7`)* | *未埋点* | *`32.0` (估)* | *`1177.0` (估)* | *`PENDING`* |
-| *Gemini 4 Neon Xhigh（历史对照）* | *同上* | *`v1.1`* | *20/20* | *16/20 (`80.0%`)* | *84.8% (`190/224`)* | *5 / 7* | *`61,671.5` (`1`)* | *未埋点* | *`56.0` (实测)* | *`1043.76` (实测)* | *`PENDING`* |
+| **`DeepSeek Flash`** | `pure_tcp_weak_14` / `weak` / `ouranix_weak` | **`v1.2`** | 20/20 | **20/20** (`100.0%`, `84–100%`) | **99.5%** (`223/224`) | **19 / 19** | `56,331` (`7`) | 合计 ~5 元（峰） | `32.0` *(脚本估算)* | `1177.0` *(mtime 推算)* | `2/102` (`2.0%`, CI `0.5–6.9%`, `670.2 Elo`) |
+| **`Gemini 4 Neon Xhigh`** | `mcp_http_progressive_15_51` / `flagship_progressive` / `survival + complex + style_*` | **`v1.2`** | 20/20 | 19/20 (`95.0%`, `76–99%`) | 98.6% (`221/224`) | 16 / 17 | **`61,671.5`** (**`1`**) | 合计 Ultra 20x 周额度 ~1% | `56.0` *(audit.jsonl 实测)* | `1043.76` *(秒表实测)* | **`100/102`** (**`98.0%`**, CI `93.1–99.5%`, **`1329.8 Elo`**) |
+| *DeepSeek Flash（历史对照）* | *同上* | *`v1.1`* | *20/20* | *19/20 (`95.0%`)* | *84.0% (`189/224`)* | *5 / 5* | *`56,331` (`7`)* | *合计 ~5 元（峰）* | *`32.0` (估)* | *`1177.0` (估)* | *同上（同一批产物，`2/102`）* |
+| *Gemini 4 Neon Xhigh（历史对照）* | *同上* | *`v1.1`* | *20/20* | *16/20 (`80.0%`)* | *84.8% (`190/224`)* | *5 / 7* | *`61,671.5` (`1`)* | *合计 Ultra 20x 周额度 ~1%* | *`56.0` (实测)* | *`1043.76` (实测)* | *同上（同一批产物，`100/102`）* |
 
 - **原始产物与自动生成报告**：
   - 合并对账：[`combined_suite_v1_manifest.json`](examples/eval_runs/combined_suite_v1_manifest.json) ｜ [`combined_report.md`](examples/eval_runs/combined_report.md) ｜ [`combined_report.json`](examples/eval_runs/combined_report.json)
   - DeepSeek Flash 包：[`README.md`](examples/eval_runs/deepseek_flash/README.md) ｜ [`COMPARISON.md`](examples/eval_runs/deepseek_flash/COMPARISON.md) ｜ [`report.md`](examples/eval_runs/deepseek_flash/report.md) ｜ [`contact-sheet.png`](examples/eval_runs/deepseek_flash/contact-sheet.png)
   - Gemini 4 Neon Xhigh 包：[`README.md`](examples/eval_runs/gemini_4_neon_xhigh/README.md) ｜ [`report.md`](examples/eval_runs/gemini_4_neon_xhigh/report.md) ｜ [`manifest.json`](examples/eval_runs/gemini_4_neon_xhigh/manifest.json)
+  - 历史 Weak Profile 归档夹具（仅评测用）：[`bench/fixtures/weak_profile/`](bench/fixtures/weak_profile/README.md)（公共 `?profile=weak` 已下线返回 `410 Gone`，Pure-TCP `:7861` 传输保留）
+
+### 1.6 L3 人类双盲实测结果（首批 102 票）与 20 题投票站
+
+#### 实时盲评统计快照（`2026-12-11` · Wilson 95% CI + Bradley-Terry）
+
+- **样本规模与去重**：累计有效盲评 **`102` 票** ｜ 独立浏览器：**`6`** ｜ 独立 IP Hash：**`7`** ｜ 已覆盖题目：**`20 / 20`**
+- **Bradley-Terry 评分**（中心 `1000` 标尺）：`Gemini 4 Neon Xhigh`: **`1329.8 Elo`** ｜ `DeepSeek Flash`: **`670.2 Elo`**
+
+| 对阵双方 | 胜负票数 | 左侧模型胜率 | Wilson 95% CI |
+| --- | :---: | :---: | :---: |
+| `DeepSeek Flash` vs `Gemini 4 Neon Xhigh` | **`2 : 100`** (`102`) | `2.0%` | `[0.5%, 6.9%]` |
+
+> **核心结论**：在结构门禁几乎持平甚至弱模型略占优的前提下（`DeepSeek Flash` L0 `20/20`、L1 `99.5%`；`Gemini 4 Neon Xhigh` L0 `19/20`、L1 `98.6%`），人类盲选以 **`2 : 100`** 压倒性偏向强模型。**即：结构差异可以被工程抹平，审美差异不能。**
+>
+> *样本与口径说明：本组为公开盲评站首批实测快照（`6` 个独立浏览器 / `7` 个独立 IP Hash、覆盖全部 `20/20` 题），盲评脚本完整性 SHA-256 与复跑清单固定在 [`bench/reports/BLIND_EVAL_CHECKLIST.md`](bench/reports/BLIND_EVAL_CHECKLIST.md)；本结果仍遵循产品配置对照口径（推荐模型 + 接口 + Skill 组合，非裸模型榜），后续更大样本投票及 `votes.jsonl` 脱敏归档将持续更新。*
+
+#### 一键部署 20 题 L3 人类双盲投票站
+
+仓库内置零外部依赖、可单文件独立部署的 20 题双盲投票服务 [`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)（附一键启动器 [`scripts/start_blind_eval_7862.bat`](scripts/start_blind_eval_7862.bat) / [`scripts/start_blind_eval_7862.sh`](scripts/start_blind_eval_7862.sh)）：
+
+```bash
+# 一键部署到 7862 端口（避免与默认 Pure-TCP 7861 冲突，亦可传 --port 指定任意端口）
+python scripts/blind_eval_web.py --host 0.0.0.0 --port 7862
+```
+
+- **真双盲与统一无水印渲染（WebP + 可复现清单）**：两套 Arm 全部 40 份 `.litematic` 已使用完全一致的 `ouranix render --view front_right --quality vanilla --time-of-day day --width 960 --height 600 --no-gpu` 渲染并压缩为统一无水印白天 WebP 盲评图（`examples/eval_runs/*/renders_blind/T01..T20.webp`，共 ~2.2 MB），同目录附带 [`renders_blind/manifest.json`](examples/eval_runs/deepseek_flash/renders_blind/manifest.json) 记录每题产物 SHA-256、Arm 哈希、渲染命令、引擎版本与 WebP 编码参数以便第三方复现；网页 DOM、API 与图片 URL 均使用随机一次性令牌（`/api/img/<token>`），零模型名/文件名泄露。
+- **防刷票与隐私保护**：
+  - **一浏览器一票**：服务端签发 `HttpOnly` 随机 `voter_id` Cookie，同一浏览器对同一题重复提交返回 `409 ALREADY_VOTED`；
+  - **IP Hash 限额**：对来源 IP 加服务启动盐做 SHA-256 截断哈希（不落盘明文 IP），单 IP 投票轮数上限可由 `--max-ballots-per-ip` 配置（默认 `3`，超限返回 `429 IP_BALLOT_LIMIT`；反代部署可显式加 `--trust-proxy`）；
+  - **滑动窗口限流**：每 IP 每分钟请求与投票速率双重滑动窗口限流（超限返回 `429 RATE_LIMITED` + `Retry-After`）。
+- **直接对接 `bench/eval_agents.py --pairwise`**：网页内置实时 Wilson 95% 置信区间 + Bradley-Terry 排行榜（支持中英切换），点击导出 `/api/export/votes.jsonl` 即可获得已剔除 IP Hash 的标准盲评 JSONL，直接喂给 `python bench/eval_agents.py --suite examples/tasks/suite_v1 --runs examples/eval_runs/combined_suite_v1_manifest.json --pairwise votes.jsonl`。
 
 <details>
 <summary>展开查看 <code>Gemini 4 Neon Xhigh</code> 20 题逐题实测明细、产物下载与实拍图链接（<code>T01</code>–<code>T20</code> · <code>verify.py v1.2</code>）</summary>
@@ -98,31 +131,33 @@ python bench/eval_agents.py \
 | `T01_canal_station` | FAIL | **12/12** | 338 | 83,076 | 49 / 3 | 1005.3 | 无（L0 真实缺陷：1 簇 2 格浮空 `copper_lantern`） | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T01_canal_station.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T01_canal_station.png) |
 | `T02_jiangnan_teahouse` | **PASS** | **12/12** | 153 | 26,965 | 62 / 1 | 1221.2 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T02_jiangnan_teahouse.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T02_jiangnan_teahouse.png) |
 | `T03_gothic_chapel` | **PASS** | 11/12 | 405 | 80,265 | 62 / 5 | 1131.2 | `R12_symmetry` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T03_gothic_chapel.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T03_gothic_chapel.png) |
-| `T04_mountain_watchtower` | **PASS** | 9/10 | 71 | 27,539 | 60 / 2 | 849.4 | `R04_coherent_palette` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T04_mountain_watchtower.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T04_mountain_watchtower.png) |
+| `T04_mountain_watchtower` | **PASS** | **10/10** | 71 | 27,539 | 60 / 2 | 849.4 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T04_mountain_watchtower.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T04_mountain_watchtower.png) |
 | `T05_kyoto_machiya` | **PASS** | **11/11** | 169 | 25,212 | 53 / 1 | 772.5 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T05_kyoto_machiya.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T05_kyoto_machiya.png) |
-| `T06_medieval_smithy_inn` | **PASS** | 10/11 | 147 | 23,935 | 52 / 1 | 1018.4 | `R04_coherent_palette` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T06_medieval_smithy_inn.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T06_medieval_smithy_inn.png) |
+| `T06_medieval_smithy_inn` | **PASS** | 10/11 | 147 | 23,935 | 52 / 1 | 1018.4 | `R04_coherent_palette` (`0.5109 < 0.55`) | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T06_medieval_smithy_inn.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T06_medieval_smithy_inn.png) |
 | `T07_modern_courtyard_villa` | **PASS** | **12/12** | 369 | 152,084 | 58 / 4 | 737.7 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T07_modern_courtyard_villa.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T07_modern_courtyard_villa.png) |
-| `T08_steampunk_boiler_hall` | **PASS** | 10/11 | 333 | 33,347 | 119 / 2 | 2314.9 | `R11_smokestack` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T08_steampunk_boiler_hall.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T08_steampunk_boiler_hall.png) |
+| `T08_steampunk_boiler_hall` | **PASS** | **11/11** | 333 | 33,347 | 119 / 2 | 2314.9 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T08_steampunk_boiler_hall.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T08_steampunk_boiler_hall.png) |
 | `T09_desert_caravanserai` | **PASS** | **12/12** | 575 | 91,744 | 69 / 1 | 1718.6 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T09_desert_caravanserai.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T09_desert_caravanserai.png) |
-| `T10_coastal_lighthouse_pier` | **PASS** | 11/12 | 157 | 93,641 | 52 / 1 | 974.1 | `R04_coherent_palette` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T10_coastal_lighthouse_pier.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T10_coastal_lighthouse_pier.png) |
+| `T10_coastal_lighthouse_pier` | **PASS** | **12/12** | 157 | 93,641 | 52 / 1 | 974.1 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T10_coastal_lighthouse_pier.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T10_coastal_lighthouse_pier.png) |
 | `T11_bamboo_hermitage` | **PASS** | **10/10** | 152 | 49,494 | 75 / 3 | 1113.5 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T11_bamboo_hermitage.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T11_bamboo_hermitage.png) |
 | `T12_stone_arch_tollbridge` | **PASS** | **11/11** | 79 | 91,440 | 77 / 6 | 1127.7 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T12_stone_arch_tollbridge.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T12_stone_arch_tollbridge.png) |
 | `T13_abbey_cloister_library` | **PASS** | **12/12** | 608 | 94,354 | 47 / 2 | 1169.0 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T13_abbey_cloister_library.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T13_abbey_cloister_library.png) |
 | `T14_nordic_mead_hall` | **PASS** | **10/10** | 439 | 62,468 | 66 / 7 | 1076.8 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T14_nordic_mead_hall.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T14_nordic_mead_hall.png) |
-| `T15_hillside_terraced_winery` | **PASS** | 10/11 | 331 | 143,526 | 48 / 2 | 850.1 | `R04_coherent_palette` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T15_hillside_terraced_winery.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T15_hillside_terraced_winery.png) |
-| `T16_cyberpunk_monorail_stop` | **PASS** | 9/10 | 296 | 41,267 | 52 / 2 | 651.1 | `R04_coherent_palette` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T16_cyberpunk_monorail_stop.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T16_cyberpunk_monorail_stop.png) |
+| `T15_hillside_terraced_winery` | **PASS** | **11/11** | 331 | 143,526 | 48 / 2 | 850.1 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T15_hillside_terraced_winery.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T15_hillside_terraced_winery.png) |
+| `T16_cyberpunk_monorail_stop` | **PASS** | **10/10** | 296 | 41,267 | 52 / 2 | 651.1 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T16_cyberpunk_monorail_stop.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T16_cyberpunk_monorail_stop.png) |
 | `T17_byzantine_bathhouse` | **PASS** | **12/12** | 782 | 60,875 | 54 / 5 | 925.7 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T17_byzantine_bathhouse.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T17_byzantine_bathhouse.png) |
 | `T18_alchemist_observatory` | **PASS** | **11/11** | 223 | 68,051 | 47 / 2 | 1069.1 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T18_alchemist_observatory.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T18_alchemist_observatory.png) |
 | `T19_covered_market_arcade` | **PASS** | 9/10 | 865 | 54,916 | 52 / 5 | 813.5 | `R10_symmetry` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T19_covered_market_arcade.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T19_covered_market_arcade.png) |
-| `T20_fortified_gatehouse` | **PASS** | 11/12 | 155 | 47,336 | 58 / 2 | 1155.3 | `R09_gate_towers` | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T20_fortified_gatehouse.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T20_fortified_gatehouse.png) |
+| `T20_fortified_gatehouse` | **PASS** | **12/12** | 155 | 47,336 | 58 / 2 | 1155.3 | 无 | [`.litematic`](examples/eval_runs/gemini_4_neon_xhigh/T20_fortified_gatehouse.litematic) · [实拍](examples/eval_runs/gemini_4_neon_xhigh/renders/T20_fortified_gatehouse.png) |
 
 </details>
 
-> **校验器 `v1.1 → v1.2` 改动说明（保持防刷分下限 + 5 项新回归测试）**：首轮 20 题测试暴露了 `v1.1` 的四处几何盲区，已在 [`bench/verify.py`](bench/verify.py) `v1.2` 和 [`bench/test_verify.py`](bench/test_verify.py)（16/16 通过）中修复：
+> **校验器 `v1.1 → v1.2`（含 `v1.6.7` P0 校准，保持防刷分下限 + 17/17 回归测试）**：两轮 20 题审计先后定位并修复了校验器几何盲区与 Rust/Python L0 口径分歧，已全部写入 [`bench/verify.py`](bench/verify.py) 和 [`bench/test_verify.py`](bench/test_verify.py)（17/17 通过）：
 > 1. **按列局部地面 + 室内空腔分离**：坡地、山巅、台地与高台基建筑不再把地面下方山体/台基误判为 `wall_cols`，L0-4 与 `multi_floor_vertical_reach` 的 3D BFS 改从全地形真实露天地面起跳（同时严检坡上无门封死房仍判 `L0 FAIL`）。
 > 2. **双层门洞桥接 + 四柱开放廊亭兜底**：标准门窗（`≤ 4` 格）与外立面宽拱门（`5–8` 格）准确闭合，开放式多柱集市大厅/凉亭通过 1 格内缩檐口 + `≥ 4` 承重柱识别（单杆伞/薄挑檐仍拒收；封死玻璃盒仍判 `L0 FAIL`）。
 > 3. **室内高家具屋顶判洞校准 & 桥下河道豁免**：室内叠放箱/缸/书架若上方存在实心屋面不再误报 `roof_open_holes`（真掏空屋顶仍报警）；石拱桥面正下方的深水河道不再被误判为陆地 `sealed_rooms`；补齐 MC `1.21.11` 铜灯笼（`*_lantern`）与 `iron_chain`。
-> 4. **回归校验**：红队 `garbage.litematic` 仍判定 `L0 FAIL`，Track 2 三组基线（`3/12` / `8/12` / `12/12`）保持一致，`T01` 的 2 格真实浮空 `copper_lantern` 仍如实判定 `L0 FAIL`。
+> 4. **两段式 `material_family()` 与塔冠连通分量校准（`v1.6.7` P0）**：先剥离形态后缀（`_stairs`/`_slab`/`_wall`/`_fence`/`_door`/`_trapdoor` 等）再剥离材质后缀（`_bricks`/`_brick`/`_tiles`/`_tile`/`_planks` 并统一复数），修复 `stone_bricks` 与 `stone_brick_stairs`、`bricks` 与 `brick_stairs` 互相判裂；`vertical_tower_landmark` 改为冠层 26-连通分量逐塔校验，修复双塔城门（`T20`）与烟囱+远端避雷针（`T08`）被全局包围盒误杀，同时保持大平顶拒收。
+> 5. **Rust `craft_eval` 与 Python `verify.py` L0 全量对齐（`40/40` 一致）**：收紧悬空挂灯不可借下方书架/家具斜向豁免（双方共同检出 `T01` 真实悬空 `copper_lantern`+半砖），修正 Rust 坡地 `ground_y` 分位与大厅内高台道具/露天门廊出口判定，双 Arm 共 `40/40` 单元达成 `engine_audit_agreement: true`。
+> 6. **回归校验**：红队 `garbage.litematic` 仍判定 `L0 FAIL`，Track 2 三组基线（`3/12` / `8/12` / `12/12`）保持一致，`T01` 的 2 格真实浮空 `copper_lantern` 仍如实判定 `L0 FAIL`。
 
 ---
 

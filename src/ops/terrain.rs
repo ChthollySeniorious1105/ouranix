@@ -25,10 +25,22 @@ pub fn erode_heightmap_gpu_or_cpu(
     if w_span < 8 || d_span < 8 {
         return (hm, wear, false);
     }
+    let (mut min_h, mut max_h) = (f32::INFINITY, f32::NEG_INFINITY);
+    for &h in heights_in {
+        min_h = min_h.min(h);
+        max_h = max_h.max(h);
+    }
+    let relief = (max_h - min_h).max(1.0);
+    let area = (w_span * d_span).max(1) as f32;
     let str_c = strength.clamp(0.15, 3.0);
+    // Scale erosion intensity proportionally to actual terrain relief AND damp excess droplet
+    // density so gentle hills (peak_height 8-15) carve natural rills instead of being erased!
+    let relief_scale = (relief / 48.0).clamp(0.18, 1.0);
+    let density_damp = (1.8 / (droplets as f32 / area).max(1.8)).sqrt();
+    let eff_str = (str_c * relief_scale * density_damp).clamp(0.08, 3.0);
     let inertia = 0.10f32;
-    let cap_mul = 5.5f32 * str_c;
-    let erode_sp = 0.34f32 * str_c;
+    let cap_mul = 5.5f32 * eff_str;
+    let erode_sp = 0.34f32 * eff_str;
     let dep_sp = 0.28f32;
     let evap = 0.025f32;
     let grav = 4.0f32;
@@ -98,7 +110,7 @@ pub fn erode_heightmap_gpu_or_cpu(
                     * nfz;
             let dh = new_h - old_h;
             let dh_c = dh.clamp(-2.0, 2.0);
-            let max_step = (0.24 * str_c).clamp(0.08, 0.40);
+            let max_step = (0.24 * eff_str).clamp(0.04, 0.40);
 
             let cap = (-dh_c * speed * water * cap_mul)
                 .max(min_slope)
@@ -147,8 +159,8 @@ pub fn erode_heightmap_gpu_or_cpu(
             pz = nz;
         }
     }
-    let max_cut = 16.0 * str_c;
-    let max_fill = 6.0 * str_c;
+    let max_cut = (16.0 * str_c).min((relief * 0.35 * str_c.min(1.5)).max(1.5));
+    let max_fill = (6.0 * str_c).min((relief * 0.22 * str_c.min(1.5)).max(1.0));
     for i in 0..hm.len() {
         let net = (hm[i] - heights_in[i]).clamp(-max_cut, max_fill);
         hm[i] = heights_in[i] + net;
@@ -165,7 +177,6 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     let rz = j_i32(args, "rz", rx).clamp(8, 2048);
     let profile = j_str(args, "profile", "alpine_peaks").to_lowercase();
     let base_y = j_i32(args, "base_y", 64);
-    let water_y = j_i32(args, "water_y", base_y);
     let default_peak = match profile.as_str() {
         "hill" | "mound" => 10,
         "flat" | "flatten_plaza" => 4,
@@ -191,7 +202,22 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     } else {
         (base_y, peak_h)
     };
-    let snow_y = j_i32(args, "snow_y", eff_base_y + (eff_peak_h * 65 / 100));
+    let water_y = j_i32(
+        args,
+        "water_y",
+        if is_hill_like { eff_base_y } else { base_y },
+    );
+    // Low gentle hills, mounds, flats, and sub-40-block rises must NOT receive alpine snow caps by
+    // default — only place snow when the caller explicitly passes `snow_y` or builds a tall alpine peak.
+    let default_snow_y = if is_hill_like
+        || matches!(profile.as_str(), "flat" | "flatten_plaza")
+        || eff_peak_h < 40
+    {
+        world.max_y_limit + 128
+    } else {
+        (eff_base_y + (eff_peak_h * 65 / 100)).max(eff_base_y + 32)
+    };
+    let snow_y = j_i32(args, "snow_y", default_snow_y);
 
     let id_top = world
         .palette
@@ -283,8 +309,27 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                         (base_y as f32 - 6.0) + stepped + (1.0 - gorge) * 2.0
                     }
                     "hill" | "mound" => {
-                        let dome = ((1.0 - rad_j).max(0.0)).powf(1.25);
-                        eff_base_y as f32 + dome * eff_peak_h as f32 * (0.85 + 0.25 * f)
+                        // Domain-warped organic rolling hill profile (eliminates concentric wedding-cake rings)
+                        let ws = ((rx.min(rz) as f32) * 0.55).max(10.0);
+                        let ds = ((rx.min(rz) as f32) * 0.26).max(5.0);
+                        let wx_f = wx as f32;
+                        let wz_f = wz as f32;
+                        let warp_x = (value_noise2(wx_f + 37.0, wz_f - 19.0, ws, seed + 41) - 0.5)
+                            * 0.42
+                            + (value_noise2(wx_f - 11.0, wz_f + 29.0, ds, seed + 59) - 0.5) * 0.18;
+                        let warp_z = (value_noise2(wx_f - 23.0, wz_f + 43.0, ws, seed + 71) - 0.5)
+                            * 0.42
+                            + (value_noise2(wx_f + 17.0, wz_f - 31.0, ds, seed + 83) - 0.5) * 0.18;
+                        let ex = nx + warp_x;
+                        let ez = nz + warp_z;
+                        let rx_rot = ex * 0.88 - ez * 0.47;
+                        let rz_rot = ex * 0.47 + ez * 0.88;
+                        let r_org = (rx_rot * rx_rot * 0.82 + rz_rot * rz_rot * 1.18).sqrt();
+                        let env = 1.0 - smoothstep(0.08, 1.02, r_org);
+                        let undul = 0.65 * value_noise2(wx_f, wz_f, ws, seed + 97)
+                            + 0.35 * value_noise2(wx_f, wz_f, ds, seed + 113);
+                        let hill_factor = (env * (0.72 + 0.42 * undul)).clamp(0.0, 1.08);
+                        eff_base_y as f32 + hill_factor * eff_peak_h as f32
                     }
                     "flat" | "flatten_plaza" => base_y as f32,
                     _ => {
@@ -353,6 +398,8 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     world.begin_tx(&tx_lbl, w_span * d_span > 10_000);
     let fill_depth = j_i32(args, "depth", 16).clamp(1, 64);
     let fill_floor = (base_y - fill_depth).max(world.min_y_limit + 1);
+    let gully_rock_thresh = -(eff_peak_h as f32 * 0.14).clamp(0.85, 2.6);
+    let scree_fill_thresh = (eff_peak_h as f32 * 0.08).clamp(0.65, 1.8);
     for dz in 0..d_span {
         let wz = z0 + dz as i32;
         for dx in 0..w_span {
@@ -366,11 +413,13 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
 
             for y in fill_floor..=h {
                 let bid = if y == h {
-                    if h >= snow_y && slope <= 3 && wear_v > -0.75 {
+                    if h >= snow_y && slope <= 3 && wear_v > gully_rock_thresh {
                         id_snow
                     } else if (profile == "archipelago" && h <= water_y + 2) || h < water_y {
                         id_sand
-                    } else if wear_v < -0.65 {
+                    } else if wear_v < gully_rock_thresh
+                        && (slope >= 2 || wear_v < gully_rock_thresh * 1.6)
+                    {
                         // Carved hydraulic gully exposed rock strata!
                         if (h + (wx ^ wz)).rem_euclid(5) == 0 {
                             id_tuff
@@ -379,7 +428,7 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                         } else {
                             id_rock
                         }
-                    } else if wear_v > 0.40 && slope <= 2 {
+                    } else if wear_v > scree_fill_thresh && slope <= 2 {
                         // Deposited alluvial fan / scree talus!
                         if (wx + wz).rem_euclid(3) == 0 {
                             id_cobble
@@ -391,7 +440,7 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                     } else {
                         id_top
                     }
-                } else if y >= h - 3 && slope <= 2 && h > water_y && wear_v > -0.55 {
+                } else if y >= h - 3 && slope <= 2 && h > water_y && wear_v > gully_rock_thresh {
                     id_sub
                 } else {
                     id_rock

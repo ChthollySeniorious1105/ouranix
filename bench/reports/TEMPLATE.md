@@ -6,10 +6,10 @@
 | --- | --- |
 | **复跑者** | `@your-handle` |
 | **日期** | `YYYY-MM-DD` |
-| **Ouranix 版本 / Commit** | 例如 `v1.6.6` (`git rev-parse --short HEAD`) |
+| **Ouranix 版本 / Commit** | 例如 `v1.7.0` (`git rev-parse --short HEAD`) |
 | **题库** | `examples/tasks/suite_v1`（20 题）或 `tasks/` |
 | **模型名称** | 例如 `Claude Sonnet / GPT / DeepSeek / Qwen / Local` |
-| **接口与 Profile** | `MCP progressive (15/51)` / `MCP full (51)` / `Pure-TCP weak (14)` |
+| **接口与 Profile** | `MCP progressive (15/51)` / `MCP full (51, legacy/debug only)` / `Pure-TCP :7861 (script/eval)` |
 | **加载的 Skill** | 例如 `ouranix_weak` 或 `无 Skill（裸跑）` |
 | **操作系统 / CPU / RAM / GPU** | 例如 `macOS 15 · Apple M3 · 16 GB · Metal` 或 `Ubuntu 24.04 · 8C · 16 GB · --no-gpu` |
 | **覆盖题数** | 例如 `20/20`（如部分覆盖请如实写 `X/20`） |

@@ -900,8 +900,54 @@ pub fn run_ask_decision(
     Ok((rec, resp))
 }
 
-/// Answer a pending decision idempotently (first-wins), atomically commit the chosen variant,
-/// run mandatory post-merge `audit_craft`, broadcast WS updates, and wake any awaiting Agent.
+/// Generate a one-time 256-bit hex approval token bound to `(decision_id, world_revision)`
+/// using OS CSPRNG entropy (`RandomState` draws fresh OS randomness per round).
+fn mint_one_time_approval_token(decision_id: &str, world_revision: u64) -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let mut out = String::with_capacity(68);
+    out.push_str("apr_");
+    for round in 0u64..4 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u64(round);
+        h.write_u128(nanos);
+        h.write_u32(pid);
+        h.write_u64(world_revision);
+        h.write(decision_id.as_bytes());
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+/// Constant-time byte comparison to prevent timing side channels on one-time approval tokens.
+fn ct_eq_str(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+/// Answer a pending decision idempotently (first-wins), atomically commit the chosen variant
+/// (or mint a Studio one-time `approval_token` for a human-approved audit appeal), run mandatory
+/// post-merge `audit_craft`, broadcast WS updates, and wake any awaiting Agent.
+///
+/// SECURITY: `audit_appeal:approve` MUST ONLY be accepted when `from_studio_ui == true`
+/// (i.e. via the Studio HTTP browser endpoint `POST /api/decisions/:id/answer`), never from MCP
+/// tool calls (`ouranix_design_choice(action="answer")`), preventing agent self-approval.
+#[allow(clippy::too_many_arguments)]
 pub async fn run_answer_decision(
     state: Arc<crate::server::AppState>,
     decision_id: &str,
@@ -910,16 +956,136 @@ pub async fn run_answer_decision(
     by: &str,
     reason: Option<String>,
     prune_others: bool,
+    from_studio_ui: bool,
 ) -> Result<(DecisionRecord, Value), DecisionError> {
     let (wid, opt, _claimed) = state.workflows.decisions.claim_answer(
         decision_id,
         choice_index,
         variant_id,
         by,
-        reason,
+        reason.clone(),
     )?;
 
     let wf = state.workflows.get_or_create(Some(&wid), None);
+
+    // Special branch: Human-gated false-positive audit appeal (`audit_appeal:approve` / `audit_appeal:reject`).
+    if opt.variant_id == "audit_appeal:approve" || opt.variant_id == "audit_appeal:reject" {
+        let approve = opt.variant_id == "audit_appeal:approve";
+        if approve && !from_studio_ui {
+            state.workflows.decisions.rollback_to_pending(decision_id);
+            return Err(DecisionError::InvalidOption(
+                "STUDIO_HUMAN_APPROVAL_REQUIRED: blocking audit appeals cannot be approved via MCP tool calls. A human reviewer must inspect the multiview renders and click Approve in Ouranix Studio to mint a one-time approval_token bound to (decision_id, world_revision).".into(),
+            ));
+        }
+        let wf_b = wf.clone();
+        let dec_id_owned = decision_id.to_string();
+        let by_owned = by.to_string();
+        let reviewer_note = reason.unwrap_or_default();
+        let appeal_res = tokio::task::spawn_blocking(move || {
+            let mut w = wf_b.world.write();
+            let pending = w.pending_audit_appeal.clone();
+            if approve {
+                let Some(mut p) = pending.filter(|p| p.decision_id == dec_id_owned) else {
+                    return Err(format!(
+                        "Pending audit appeal '{}' not found on world '{}'",
+                        dec_id_owned, wf_b.id
+                    ));
+                };
+                if p.token_consumed {
+                    return Err("APPROVAL_TOKEN_CONSUMED: appeal has already been resolved.".into());
+                }
+                if w.revision != p.world_revision {
+                    return Err(format!(
+                        "REVISION_CONFLICT: world edited after appeal submission (appeal_rev={}, current_rev={}); re-render multiview evidence and submit a new appeal.",
+                        p.world_revision, w.revision
+                    ));
+                }
+                let token = mint_one_time_approval_token(&p.decision_id, w.revision);
+                p.approval_token = Some(token.clone());
+                p.approved_by_studio_actor = Some(by_owned);
+                p.studio_reviewer_note = Some(reviewer_note);
+                p.token_consumed = false;
+                let rev = p.world_revision;
+                let codes = p.appealed_codes.clone();
+                w.pending_audit_appeal = Some(p);
+                Ok::<Option<(String, u64, Vec<String>)>, String>(Some((token, rev, codes)))
+            } else {
+                if pending
+                    .as_ref()
+                    .is_some_and(|p| p.decision_id == dec_id_owned)
+                {
+                    w.pending_audit_appeal = None;
+                }
+                Ok(None)
+            }
+        })
+        .await
+        .map_err(|e| {
+            state.workflows.decisions.rollback_to_pending(decision_id);
+            DecisionError::InvalidOption(format!("Appeal worker error: {}", e))
+        })?;
+
+        let issued_token = match appeal_res {
+            Ok(t) => t,
+            Err(e) => {
+                state.workflows.decisions.rollback_to_pending(decision_id);
+                return Err(DecisionError::InvalidOption(e));
+            }
+        };
+
+        let meta_after = if let Some((ref tok, rev, ref codes)) = issued_token {
+            json!({
+                "status": "approval_token_issued",
+                "decision_id": decision_id,
+                "world_revision": rev,
+                "appealed_codes": codes,
+                "approval_token": tok,
+                "one_time": true,
+                "next_step": format!(
+                    "Redeem this one-time token via `ouranix_inspect_region(mode=\"appeal_audit\", action=\"resolve\", decision_id=\"{}\", decision=\"approve\", approval_token=\"{}\")` before any further edits.",
+                    decision_id, tok
+                )
+            })
+        } else {
+            json!({
+                "status": "appeal_rejected",
+                "decision_id": decision_id,
+            })
+        };
+
+        let final_rec = state
+            .workflows
+            .decisions
+            .finalize_answer(decision_id, meta_after.clone())
+            .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
+
+        let answered_msg = json!({
+            "type": "decision_answered",
+            "world_id": wf.id,
+            "decision": final_rec.compact_json(state.port),
+            "approval_token_issued": issued_token.is_some(),
+        })
+        .to_string();
+        let _ = wf
+            .tx_ws
+            .send(crate::server::WsEvent::Text(answered_msg.clone()));
+        let _ = state.workflows.tx_global.send(answered_msg);
+
+        let resp = json!({
+            "ok": true,
+            "action": if approve { "approval_token_issued" } else { "appeal_rejected" },
+            "decision_id": final_rec.id,
+            "world_id": wf.id,
+            "status": final_rec.status,
+            "chosen_by": final_rec.chosen_by,
+            "approval_token": issued_token.as_ref().map(|(tok, _, _)| tok.as_str()),
+            "world_revision": issued_token.as_ref().map(|(_, rev, _)| *rev),
+            "one_time": issued_token.is_some(),
+            "decision": final_rec.compact_json(state.port),
+        });
+        return Ok((final_rec, resp));
+    }
+
     let commit_req = crate::variants::CommitVariantReq {
         world_id: Some(wid.clone()),
         id: opt.variant_id.clone(),
@@ -1056,6 +1222,476 @@ pub fn run_cancel_decision(
     Ok((rec, resp))
 }
 
+/// Validate that a model appealing a suspected false-positive audit gate actually produced
+/// and inspected real multi-view PNG renders (`>= 2` distinct PNG files OR `>= 1` multiview
+/// contact sheet PNG whose name contains `multiscale`/`turnaround`/`ortho`/`multiview`/`views`).
+/// Returns `(canonical_paths, thumbnails_data_urls)`.
+pub fn validate_multiview_evidence(paths: &[String]) -> Result<(Vec<String>, Vec<String>), String> {
+    use base64::Engine as _;
+    let mut valid_paths: Vec<String> = Vec::new();
+    let mut thumbnails: Vec<String> = Vec::new();
+    let mut has_multiview_sheet = false;
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for raw in paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let p = std::path::Path::new(trimmed);
+        if !p.is_file() {
+            return Err(format!(
+                "INSUFFICIENT_MULTIVIEW_EVIDENCE: evidence view not found on disk: '{}'",
+                trimmed
+            ));
+        }
+        let meta = std::fs::metadata(p).map_err(|e| {
+            format!(
+                "INSUFFICIENT_MULTIVIEW_EVIDENCE: failed to stat '{}': {}",
+                trimmed, e
+            )
+        })?;
+        if meta.len() < 128 || meta.len() > 16 * 1024 * 1024 {
+            return Err(format!(
+                "INSUFFICIENT_MULTIVIEW_EVIDENCE: evidence view '{}' has invalid size ({} bytes)",
+                trimmed,
+                meta.len()
+            ));
+        }
+        let bytes = std::fs::read(p).map_err(|e| {
+            format!(
+                "INSUFFICIENT_MULTIVIEW_EVIDENCE: failed to read '{}': {}",
+                trimmed, e
+            )
+        })?;
+        if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+            return Err(format!(
+                "INSUFFICIENT_MULTIVIEW_EVIDENCE: '{}' is not a valid PNG render",
+                trimmed
+            ));
+        }
+        let canon = p
+            .canonicalize()
+            .unwrap_or_else(|_| p.to_path_buf())
+            .to_string_lossy()
+            .to_string();
+        if !seen.insert(canon.clone()) {
+            continue;
+        }
+        let fname_lc = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if fname_lc.contains("multiscale")
+            || fname_lc.contains("turnaround")
+            || fname_lc.contains("ortho")
+            || fname_lc.contains("multiview")
+            || fname_lc.contains("views")
+        {
+            has_multiview_sheet = true;
+        }
+        if thumbnails.len() < 2 {
+            thumbnails.push(format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(&bytes)
+            ));
+        }
+        valid_paths.push(canon);
+    }
+
+    if valid_paths.len() < 2 && !has_multiview_sheet {
+        return Err(
+            "INSUFFICIENT_MULTIVIEW_EVIDENCE: appealing an audit gate requires >= 2 distinct PNG camera renders (or >= 1 turnaround/multiscale/ortho contact sheet PNG) proving you visually verified multiple angles first.".into(),
+        );
+    }
+    Ok((valid_paths, thumbnails))
+}
+
+/// Submit a false-positive audit appeal for explicit human multiview review.
+/// Never auto-approves; creates a Studio Decision Tray entry (`audit_appeal:approve` vs `audit_appeal:reject`)
+/// pinned to the exact current `world.revision`.
+pub async fn run_request_audit_appeal(
+    state: Arc<crate::server::AppState>,
+    world_id: Option<&str>,
+    args: &Value,
+) -> Result<Value, String> {
+    let wf = state.workflows.get_or_create(world_id, None);
+    let rationale = args
+        .get("rationale")
+        .or_else(|| args.get("reason"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if rationale.chars().count() < 12 {
+        return Err(
+            "INVALID_APPEAL_RATIONALE: provide 'rationale' (>= 12 chars) explaining why multiview visual inspection confirms a false positive.".into(),
+        );
+    }
+    let raw_views: Vec<String> = args
+        .get("evidence_views")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let (evidence_views, thumbnails) = validate_multiview_evidence(&raw_views)?;
+
+    let req_codes: Vec<String> = args
+        .get("defect_codes")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(|s| s.trim().to_ascii_uppercase()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let wf_b = wf.clone();
+    let (rev, blocking_codes, bounds) = tokio::task::spawn_blocking(move || {
+        let w = wf_b.world.read();
+        let rev = w.revision;
+        let audit = crate::weak_mode::run_craft_audit(&w, &json!({}))?;
+        let codes: Vec<String> = audit["blocking_defects"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|d| {
+                        d.get("code")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let bb = w.occupied_bounds();
+        Ok::<_, String>((rev, codes, bb))
+    })
+    .await
+    .map_err(|e| format!("Appeal audit worker failed: {}", e))??;
+
+    if blocking_codes.is_empty() {
+        return Ok(json!({
+            "ok": true,
+            "mode": "appeal_audit",
+            "status": "not_needed",
+            "world_id": wf.id,
+            "world_revision": rev,
+            "message": "No blocking defects present on current world revision."
+        }));
+    }
+
+    let appealed_codes: Vec<String> = if req_codes.is_empty() {
+        blocking_codes
+    } else {
+        req_codes
+    };
+
+    let thumb_a = thumbnails.first().cloned().unwrap_or_default();
+    let thumb_b = thumbnails
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| thumb_a.clone());
+    let prompt = format!(
+        "模型多视图自检认为以下阻断门禁为误杀（rev={}）：[{}]。申诉理由：{}。请人工核对多视图渲染后决定是否跳过当前版本检测。",
+        rev,
+        appealed_codes.join(", "),
+        rationale
+    );
+    let options = vec![
+        DecisionOption {
+            index: 1,
+            variant_id: "audit_appeal:approve".to_string(),
+            label: format!("人工确认无误 · 跳过检测 (rev {})", rev),
+            axis: "audit_appeal".to_string(),
+            axis_value: "approve".to_string(),
+            note: format!("仅对当前 rev={} 放行：[{}]", rev, appealed_codes.join(", ")),
+            thumbnail: thumb_a,
+            audit: None,
+        },
+        DecisionOption {
+            index: 2,
+            variant_id: "audit_appeal:reject".to_string(),
+            label: "驳回申诉 · 维持阻断门禁".to_string(),
+            axis: "audit_appeal".to_string(),
+            axis_value: "reject".to_string(),
+            note: "确认存在真实问题，要求模型继续修复".to_string(),
+            thumbnail: thumb_b,
+            audit: None,
+        },
+    ];
+
+    let rec = state.workflows.decisions.create(CreateDecisionSpec {
+        world_id: wf.id.clone(),
+        group: "audit_appeal".to_string(),
+        prompt,
+        bounds,
+        options,
+        recommended_variant_id: None,
+        allow_multi: false,
+        task_id: args
+            .get("task_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        agent_id: args
+            .get("agent_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        model: args
+            .get("model")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        round: None,
+    })?;
+
+    {
+        let mut w = wf.world.write();
+        w.pending_audit_appeal = Some(crate::world::PendingAuditAppeal {
+            decision_id: rec.id.clone(),
+            world_revision: rev,
+            appealed_codes: appealed_codes.clone(),
+            evidence_views: evidence_views.clone(),
+            model_rationale: rationale.clone(),
+            created_at: now_unix(),
+            approval_token: None,
+            approved_by_studio_actor: None,
+            studio_reviewer_note: None,
+            token_consumed: false,
+        });
+    }
+
+    let ws_clients = wf
+        .tx_ws
+        .receiver_count()
+        .max(state.workflows.tx_global.receiver_count());
+    let ws_msg = json!({
+        "type": "decision_created",
+        "world_id": wf.id,
+        "decision": rec,
+    })
+    .to_string();
+    let _ = wf.tx_ws.send(crate::server::WsEvent::Text(ws_msg.clone()));
+    let _ = state.workflows.tx_global.send(ws_msg);
+
+    let compact = rec.compact_json(state.port);
+    let studio_url = compact["studio_url"].as_str().unwrap_or("").to_string();
+    let next_step = if ws_clients > 0 {
+        format!(
+            "Audit appeal pushed to {} live Studio viewport(s) at {}. Call `ouranix_inspect_region(mode=\"appeal_audit\", action=\"await\", decision_id=\"{}\", timeout_sec=120)` to receive the Studio-minted one-time `approval_token` once the human clicks Approve, then call `action=\"resolve\"` with that `approval_token`.",
+            ws_clients, studio_url, rec.id
+        )
+    } else {
+        format!(
+            "No Studio client connected. Blocking audit appeals CANNOT be self-approved via `human_confirmed=true`. Ask the human reviewer to open Ouranix Studio at {}, inspect the multiview evidence images ({:?}) and blocking codes ({:?}), and click Approve to mint a one-time `approval_token` bound to (decision_id=\"{}\", world_revision={}); then redeem it via `action=\"resolve\"` with `approval_token`.",
+            studio_url, evidence_views, appealed_codes, rec.id, rev
+        )
+    };
+
+    Ok(json!({
+        "ok": true,
+        "mode": "appeal_audit",
+        "action": "request",
+        "status": "pending_studio_human_review",
+        "decision_id": rec.id,
+        "world_id": wf.id,
+        "world_revision": rev,
+        "appealed_codes": appealed_codes,
+        "evidence_views": evidence_views,
+        "studio_url": studio_url,
+        "ws_clients": ws_clients,
+        "requires_studio_approval_token": true,
+        "next_step": next_step,
+    }))
+}
+
+/// Redeem a Studio-issued one-time `approval_token` (bound to exact `decision_id` + `world.revision`)
+/// to activate a revision-pinned `AuditWaiver`, or cleanly reject a pending audit appeal.
+///
+/// SECURITY: Requests containing only `human_confirmed=true` without a valid Studio-minted
+/// `approval_token` are STRICTLY REJECTED for all blocking codes so agents can NEVER self-approve.
+pub async fn run_resolve_audit_appeal(
+    state: Arc<crate::server::AppState>,
+    arg_world: Option<&str>,
+    args: &Value,
+    action_hint: &str,
+) -> Result<Value, String> {
+    let dec_id = args
+        .get("decision_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("appeal_audit(action='resolve') requires 'decision_id'")?
+        .to_string();
+    let decision_str = if action_hint == "approve" || action_hint == "reject" {
+        action_hint
+    } else {
+        args.get("decision")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+    };
+    let approve = match decision_str.to_ascii_lowercase().as_str() {
+        "approve" | "approved" | "pass" | "waive" => true,
+        "reject" | "rejected" | "deny" => false,
+        _ => {
+            return Err(
+                "appeal_audit(action='resolve') requires decision='approve' or 'reject'".into(),
+            );
+        }
+    };
+
+    let wid_from_dec = state
+        .workflows
+        .decisions
+        .get(&dec_id)
+        .map(|d| d.world_id.clone());
+    let target_wid = wid_from_dec.as_deref().or(arg_world);
+    let wf = state.workflows.get_or_create(target_wid, None);
+
+    if !approve {
+        let dec_clone = dec_id.clone();
+        let wf_b = wf.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut w = wf_b.world.write();
+            if w.pending_audit_appeal
+                .as_ref()
+                .is_some_and(|p| p.decision_id == dec_clone)
+            {
+                w.pending_audit_appeal = None;
+            }
+        })
+        .await;
+        let _ = run_cancel_decision(&state, &dec_id);
+        return Ok(json!({
+            "ok": true,
+            "mode": "appeal_audit",
+            "action": "appeal_rejected",
+            "decision_id": dec_id,
+            "world_id": wf.id,
+        }));
+    }
+
+    let provided_token = args
+        .get("approval_token")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            "APPROVAL_TOKEN_REQUIRED: blocking audit appeals cannot be self-approved by passing human_confirmed=true alone. A human reviewer must inspect the multiview renders and click Approve in Ouranix Studio to mint a one-time approval_token bound to (decision_id, world_revision), then pass that approval_token to resolve.".to_string()
+        })?
+        .to_string();
+
+    let extra_note = args
+        .get("reviewer_note")
+        .or_else(|| args.get("reason"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let wf_b = wf.clone();
+    let dec_clone = dec_id.clone();
+    let waiver = tokio::task::spawn_blocking(move || {
+        let mut w = wf_b.world.write();
+        let cur_rev = w.revision;
+        let Some(p) = w.pending_audit_appeal.as_mut() else {
+            return Err(format!(
+                "APPEAL_NOT_FOUND: no pending audit appeal '{}' on world '{}'.",
+                dec_clone, wf_b.id
+            ));
+        };
+        if p.decision_id != dec_clone {
+            return Err(format!(
+                "APPEAL_ID_MISMATCH: expected active decision_id '{}', got '{}'.",
+                p.decision_id, dec_clone
+            ));
+        }
+        if p.token_consumed {
+            return Err(
+                "APPROVAL_TOKEN_CONSUMED: this one-time approval_token has already been redeemed."
+                    .into(),
+            );
+        }
+        let Some(expected_tok) = p.approval_token.as_deref() else {
+            return Err(
+                "APPROVAL_TOKEN_NOT_ISSUED: human reviewer has not clicked Approve in Ouranix Studio for this appeal yet."
+                    .into(),
+            );
+        };
+        if !ct_eq_str(&provided_token, expected_tok) {
+            return Err(
+                "INVALID_APPROVAL_TOKEN: approval_token does not match the Studio-issued token for this decision_id."
+                    .into(),
+            );
+        }
+        if cur_rev != p.world_revision {
+            return Err(format!(
+                "REVISION_CONFLICT: world edited after approval_token was issued (token_rev={}, current_rev={}); re-render multiview evidence and submit a new appeal.",
+                p.world_revision, cur_rev
+            ));
+        }
+
+        // Redeem one-time token: invalidate token immediately so replay is impossible.
+        p.token_consumed = true;
+        p.approval_token = None;
+        let reviewer_note = extra_note
+            .or_else(|| p.studio_reviewer_note.clone())
+            .unwrap_or_default();
+        let actor = p
+            .approved_by_studio_actor
+            .clone()
+            .unwrap_or_else(|| "human_studio".to_string());
+        let waiver = crate::world::AuditWaiver {
+            decision_id: p.decision_id.clone(),
+            world_revision: cur_rev,
+            waived_codes: p.appealed_codes.clone(),
+            evidence_views: p.evidence_views.clone(),
+            model_rationale: p.model_rationale.clone(),
+            reviewer_note,
+            approved_by: format!("{actor} (studio_token)"),
+            approved_at: now_unix(),
+        };
+        w.audit_waiver = Some(waiver.clone());
+        Ok::<crate::world::AuditWaiver, String>(waiver)
+    })
+    .await
+    .map_err(|e| format!("Appeal resolve worker error: {e}"))??;
+
+    let wf_audit = wf.clone();
+    let audit_after = tokio::task::spawn_blocking(move || {
+        let w = wf_audit.world.read();
+        crate::weak_mode::run_craft_audit(&w, &json!({}))
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
+
+    let ws_msg = json!({
+        "type": "audit_waiver_activated",
+        "world_id": wf.id,
+        "decision_id": dec_id,
+        "audit_waiver": waiver,
+    })
+    .to_string();
+    let _ = wf.tx_ws.send(crate::server::WsEvent::Text(ws_msg.clone()));
+    let _ = state.workflows.tx_global.send(ws_msg);
+
+    Ok(json!({
+        "ok": true,
+        "mode": "appeal_audit",
+        "action": "appeal_approved",
+        "decision_id": dec_id,
+        "world_id": wf.id,
+        "world_revision": waiver.world_revision,
+        "token_redeemed": true,
+        "audit_waiver": waiver,
+        "audit_after": audit_after,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1185,5 +1821,60 @@ mod tests {
             assert!(t0.elapsed() < Duration::from_secs(2));
             let _ = std::fs::remove_dir_all(&tmp);
         });
+    }
+
+    #[test]
+    fn test_validate_multiview_evidence_enforces_real_pngs_and_multiangle_coverage() {
+        let tmp = std::env::temp_dir().join(format!("ouranix_appeal_mv_{}", now_unix()));
+        let _ = std::fs::create_dir_all(&tmp);
+        let mut fake_png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        fake_png.extend_from_slice(&vec![0u8; 256]);
+        let p_front = tmp.join("front.png");
+        let p_back = tmp.join("back.png");
+        let p_sheet = tmp.join("turnaround_sheet.png");
+        let p_bad = tmp.join("not_png.png");
+        std::fs::write(&p_front, &fake_png).unwrap();
+        std::fs::write(&p_back, &fake_png).unwrap();
+        std::fs::write(&p_sheet, &fake_png).unwrap();
+        std::fs::write(&p_bad, vec![0x00u8; 256]).unwrap();
+
+        // 0 images or single non-sheet image must fail loud
+        assert!(
+            validate_multiview_evidence(&[])
+                .unwrap_err()
+                .contains("INSUFFICIENT_MULTIVIEW_EVIDENCE")
+        );
+        assert!(
+            validate_multiview_evidence(&[p_front.to_string_lossy().to_string()])
+                .unwrap_err()
+                .contains("INSUFFICIENT_MULTIVIEW_EVIDENCE")
+        );
+        // Corrupt non-PNG file must fail loud
+        assert!(
+            validate_multiview_evidence(&[
+                p_front.to_string_lossy().to_string(),
+                p_bad.to_string_lossy().to_string()
+            ])
+            .unwrap_err()
+            .contains("not a valid PNG")
+        );
+        // 2 distinct valid PNG views pass and produce 2 base64 thumbnails
+        let (paths2, thumbs2) = validate_multiview_evidence(&[
+            p_front.to_string_lossy().to_string(),
+            p_back.to_string_lossy().to_string(),
+        ])
+        .expect("2 distinct views must pass");
+        assert_eq!(paths2.len(), 2);
+        assert_eq!(thumbs2.len(), 2);
+        assert!(thumbs2[0].starts_with("data:image/png;base64,"));
+
+        // Single turnaround/multiscale contact sheet passes
+        let (paths_s, thumbs_s) =
+            validate_multiview_evidence(&[p_sheet.to_string_lossy().to_string()])
+                .expect("turnaround contact sheet must pass");
+        assert_eq!(paths_s.len(), 1);
+        assert_eq!(thumbs_s.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

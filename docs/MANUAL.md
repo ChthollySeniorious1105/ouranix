@@ -9,12 +9,12 @@
 
 ## 目录
 
-1. [产品概览与三种运行模式](#1-产品概览与三种运行模式)
+1. [产品概览与双通道架构](#1-产品概览与双通道架构)
 2. [安装、目录结构与启动命令](#2-安装目录结构与启动命令)
 3. [AI 客户端接入配置（MCP / Pure-TCP）](#3-ai-客户端接入配置mcp--pure-tcp)
 4. [12 套官方 Skill 选配与三大按需红线](#4-12-套官方-skill-选配与三大按需红线)
-5. [完整模式（51 工具）核心功能与工作流](#5-完整模式51-工具核心功能与工作流)
-6. [弱模型模式（Weak Mode · Pure-TCP `:7861` / 14 工具 MCP）](#6-弱模型模式weak-mode--pure-tcp-7861--14-工具-mcp)
+5. [完整模式（51 工具）与可编程 Rhai 几何工作流](#5-完整模式51-工具与可编程-rhai-几何工作流)
+6. [Pure-TCP 脚本/评测通道与 `ouranix_weak` 引导协议](#6-pure-tcp-脚本评测通道与-ouranix_weak-引导协议)
 7. [Ouranix Studio 实时 3D 视口与渲染工坊指南](#7-ouranix-实时-3d-视口与渲染工坊指南)
 8. [导入 / 导出格式与进游戏对照表](#8-导入--导出格式与进游戏对照表)
 9. [高质量提示词写法与避坑指南](#9-高质量提示词写法与避坑指南)
@@ -22,17 +22,17 @@
 
 ---
 
-## 1. 产品概览与三种运行模式
+## 1. 产品概览与双通道架构
 
-**Ouranix** 是原生 Rust 编写的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` GPU 计算**（离线光线追踪、水力侵蚀、地形生成和小地图，无独显可用 `--no-gpu` 切换到多核 CPU Rayon 降级）、**CPU Rayon 区块网格化与几何/审计引擎**、**Ouranix Studio 实时 Three.js WebGL2 3D 视口**，以及面向不同能力 AI 模型的**双架构接入通道**。
+**Ouranix** 是原生 Rust 编写的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` GPU 计算**（离线光线追踪、水力侵蚀、地形生成和小地图，无独显可用 `--no-gpu` 切换到多核 CPU Rayon 降级）、**CPU Rayon 区块网格化与几何/审计引擎**、**Ouranix Studio 实时 Three.js WebGL2 3D 视口**，以及两套面向不同接入场景的通信通道：
 
-| 运行模式 | 接入端点 | 适用模型 | 核心特点 |
+| 运行通道 / Profile | 接入端点 | 适用场景 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，约 16 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖引擎侧多分支决策 `ouranix_design_choice`、宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、自动修复 `ouranix_fix`、词块微扰与 375 微结构库 |
-| **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
-| **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个核心工具**（含 `ouranix_build_rotated` 及 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解，精简写入回执 `<= 1.5 KB`），自动注入中性几何默认值与结构完整性导出门禁 |
+| **MCP 默认渐进模式（`progressive`）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，约 16 KB） | 所有 MCP 客户端（强推理模型或配 `ouranix_weak` Skill 的轻量模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认按需展开 `<= 2 KB` 子 Schema），涵盖 `ouranix_eval_sculpt` 可编程 Rhai 几何内核、`ouranix_design_choice` 多分支选稿、物理门禁 `audit_craft(physical_only=true)`、Studio 一次性令牌人工复核申诉 `appeal_audit` 与自动修复 `ouranix_fix`（注：`?profile=full` 仅供 legacy/debug 调试使用） |
+| **Pure-TCP 传输（脚本与评测直连）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 脚本化建造、Python 循环与基准评测（非 MCP Profile） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 
-> **提示**：无论使用哪种模式，所有体素写入均**实时推送**至同一 Ouranix Studio 视口（`http://127.0.0.1:7860/`），且支持多工作流并行隔离（`?world=<world_id>` 或 TCP 帧 `"world": "<world_id>"`）。
+> **旧版 `?profile=weak` 下线说明**：旧公共入口 `?profile=weak` / `--profile weak` 已下线，请求将直接返回 **HTTP `410 Gone`** 与迁移提示；请统一改用默认 `/mcp`（`progressive` 15 工具）配 `skills/ouranix_weak/SKILL.md`，或脚本/评测场景直连 Pure-TCP `:7861`。旧 14 工具 schema 已归档至 `bench/fixtures/weak_profile/` 仅供历史基准复验。
+> **提示**：无论通过 MCP 还是 Pure-TCP，所有体素写入均**实时推送**至同一 Ouranix Studio 视口（`http://127.0.0.1:7860/`），且支持多工作流并行隔离（`?world=<world_id>` 或 TCP 帧 `"world": "<world_id>"`）。
 
 ---
 
@@ -47,15 +47,14 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 - **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon 与 Intel），双击 `start_ouranix.command`（或终端运行 `./start_ouranix.sh`）。如可信下载被 Gatekeeper 拦截，在解压目录执行一次：
   ```bash
   xattr -dr com.apple.quarantine .
-  chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
+  chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix.command
   ```
 
 ### 2.2 启动脚本
 
-| 启动目标                                       | Windows                       | macOS                                              | Linux                             | 实际执行命令                                               |
-| :--------------------------------------------- | :---------------------------- | :------------------------------------------------- | :-------------------------------- | :--------------------------------------------------------- |
-| **完整模式**（同时开启 `:7861` Pure-TCP）      | 双击 `start_ouranix.bat`      | 双击 `start_ouranix.command` / `./start_ouranix.sh` | 终端运行 `./start_ouranix.sh`      | `ouranix serve --port 7860 --tcp-port 7861`                |
-| **弱模型专用模式**（默认 MCP 为 14 工具 Weak） | 双击 `start_ouranix_weak.bat` | 双击 `start_ouranix_weak.command` / `./start_ouranix_weak.sh` | 终端运行 `./start_ouranix_weak.sh` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
+| 启动目标 | Windows | macOS | Linux | 实际执行命令 |
+| :--- | :--- | :--- | :--- | :--- |
+| **标准启动**（HTTP `:7860` + Pure-TCP `:7861`） | 双击 `start_ouranix.bat` | 双击 `start_ouranix.command` / `./start_ouranix.sh` | 终端运行 `./start_ouranix.sh` | `ouranix serve --port 7860 --tcp-port 7861` |
 
 启动器自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。设置 `OURANIX_NO_BROWSER=1` 可用于无头环境；`OURANIX_PORT` / `OURANIX_TCP_PORT` 修改端口，TCP 为 `0` 时禁用；额外 CLI 参数会原样转发。
 
@@ -63,7 +62,13 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 正式版默认将数据保存在**可执行文件所在目录**，不随调用目录改变；首次运行只初始化缺失的净室 JSON，已有文件不会覆盖。程序内嵌完整 Studio、Three.js 与离线手册，单独复制二进制也能启动，不解压前端到磁盘。
 
-用 `ouranix serve --data-dir "可写数据目录"` 或环境变量 `OURANIX_DATA_DIR` 可重定位数据；CLI 优先，相对路径以调用时工作目录为准。升级前停止旧实例，解压新包到新目录后迁移数据，或继续使用独立数据根；保留工程、导出、资产库、模组、资源包、客户端 JAR、`assets/` 与用户配置。
+用 `ouranix serve --data-dir "可写数据目录"` 或环境变量 `OURANIX_DATA_DIR` 可重定位数据；CLI 优先，相对路径以调用时工作目录为准。
+
+**只更新程序**：停止旧实例，在可写的安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。命令检查[上游最新 Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)；已是最新版或本机版本更高时不会降级。发现新版后输入 `Y` 才会下载对应平台的包并核对 SHA-256，回车或输入 `N` 则取消。需要代理时可设置 `HTTPS_PROXY`。
+
+Linux 自动更新仅支持 x64 且需要 glibc 2.35 或更高版本，musl 请继续使用为本机编译的程序。在 Windows 上，若旧程序仍被占用，更新器会显示保留的备份路径；退出旧进程并确认新版可运行后，可手动删除该备份。如果更新时断电或进程被强制终止，原可执行文件名缺失，可在关闭旧进程后将本次留下的非空 `.ouranix-previous-*.exe` 改回原名；也可从上游发布包重新取出程序，无需移除工程或配置。
+
+**更新整个便携包**：若还要更新启动脚本、Skills 或配置模板，请将完整发布包解压到新目录，再迁移原有数据，或继续使用独立数据根。
 
 | 目录 / 文件           | 用途说明                                                                                                                       |
 | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
@@ -80,8 +85,8 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 ### 2.4 完整 CLI 子命令参考
 ```bash
-# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 51 工具均可调用）
-ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--safe-mode] [--allow-remote] [--auth-token <SECRET>]
+# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 51 工具均可调用；full 仅供 legacy/debug）
+ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--safe-mode] [--allow-remote] [--auth-token <SECRET>]
 # 说明：
 #   --tcp-port 0      禁用 Pure-TCP 端口
 #   --no-gpu          强制多核纯 CPU Rayon 光追与计算
@@ -89,16 +94,19 @@ ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile prog
 #   --allow-remote    显式开启非本地（局域网/公网）访问：放宽 Host/Origin 本机校验，并在 --host 为默认 127.0.0.1 时自动绑定 0.0.0.0
 #   --auth-token <T>  可选访问口令（也支持环境变量 OURANIX_AUTH_TOKEN）；开启后 /mcp /sse /api/* /ws 与 TCP :7861 均需鉴权
 
+# 检查上游正式版，仅在确认后下载并替换程序
+ouranix update
+
 # 2. 环境体检 & 导出脱敏本地诊断包 & 确定性配方回放
 ouranix doctor [--json] [--port 7860] [--tcp-port 7861] [--no-gpu]
 ouranix diag [--out diag.zip] [--port 7860] [--token <SECRET>]
 ouranix replay <file.recipe.json> [--out exports/] [--export ouranix,litematic] [--render out.png] [--audit] [--strict]
 
-# 3. 直接通过命令行向 Pure-TCP Weak 引擎发送 NDJSON 指令
+# 3. 直接通过命令行向 Pure-TCP 通道发送 NDJSON 指令
 ouranix tcp [--host 127.0.0.1] [--port 7861] [--world <id>] [--token <SECRET>] [--file cmds.ndjson] ['{"op":"status"}']
 
-# 3. 启动 Stdio MCP 桥接（供 Claude Desktop / Zed / Continue 等仅支持 Stdio 的客户端使用）
-ouranix mcp-stdio [--host 127.0.0.1] [--port 7860] [--world <id>] [--profile full|weak]
+# 4. 启动 Stdio MCP 桥接（供 Claude Desktop / Zed / Continue 等仅支持 Stdio 的客户端使用）
+ouranix mcp-stdio [--host 127.0.0.1] [--port 7860] [--world <id>] [--profile progressive|full]
 
 # 4. 打印指定 AI 客户端的即拷即用 MCP 配置
 ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|claude-desktop|cherry|zed|trae|continue|antigravity|http|sse|stdio] [--port 7860] [--world <id>]
@@ -109,11 +117,11 @@ ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|cla
 ## 3. AI 客户端接入配置（MCP / Pure-TCP）
 
 先确保已启动 `ouranix serve`（HTTP 端口 `7860`，Pure-TCP 端口 `7861`）。支持在 URL 中按需附加参数：
-- 默认按需披露（`progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，~16 KB，全部 51 工具可直接调用）：`http://127.0.0.1:7860/mcp`
-- 一次展开全部 51 工具：`http://127.0.0.1:7860/mcp?profile=full`（支持按域裁剪 `?domains=world,build,audit`）
-- 弱模型 14 工具：`http://127.0.0.1:7860/mcp?profile=weak`
-- 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`（可同时组合 `?profile=weak&world=my_city`）
+- 默认按需披露（`progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，~16 KB，全部 51 工具可直接调用；强/弱模型通用）：`http://127.0.0.1:7860/mcp`
+- 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`
 - 旧版 SSE 客户端：`http://127.0.0.1:7860/sse`
+- Legacy/Debug 全量展开（仅供旧版兼容或 Schema 调试）：`http://127.0.0.1:7860/mcp?profile=full`（支持按域裁剪 `?domains=world,build,audit`）
+- 注：`?profile=weak` 已下线并返回 `410 Gone` + 迁移提示，轻量模型请直接连接默认 `/mcp` 配 `ouranix_weak` Skill 或使用 Pure-TCP `:7861`。
 
 ### 常见客户端配置速查
 
@@ -197,7 +205,7 @@ url = "http://127.0.0.1:7860/mcp"
   }
 }
 ```
-> 若希望该客户端固定使用弱模型 14 工具，在 `args` 中追加 `"--profile", "weak"` 即可。运行 `ouranix setup all` 可随时查看本机真实路径的配置片段。
+> 仅在旧版兼容或调试需要一次加载全量 51 工具 Schema（legacy/debug only）时，才需在 `args` 中追加 `"--profile", "full"`。运行 `ouranix setup all` 可随时查看本机真实路径的配置片段。
 
 ---
 
@@ -230,17 +238,17 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 5. 完整模式（51 工具）核心功能与工作流
+## 5. 完整模式（51 工具）与可编程 Rhai 几何工作流
 
-### 5.1 标准分阶段建造流程
-推荐让 AI 严格遵守 **“分阶段建 → 每阶段实拍验图 → 审图修错 → 最终全量审计导出”** 的渐进工作流（切忌盲写几百行代码不看图）：
-1. **立意与微扰**：调用 `ouranix_template(action="perturb_prompt")` 与 `study_cluster` 学习家族共性（不照搬体素），调用 `ouranix_replace_blocks(solve_palette_only=true)` 求解和谐色板。
+### 5.1 标准分阶段建造流程（参数化图元 + 可编程 Rhai 几何）
+推荐让 AI 遵守 **“分阶段建 → 每阶段实拍验图 → 审图修错 → 最终全量审计导出”** 的渐进工作流：
+1. **立意与微扰**：调用 `ouranix_template(action="perturb_prompt")` 与 `study_cluster` 学习家族共性（不照搬体素），可选调用 `ouranix_replace_blocks(solve_palette_only=true)` 求解和谐色板。
 2. **地形与勘测**：`ouranix_sculpt_terrain` / `erode_terrain` / `terrain_brush` 造地，用 `ouranix_survey_map(include_constraints=true)` 与 `ouranix_query_surface` 锁定锚点标高，首拍验图。
-3. **宏观体量与接地**：用 `site_grounding`（18 种山地接地手法）与 `macro_massing` 搭出 L1–L5 多层天际线，拍 `preset="multiscale"` 四尺度联图审剪影。
+3. **宏观体量、接地与自由几何**：可用 `site_grounding` / `macro_massing` / `hall_box` 等 33 种参数化原语快速搭架，**强模型也可以直接用 `ouranix_eval_sculpt` 写自定义建筑几何**——内置对称镜像（`mirror_x`/`mirror_z`/`mirror_xz`、`radial_set`、`repeat_linear`）、贝塞尔曲线与管道（`bezier3`、`bezier_tube`）、多边形填充（`polygon_fill`）、旋转体与放样（`revolve`、`hollow_revolve`、`loft_y`）以及 SDF 隐式体与平滑布尔（`sd_box`/`sd_sphere`/`sd_cylinder`/`sd_torus`/`sd_capsule`/`smin`/`smax`），支持 `part_id`、`replace_part` 与 `auto_resolve`。
 4. **中观立面、屋顶与精雕**：用 `cga_facade`、`multi_wing_roof`、`east_asian_roof`、`parametric_roof`、`parametric_vault`、`build_rotated`、`sculpt_curve` 与 Rhai `eval_sculpt(subvoxel_scale=2)` 做出 4–6 格真实立面进深与曲线张力。
 5. **可步行内装与 CIELAB 风化**：用 `interior_structure(furnish=true, story_rooms=[...])`、`interior_staircase` 布置 `0.6×1.8` 无阻室内；用 `ouranix_replace_blocks(macro_painting=true, gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)` 做自然风化。
 6. **真骨架生态园林与灯光**：用 `tree`（16 种真骨架树，全部 `persistent=true`）、`garden_rock`、`waterfall`、`garden_path`、`garden_bridge`、`scatter_forest` 与 `set_biome` 完成配景。
-7. **气密修复、全量审计与导出**：调用 `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → 运行 `audit_floating` / `audit_enclosure` / `audit_interior` / `audit_macro` / `audit_perception`（中式加跑 `audit_chinese`）→ 拍 `vanilla` 原版验色图 + `cinematic` 光影图 → 保存与多格式导出。
+7. **气密修复、物理审计、误杀申诉与导出**：调用 `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → 运行 `audit_craft`（强模型可传 `physical_only=true` 只检物理底线、屏蔽风格代理建议）；如遇疑似误杀，先完成 `>= 2` 张多视角 PNG 自查再调用 `ouranix_inspect_region(mode="appeal_audit")` 提交人工复核（豁免严格绑定 `world.revision`，任何改动立刻失效）→ 拍 `vanilla` 验色图 → 保存与多格式导出。
 
 ### 5.2 提示词词块微扰（甲基化随机 `perturb_prompt`）说明
 - **原理**：将原始提示词按语义无损切块，概率开启 `【+自拟前修饰】` / `【+自拟后修饰】` 开放槽位由模型自拟，**零硬编码任何风格/朝代词库**；同时在未锁定的 4 个纯物理维度（`relief_profile` 地势、`orientation_axis` 朝向、`massing_silhouette` 轮廓、`season_light` 时节光影）随机抽取坐标，打破模型默认“坐北朝南+北崖瀑布”的舒适区塌缩。
@@ -263,17 +271,17 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 6. 弱模型模式（Weak Mode · Pure-TCP `:7861` / 14 工具 MCP）
+## 6. Pure-TCP 脚本/评测通道与 `ouranix_weak` 引导协议
 
-面向快速/弱推理模型（如 DeepSeek、Qwen-Flash、GLM 等）提供的**零硬编码样本、强几何约束、导出门禁**的 **Alive-Silhouette Weak Mode**：
+面向快速/轻量模型、Python 批处理脚本与基准评测提供的 **Pure-TCP 传输通道（`127.0.0.1:7861`）** 与提示词层 **`skills/ouranix_weak/SKILL.md`**：
 
 ### 6.1 两种接入方式怎么选？
-1. **Pure-TCP 代码优先模式（`127.0.0.1:7861`，强烈推荐）**
+1. **Pure-TCP 代码优先通道（`127.0.0.1:7861`，脚本/评测推荐）**
    - 只要客户端/Agent 拥有 Python 或 Shell 执行能力，优先使用自带的零依赖标准库 SDK `scripts/ouranix_tcp.py`（`OuranixTCP`）或 `ouranix tcp` CLI。
    - **优势**：零 JSON-RPC / MCP Schema Token 消耗；支持单条 TCP 长连接发送 `pipe` 批量事务、内置 `part_id` 部件台账（自动返回 `top_y` / `roof_y` 锚点防悬空）、`txn_mark` / `txn_revert` 秒级回滚、CIELAB `palette_harmony`、原生 `sculpt_stream` 与 `soften_edges`。
-2. **HTTP MCP 14 工具精简模式（`http://127.0.0.1:7860/mcp?profile=weak`）**
-   - 适用于无 Shell 的纯 MCP 聊天客户端（或双击 `start_ouranix_weak.bat` 将默认 `/mcp` 切为 Weak）。
-   - 包含 14 个核心工具：`ouranix_new_world`, `ouranix_list_mod_blocks`, `ouranix_sculpt_terrain`, `ouranix_build_structure`, `ouranix_build_rotated`, `ouranix_replace_blocks`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_template`, `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_capture_camera`, `ouranix_export_world`, `ouranix_undo`。
+2. **默认 HTTP MCP（`http://127.0.0.1:7860/mcp`，无 Shell 客户端通用）**
+   - 直接使用默认 `progressive` 档位（15 个工具：14 核心 + `ouranix_discover_tools`，~16 KB），配合 `skills/ouranix_weak/SKILL.md` 提示词层即可。
+   - 旧公共入口 `?profile=weak` 已下线并返回 `410 Gone`；历史 14 工具 schema 归档于 `bench/fixtures/weak_profile/` 仅供评测复验。
 
 ### 6.2 Pure-TCP `OuranixTCP` 标准用法与核心 API
 ```python
@@ -336,17 +344,17 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.export("my_weak_build", fmt="litematic", check=True)
 ```
 
-### 6.3 `audit_craft` 客观硬门禁、自动修复与 Pure-TCP 最小契约字段
-Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `export(check=True)`）强制执行**导出前 `PASS` 硬门禁**：任何阻塞型缺陷（`blocking_defects` 非空）都会返回 `verdict="fail"` 或 `verdict="fixable"` 并阻断导出（需要导出半成品时可显式传 `check=False` 或切至默认 `/mcp`）。
+### 6.3 `audit_craft` 物理硬门禁、自动修复、误杀申诉与 Pure-TCP 最小契约字段
+Pure-TCP 通道（`assert_craft_pass()` 与 `export(check=True)`）强制执行**导出前 `PASS` 物理硬门禁**：任何阻塞型缺陷（`blocking_defects` 非空）都会返回 `verdict="fail"` 或 `verdict="fixable"` 并阻断导出（需要导出半成品时可显式传 `check=False` 或切至默认 `/mcp`）。
 
 - **推荐修复顺序**：
   1. 运行 `ouranix_resolve_world` 自动对齐楼梯/墙体/栏杆/模组连接并补封基础漏缝；
-  2. 运行 `ouranix_inspect_region(mode="audit_craft")`（或 Pure-TCP `audit_craft`）检出阻塞缺陷；
+  2. 运行 `ouranix_inspect_region(mode="audit_craft")`（强模型可传 `physical_only=true` 只检物理底线、屏蔽风格代理建议）；
   3. 对可自动修复项调用 **`ouranix_fix`**（可传 `defect_code` 定向修复或 `"ALL"`，支持 `dry_run: true` 预览坐标；自动修复会内部复检，若 `UNREACHABLE_SEALED_INTERIOR` 经四面尝试仍无法打通将如实返回 `ok: false, reason: "manual_door_required"` 并附候选坐标）；
-  4. 修复完成后建议补跑一次 `ouranix_resolve_world` 与 `audit_craft`，确认 `verdict == "PASS"` 且 `export_allowed == true` 后再执行 `export(..., check=True)`。
-- **空间与结构安全**：`TERRAIN_OCCLUDING_BUILD`（检测建筑是否被地形土石掩埋/陷入坑中）、`FLOATING_BLOCKS`（悬空碎块）、`ENCLOSURE_LEAKS`（屋顶针孔与墙顶漏缝）、`UNREACHABLE_SEALED_INTERIOR`（封闭不可达室内）
-- **5 大灵动度指标（Liveliness Gates）**：`FLAT_MONOLITHIC_SKYLINE`（需 `silhouette_tiers >= 3`）、`RIGID_RECTANGULAR_FOOTPRINT`（需 `footprint_boxiness <= 78%`）、`LACKS_BREATHABLE_GREY_SPACE`（挑檐/灰空间 `>= 6%`）、`STIFF_FULLCUBE_GEOMETRY`（楼梯/半砖/墙/栅栏等非整块精雕 `>= 10%`）、`PALETTE_CHROMA_CLASH`（CIELAB 色相/对比度和谐校验）
-- **质感与环境完备性**：`FLAT_MONOTONIC_WALL`、`MONOTONE_WALL_NO_WEATHERING`、`INSUFFICIENT_LIGHTING`、`NO_BOTANICAL_LANDSCAPE`
+  4. 若确认为误杀，先完成 `>= 2` 张多视图 PNG 渲染（或 `>= 1` 张 `turnaround`/`multiscale`/`ortho` 联图）自审，再调用 `ouranix_inspect_region(mode="appeal_audit", action="request", ...)` 推送至 Ouranix Studio；人工在 Studio 点击批准签发绑定 `(decision_id, world.revision)` 的一次性 `approval_token` 后，调用 `action="resolve"` 携带该令牌兑现豁免（严禁 Agent 自批，任何体素修改即刻失效）；
+  5. 修复或核准完成后再执行 `export(..., check=True)`。
+- **阻塞型物理安全门禁（硬底线）**：`TERRAIN_OCCLUDING_BUILD`（建筑被地形土石掩埋/陷入坑中）、`FLOATING_BLOCKS`（悬空碎块）、`UNSUPPORTED_GRAVITY_BLOCKS`（重力方块无支撑）、`ENCLOSURE_LEAKS`（屋顶针孔与墙顶漏缝）、`UNREACHABLE_SEALED_INTERIOR`（封闭不可达室内）
+- **可选弱模型防盒子建议（非阻塞，可由 `physical_only=true` 屏蔽）**：`FLAT_MONOLITHIC_SKYLINE`、`RIGID_RECTANGULAR_FOOTPRINT`、`LACKS_BREATHABLE_GREY_SPACE`、`STIFF_FULLCUBE_GEOMETRY`、`PALETTE_CHROMA_CLASH`、`FLAT_MONOTONIC_WALL`、`MONOTONE_WALL_NO_WEATHERING`、`INSUFFICIENT_LIGHTING`、`NO_BOTANICAL_LANDSCAPE`（不再作为硬性审美律法，按建筑题材自由取舍）
 - **无视觉模型辅助反馈**：自动输出 3 面板纯文本 ASCII 天际线（正视 / 侧视 / 俯视）与 `parts_color` 分色预览，让纯文本弱模型也能“看清”自身造型问题。
 - **Pure-TCP `audit_craft` 截断安全与最小稳定契约字段**：当单次回执 `data` 超过 `8192` 字符触发紧凑截断（`essential` 分支）时，引擎会在 `data` 中标记 `truncated: true` 与 `original_chars: <整数>`，并**始终保留以下最小契约字段**供脚本/Agent 稳定消费（不会因截断丢失）：
 

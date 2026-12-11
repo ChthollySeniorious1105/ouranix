@@ -12,6 +12,7 @@ pub struct ResolveReport {
     pub mod_blocks_connected: usize,
     pub roof_leaks_sealed: usize,
     pub seam_leaks_sealed: usize,
+    pub junction_cavities_filled: usize,
     pub dirty_chunks: usize,
 }
 
@@ -1640,6 +1641,7 @@ pub fn resolve_world(
                 mod_blocks_connected: 0,
                 roof_leaks_sealed: 0,
                 seam_leaks_sealed: 0,
+                junction_cavities_filled: 0,
                 dirty_chunks: 0,
             },
             HashSet::new(),
@@ -1664,6 +1666,7 @@ pub fn resolve_world(
             mod_blocks_connected,
             roof_leaks_sealed: 0,
             seam_leaks_sealed: 0,
+            junction_cavities_filled: 0,
             dirty_chunks,
         },
         dirty,
@@ -1678,6 +1681,283 @@ pub struct ResolveOpts<'a> {
     pub auto_seal_roof: bool,
     pub auto_seal_seams: bool,
     pub seal_block: &'a str,
+}
+
+/// Detect and auto-fill narrow enclosed dead-corner interstitial cavities trapped between adjacent
+/// parametric building volumes (e.g. two abutting `hall_box` wings leaving a 1-2 block sealed slit
+/// between overlapping walls/roofs).
+///
+/// Strict safety guardrails so genuine rooms, hallways, chimney flues, and underground terrain caves
+/// are NEVER filled:
+/// - Connected air pocket must be 100% sealed from exterior air (even traversing doors/gates) and
+///   strictly inside the bounding volume.
+/// - Footprint must be narrow (`min(span_x, span_z) <= 2`, `footprint_cols <= 12`, `span_y <= 16`,
+///   `air_cells <= 96`).
+/// - Zero adjacent doors, gates, glass/panes, ladders, lights, or functional furniture blocks.
+/// - Majority surrounding wall block must be a full-cube structural architectural material (excluding
+///   natural terrain blocks like dirt/grass/stone/sand/gravel/water/leaves).
+pub fn fill_dead_junction_cavities(
+    world: &mut World,
+    bounds_opt: Option<[i32; 6]>,
+) -> (usize, HashSet<(i32, i32)>) {
+    let Some(raw_b) = bounds_opt.or_else(|| world.occupied_bounds()) else {
+        return (0, HashSet::new());
+    };
+    let bx0 = raw_b[0] - 1;
+    let by0 = raw_b[1].max(world.min_y_limit);
+    let bz0 = raw_b[2] - 1;
+    let bx1 = raw_b[3] + 1;
+    let by1 = (raw_b[4] + 1).min(world.max_y_limit);
+    let bz1 = raw_b[5] + 1;
+
+    let nx = (bx1 - bx0 + 1).max(0) as usize;
+    let ny = (by1 - by0 + 1).max(0) as usize;
+    let nz = (bz1 - bz0 + 1).max(0) as usize;
+    let total = nx.saturating_mul(ny).saturating_mul(nz);
+    if nx < 5 || ny < 3 || nz < 5 || total > 1_800_000 {
+        return (0, HashSet::new());
+    }
+
+    let idx = |lx: usize, ly: usize, lz: usize| -> usize { (ly * nz + lz) * nx + lx };
+    // 0 = solid, 1 = air, 2 = passable portal (door/fence_gate)
+    let mut cell_kind = vec![0u8; total];
+    for ly in 0..ny {
+        let wy = by0 + ly as i32;
+        for lz in 0..nz {
+            let wz = bz0 + lz as i32;
+            for lx in 0..nx {
+                let wx = bx0 + lx as i32;
+                let id = world.get_id(wx, wy, wz);
+                if id == 0 {
+                    cell_kind[idx(lx, ly, lz)] = 1;
+                } else {
+                    let bn = world.palette.vis(id).base_name.as_str();
+                    if bn.ends_with("_door") || bn.ends_with("_fence_gate") {
+                        cell_kind[idx(lx, ly, lz)] = 2;
+                    }
+                }
+            }
+        }
+    }
+
+    // Flood-fill exterior air (traversing air + doors/gates so reachable rooms stay protected)
+    let mut exterior = vec![false; total];
+    let mut q: std::collections::VecDeque<(usize, usize, usize)> =
+        std::collections::VecDeque::new();
+    let mut enqueue_if_passable = |lx: usize, ly: usize, lz: usize| {
+        let i = idx(lx, ly, lz);
+        if cell_kind[i] != 0 && !exterior[i] {
+            exterior[i] = true;
+            q.push_back((lx, ly, lz));
+        }
+    };
+    for ly in 0..ny {
+        for lz in 0..nz {
+            enqueue_if_passable(0, ly, lz);
+            enqueue_if_passable(nx - 1, ly, lz);
+        }
+        for lx in 0..nx {
+            enqueue_if_passable(lx, ly, 0);
+            enqueue_if_passable(lx, ly, nz - 1);
+        }
+    }
+    for lz in 0..nz {
+        for lx in 0..nx {
+            enqueue_if_passable(lx, ny - 1, lz);
+            enqueue_if_passable(lx, 0, lz);
+        }
+    }
+    while let Some((lx, ly, lz)) = q.pop_front() {
+        for (dx, dy, dz) in [
+            (1isize, 0isize, 0isize),
+            (-1, 0, 0),
+            (0, 1, 0),
+            (0, -1, 0),
+            (0, 0, 1),
+            (0, 0, -1),
+        ] {
+            let nx_i = lx as isize + dx;
+            let ny_i = ly as isize + dy;
+            let nz_i = lz as isize + dz;
+            if nx_i >= 0
+                && nx_i < nx as isize
+                && ny_i >= 0
+                && ny_i < ny as isize
+                && nz_i >= 0
+                && nz_i < nz as isize
+            {
+                let (ux, uy, uz) = (nx_i as usize, ny_i as usize, nz_i as usize);
+                let ni = idx(ux, uy, uz);
+                if cell_kind[ni] != 0 && !exterior[ni] {
+                    exterior[ni] = true;
+                    q.push_back((ux, uy, uz));
+                }
+            }
+        }
+    }
+
+    let is_excluded_adjacent = |bn: &str| -> bool {
+        bn.contains("glass")
+            || bn.ends_with("_pane")
+            || bn.ends_with("_door")
+            || bn.ends_with("_fence_gate")
+            || bn == "ladder"
+            || bn == "lantern"
+            || bn == "soul_lantern"
+            || bn.contains("torch")
+            || bn.ends_with("_lamp")
+            || bn == "glowstone"
+            || bn == "sea_lantern"
+            || bn == "shroomlight"
+            || bn.ends_with("_bed")
+            || bn == "chest"
+            || bn == "barrel"
+            || bn == "furnace"
+            || bn == "crafting_table"
+            || bn == "bookshelf"
+    };
+    let is_terrain_fill_material = |bn: &str| -> bool {
+        matches!(
+            bn,
+            "dirt"
+                | "grass_block"
+                | "coarse_dirt"
+                | "podzol"
+                | "sand"
+                | "red_sand"
+                | "gravel"
+                | "clay"
+                | "bedrock"
+                | "water"
+                | "lava"
+                | "snow_block"
+        ) || bn.ends_with("_leaves")
+    };
+
+    // Extract connected components of enclosed air pockets
+    let mut visited = vec![false; total];
+    let mut fills: Vec<(i32, i32, i32, u16)> = Vec::new();
+    for ly in 1..(ny - 1) {
+        for lz in 1..(nz - 1) {
+            for lx in 1..(nx - 1) {
+                let start_i = idx(lx, ly, lz);
+                if cell_kind[start_i] != 1 || exterior[start_i] || visited[start_i] {
+                    continue;
+                }
+                let mut comp: Vec<(usize, usize, usize)> = Vec::new();
+                let mut cq: std::collections::VecDeque<(usize, usize, usize)> =
+                    std::collections::VecDeque::new();
+                visited[start_i] = true;
+                cq.push_back((lx, ly, lz));
+                let mut oversize = false;
+                while let Some((cx, cy, cz)) = cq.pop_front() {
+                    comp.push((cx, cy, cz));
+                    if comp.len() > 96 {
+                        oversize = true;
+                    }
+                    for (dx, dy, dz) in [
+                        (1isize, 0isize, 0isize),
+                        (-1, 0, 0),
+                        (0, 1, 0),
+                        (0, -1, 0),
+                        (0, 0, 1),
+                        (0, 0, -1),
+                    ] {
+                        let ux = (cx as isize + dx) as usize;
+                        let uy = (cy as isize + dy) as usize;
+                        let uz = (cz as isize + dz) as usize;
+                        if ux < nx && uy < ny && uz < nz {
+                            let ni = idx(ux, uy, uz);
+                            if cell_kind[ni] == 1 && !exterior[ni] && !visited[ni] {
+                                visited[ni] = true;
+                                cq.push_back((ux, uy, uz));
+                            }
+                        }
+                    }
+                }
+                if oversize || comp.is_empty() {
+                    continue;
+                }
+                let (mut x0, mut x1) = (usize::MAX, 0usize);
+                let (mut y0, mut y1) = (usize::MAX, 0usize);
+                let (mut z0, mut z1) = (usize::MAX, 0usize);
+                let mut cols: HashSet<(usize, usize)> = HashSet::new();
+                for &(cx, cy, cz) in &comp {
+                    x0 = x0.min(cx);
+                    x1 = x1.max(cx);
+                    y0 = y0.min(cy);
+                    y1 = y1.max(cy);
+                    z0 = z0.min(cz);
+                    z1 = z1.max(cz);
+                    cols.insert((cx, cz));
+                }
+                let sx = x1 - x0 + 1;
+                let sy = y1 - y0 + 1;
+                let sz = z1 - z0 + 1;
+                if sx.min(sz) > 2 || cols.len() > 12 || sy > 16 {
+                    continue;
+                }
+                if x0 == 0 || x1 + 1 >= nx || y0 == 0 || y1 + 1 >= ny || z0 == 0 || z1 + 1 >= nz {
+                    continue;
+                }
+
+                // Inspect surrounding 6-connected solid shell blocks
+                let mut neighbor_counts: HashMap<u16, usize> = HashMap::new();
+                let mut forbidden = false;
+                for &(cx, cy, cz) in &comp {
+                    for (dx, dy, dz) in [
+                        (1isize, 0isize, 0isize),
+                        (-1, 0, 0),
+                        (0, 1, 0),
+                        (0, -1, 0),
+                        (0, 0, 1),
+                        (0, 0, -1),
+                    ] {
+                        let wx = bx0 + cx as i32 + dx as i32;
+                        let wy = by0 + cy as i32 + dy as i32;
+                        let wz = bz0 + cz as i32 + dz as i32;
+                        let nid = world.get_id(wx, wy, wz);
+                        if nid == 0 {
+                            continue;
+                        }
+                        let vis = world.palette.vis(nid);
+                        let bn = vis.base_name.as_str();
+                        if is_excluded_adjacent(bn) {
+                            forbidden = true;
+                            break;
+                        }
+                        if vis.shape == BlockShape::FullCube && !is_terrain_fill_material(bn) {
+                            *neighbor_counts.entry(nid).or_insert(0) += 1;
+                        }
+                    }
+                    if forbidden {
+                        break;
+                    }
+                }
+                if forbidden {
+                    continue;
+                }
+                let Some((fill_id, fill_votes)) =
+                    neighbor_counts.into_iter().max_by_key(|&(_, cnt)| cnt)
+                else {
+                    continue;
+                };
+                if fill_votes < 4 {
+                    continue;
+                }
+                for (cx, cy, cz) in comp {
+                    fills.push((bx0 + cx as i32, by0 + cy as i32, bz0 + cz as i32, fill_id));
+                }
+            }
+        }
+    }
+
+    let mut dirty = HashSet::new();
+    for &(wx, wy, wz, fid) in &fills {
+        world.set_id(wx, wy, wz, fid);
+        dirty.insert((wx.div_euclid(16), wz.div_euclid(16)));
+    }
+    (fills.len(), dirty)
 }
 
 /// v1.0.10 Extended Auto-Resolve + Optional Watertight Roof/Seam Enclosure Sealing!
@@ -1705,11 +1985,18 @@ pub fn resolve_world_v1010(
             auto_seal_seams,
             seal_block,
         );
+        let (j_filled, j_dirty) = if auto_seal_seams {
+            fill_dead_junction_cavities(world, bounds)
+        } else {
+            (0, HashSet::new())
+        };
         let tx_dirty = world.commit_tx();
         dirty.extend(seal_dirty);
+        dirty.extend(j_dirty);
         dirty.extend(tx_dirty);
         rep.roof_leaks_sealed = r_sealed;
         rep.seam_leaks_sealed = s_sealed;
+        rep.junction_cavities_filled = j_filled;
         rep.dirty_chunks = dirty.len();
     }
     (rep, dirty)
@@ -1947,5 +2234,79 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp_mods);
+    }
+
+    #[test]
+    fn test_resolve_world_fills_dead_junction_cavity_without_touching_real_rooms() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let sb = w.palette.get_or_insert("stone_bricks");
+        // Volume A: solid-walled 7x6x7 room at x=[0..=6], y=[64..=69], z=[0..=6] with open south door
+        for x in 0..=6 {
+            for y in 64..=69 {
+                for z in 0..=6 {
+                    if x == 0 || x == 6 || y == 64 || y == 69 || z == 0 || z == 6 {
+                        w.set_id(x, y, z, sb);
+                    }
+                }
+            }
+        }
+        w.set_id(3, 65, 6, 0);
+        w.set_id(3, 66, 6, 0);
+
+        // Volume B abutting A across a 1-block sealed dead-corner slit at x=7, y=[65..=68], z=[2..=4] (12 air voxels)
+        for x in 8..=14 {
+            for y in 64..=69 {
+                for z in 0..=6 {
+                    if x == 8 || x == 14 || y == 64 || y == 69 || z == 0 || z == 6 {
+                        w.set_id(x, y, z, sb);
+                    }
+                }
+            }
+        }
+        w.set_id(11, 65, 6, 0);
+        w.set_id(11, 66, 6, 0);
+        // Cap the dead interstitial slit top, bottom, north, south so it is completely enclosed between A & B
+        for y in 64..=69 {
+            w.set_id(7, y, 1, sb);
+            w.set_id(7, y, 5, sb);
+        }
+        for z in 1..=5 {
+            w.set_id(7, 64, z, sb);
+            w.set_id(7, 69, z, sb);
+        }
+        assert_eq!(w.get_id(7, 66, 3), 0, "Precondition: dead slit is air");
+
+        let (rep, _dirty) = resolve_world_v1010(
+            &mut w,
+            &ResolveOpts {
+                bounds: Some([-1, 63, -1, 15, 70, 7]),
+                auto_stairs: false,
+                auto_waterlog: false,
+                auto_leaves: false,
+                auto_seal_roof: false,
+                auto_seal_seams: true,
+                seal_block: "stone_bricks",
+            },
+        );
+        assert_eq!(
+            rep.junction_cavities_filled, 12,
+            "Expected all 12 dead-corner slit cells to be filled: {:?}",
+            rep
+        );
+        for y in 65..=68 {
+            for z in 2..=4 {
+                assert_eq!(
+                    w.get_id(7, y, z),
+                    sb,
+                    "Dead junction slit cell (7,{},{}) should be filled with surrounding stone_bricks",
+                    y,
+                    z
+                );
+            }
+        }
+        // Real rooms A & B must stay 100% hollow air!
+        assert_eq!(w.get_id(3, 66, 3), 0, "Room A interior must stay hollow");
+        assert_eq!(w.get_id(11, 66, 3), 0, "Room B interior must stay hollow");
     }
 }

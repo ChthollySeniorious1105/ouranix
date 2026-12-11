@@ -378,7 +378,9 @@ pub(super) fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
     }
     if terrain_ys.len() >= 8 {
         terrain_ys.sort_unstable();
-        return terrain_ys[(terrain_ys.len() * 60) / 100];
+        // Use the 30th percentile so river/canal troughs stay below ground_y while hillsides and
+        // decorative terraced gardens do not lift ground_y above a building's main ground floor.
+        return terrain_ys[(terrain_ys.len() * 30) / 100];
     }
     if all_top_ys.len() >= 16 {
         let min_top = *all_top_ys.iter().min().unwrap_or(&qy0);
@@ -594,6 +596,10 @@ pub(super) fn format_defect_budget_item(d: &Value) -> Value {
         "UNREACHABLE_SEALED_INTERIOR" => (
             "室内空间封闭不可达".to_string(),
             "SEALED UNREACHABLE INTERIOR".to_string(),
+        ),
+        "UNREACHABLE_UPPER_FLOOR" => (
+            "上层楼层缺少楼梯/梯子不可达".to_string(),
+            "UNREACHABLE UPPER FLOOR".to_string(),
         ),
         "NO_NAMED_PARTS" => (
             "建筑写入未声明命名部件 part_id".to_string(),

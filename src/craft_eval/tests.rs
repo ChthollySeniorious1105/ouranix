@@ -708,6 +708,11 @@ fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
             }
         }
     }
+    // Interior vertical access hatch + ladder connecting ground floor (y=65) to upper studio (y=71)
+    let ladder_e = w.palette.get_or_insert("ladder[facing=east]");
+    for ly in 65..=70 {
+        w.set_id(-5, ly, -3, ladder_e);
+    }
     // Embedded warm recessed lighting + garden trees (keep entry threshold clear)
     for &(lx, ly, lz) in &[
         (-4, 65, 5),
@@ -2026,5 +2031,172 @@ fn test_v1510_palette_raw_block_exclusion_cliffside_room_and_diagonal_leaves() {
         rep2["spatial_audit"]["entry_connected"], true,
         "Terraced seacliff hall must be entry_connected: {}",
         rep2["spatial_audit"]
+    );
+}
+
+#[test]
+fn test_v167_p0_hanging_lantern_floating_prop_ledge_and_family_material_noise() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+
+    // 1. Two-stage normalize_material_family matches Python verify.py
+    for (a, b) in [
+        ("stone_bricks", "stone_brick_stairs"),
+        ("bricks", "brick_stairs"),
+        ("deepslate_bricks", "deepslate_brick_stairs"),
+        ("deepslate_tiles", "deepslate_tile_slab"),
+        ("waxed_oxidized_cut_copper_stairs", "copper_block"),
+    ] {
+        assert_eq!(
+            material::normalize_material_family(a),
+            material::normalize_material_family(b),
+            "{a} vs {b} must share one family"
+        );
+    }
+
+    // 2. Floating top-slab + hanging copper_lantern diagonally above a bookshelf MUST be caught!
+    let mut w_fl = World::new_with_auto_mc_jar(&assets, false);
+    w_fl.begin_tx("hanging_lantern_float", false);
+    let grass = w_fl.palette.get_or_insert("grass_block");
+    let shelf = w_fl
+        .palette
+        .get_or_insert("chiseled_bookshelf[facing=south]");
+    let lantern = w_fl.palette.get_or_insert("copper_lantern[hanging=true]");
+    let slab = w_fl.palette.get_or_insert("dark_oak_slab[type=top]");
+    for x in 0..=8 {
+        for z in 0..=8 {
+            w_fl.set_id(x, 63, z, grass);
+        }
+    }
+    w_fl.set_id(4, 64, 3, shelf);
+    w_fl.set_id(4, 65, 3, shelf);
+    w_fl.set_id(4, 66, 4, lantern);
+    w_fl.set_id(4, 67, 4, slab);
+    w_fl.commit_tx();
+    let (fl, _) = crate::ops_geom::op_inspect_region(
+        &mut w_fl,
+        &json!({ "mode": "audit_floating", "auto_remove_max_size": 0 }),
+    )
+    .expect("floating audit");
+    assert_eq!(
+        fl["floating_clusters"].as_u64().unwrap(),
+        1,
+        "Mid-air slab + hanging copper_lantern diagonally touching bookshelf must be caught: {}",
+        fl
+    );
+
+    // 3. Cohesive well-furnished hall with >18 distinct raw block IDs (stairs/slabs/walls + interior props)
+    //    but high spatial continuity & <=18 structural families must NOT falsely emit LOCAL_MATERIAL_NOISE!
+    let mut w_cohesive = World::new_with_auto_mc_jar(&assets, false);
+    w_cohesive.begin_tx("cohesive_furnished_hall", false);
+    let g = w_cohesive.palette.get_or_insert("grass_block");
+    let sb = w_cohesive.palette.get_or_insert("stone_bricks");
+    let sbs = w_cohesive
+        .palette
+        .get_or_insert("stone_brick_stairs[facing=north,half=bottom]");
+    let sbsl = w_cohesive
+        .palette
+        .get_or_insert("stone_brick_slab[type=bottom]");
+    let sbw = w_cohesive.palette.get_or_insert("stone_brick_wall");
+    let msb = w_cohesive.palette.get_or_insert("mossy_stone_bricks");
+    let csb = w_cohesive.palette.get_or_insert("cracked_stone_bricks");
+    let oak = w_cohesive.palette.get_or_insert("oak_planks");
+    let oaks = w_cohesive
+        .palette
+        .get_or_insert("oak_stairs[facing=north,half=bottom]");
+    let oaksl = w_cohesive.palette.get_or_insert("oak_slab[type=top]");
+    let log = w_cohesive.palette.get_or_insert("stripped_oak_log");
+    let sp = w_cohesive.palette.get_or_insert("spruce_planks");
+    let sps = w_cohesive
+        .palette
+        .get_or_insert("spruce_stairs[facing=south,half=bottom]");
+    let props = [
+        "bookshelf",
+        "chiseled_bookshelf",
+        "barrel",
+        "chest",
+        "crafting_table",
+        "lectern",
+        "furnace",
+        "lantern",
+        "copper_lantern",
+        "flower_pot",
+        "red_carpet",
+        "cauldron",
+    ]
+    .map(|b| w_cohesive.palette.get_or_insert(b));
+    for x in -4..=14 {
+        for z in -4..=14 {
+            w_cohesive.set_id(x, 63, z, g);
+        }
+    }
+    for x in 0..=10 {
+        for z in 0..=10 {
+            w_cohesive.set_id(x, 64, z, oak);
+            let wall = x == 0 || x == 10 || z == 0 || z == 10;
+            if wall {
+                let corner = (x == 0 || x == 10) && (z == 0 || z == 10);
+                for y in 65..=70 {
+                    if z == 10 && (4..=6).contains(&x) && y <= 67 {
+                        continue;
+                    }
+                    let id = if corner {
+                        log
+                    } else if y == 65 {
+                        sb
+                    } else if y == 66 {
+                        if x % 4 == 0 {
+                            msb
+                        } else if x % 4 == 1 {
+                            csb
+                        } else {
+                            sb
+                        }
+                    } else {
+                        sp
+                    };
+                    w_cohesive.set_id(x, y, z, id);
+                }
+            }
+            w_cohesive.set_id(x, 71, z, if x == 0 || x == 10 { sps } else { sp });
+        }
+    }
+    // Add matching trim variants & interior furnishings (>22 raw block IDs in one 16x16 chunk, only 3 structural families!)
+    w_cohesive.set_id(1, 65, 1, sbs);
+    w_cohesive.set_id(2, 65, 1, sbsl);
+    w_cohesive.set_id(3, 65, 1, sbw);
+    w_cohesive.set_id(4, 65, 1, oaks);
+    w_cohesive.set_id(5, 65, 1, oaksl);
+    for (idx, &pid) in props.iter().enumerate() {
+        w_cohesive.set_id(2 + (idx as i32 % 6), 65, 3 + (idx as i32 / 6), pid);
+    }
+    // Also place a 3-block-tall 4x3 solid boiler/altar prop inside the reachable hall (`y=65..67` -> top standable at `y=68 = y0+3`)
+    // to verify an interior machinery top is NEVER misflagged as `UNREACHABLE_SEALED_INTERIOR`!
+    let copper = w_cohesive.palette.get_or_insert("cut_copper");
+    for x in 2..=5 {
+        for z in 5..=8 {
+            for y in 65..=67 {
+                w_cohesive.set_id(x, y, z, copper);
+            }
+        }
+    }
+    w_cohesive.commit_tx();
+    let rep_c = run_craft_audit(&w_cohesive, &json!({})).expect("cohesive audit");
+    let all_codes: Vec<&str> = rep_c["defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        !all_codes.contains(&"LOCAL_MATERIAL_NOISE"),
+        "Cohesive furnished hall with <=4 structural families must NOT falsely emit LOCAL_MATERIAL_NOISE: {:?} | mat={}",
+        all_codes,
+        rep_c["material_audit"]
+    );
+    assert!(
+        !all_codes.contains(&"UNREACHABLE_SEALED_INTERIOR"),
+        "Elevated interior boiler/prop top inside reachable hall must NOT trigger UNREACHABLE_SEALED_INTERIOR: {:?} | spatial={}",
+        all_codes,
+        rep_c["spatial_audit"]
     );
 }

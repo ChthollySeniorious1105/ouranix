@@ -499,7 +499,7 @@ impl WeakLedger {
         })
     }
 
-    /// Compact receipt attachment for Weak Mode (`?profile=weak`):
+    /// Compact receipt attachment for the internal Pure-TCP craft-gated path:
     /// strips redundant full `world` snapshots on write tools and emits a crisp compact `_weak_coach`
     /// so write receipts stay <= 1.5 KB (preserving token budget for Flash/7B models!).
     pub fn attach_coach(&self, world: &World, world_id: &str, tool: &str, res: &mut Value) {
@@ -589,7 +589,7 @@ impl WeakLedger {
             return Ok(());
         }
 
-        let gate_msg = "Export blocked in Weak Mode (`?profile=weak`) until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranix_inspect_region(mode='audit_craft')`.";
+        let gate_msg = "Export blocked by Pure-TCP Craft Gate until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranix_inspect_region(mode='audit_craft')`.";
         let gate_fix = "Run `ouranix_resolve_world`, fix blocking defects via `ouranix_fix`, and re-check `ouranix_inspect_region(mode='audit_craft')` until `verdict == PASS`.";
         Err(json!({
             "isError": true,

@@ -622,7 +622,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         ver_str = runs.get("verifier") or "unknown"
         lines.append(f"- **矩阵覆盖状态**：{cov_note} ｜ **校验器版本**：`{ver_str}`")
         if runs["arms_evaluated"] > 1 and not runs.get("apples_to_apples_stack", True):
-            lines.append("- **⚠ 跨栈对比提示**：各 Arm 使用了不同的接口/Profile/Skill 包，本表对比的是 **`Model + Interface + Skill Stack`** 组合交付结果，**并非控制变量的纯模型对比**。")
+            lines.append("- **⚠ 跨栈对比提示**：This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark. For model capability, refer to external leaderboards. 各 Arm 使用了不同的接口/Profile/Skill 包，本表对比的是 **`Model + Interface + Skill Stack`** 组合交付结果，**并非控制变量的纯模型对比**。")
         lines.append("")
         lines.append("| Agent | 接口 / Profile / 技能栈 | 模式 | 覆盖 | L0 通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位 Token | 中位工具调用 | 中位耗时(s) | 遥测口径 |")
         lines.append("| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |")

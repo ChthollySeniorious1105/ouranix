@@ -44,14 +44,46 @@ pub(super) async fn mcp_options_handler(
     (StatusCode::NO_CONTENT, cors_headers_for(&st, &headers)).into_response()
 }
 
+fn retired_weak_profile_response(st: &AppState, headers: &HeaderMap) -> Response {
+    let ch = cors_headers_for(st, headers);
+    (
+        StatusCode::GONE,
+        ch,
+        Json(json!({
+            "error": {
+                "code": "PROFILE_WEAK_REMOVED",
+                "status": 410,
+                "message": crate::weak_mode::RETIRED_WEAK_PROFILE_MIGRATION,
+                "migration": {
+                    "mcp_endpoint": format!("http://127.0.0.1:{}/mcp", st.port),
+                    "profile": "progressive",
+                    "skill": "skills/ouranix_weak/SKILL.md",
+                    "pure_tcp": if st.tcp_port > 0 {
+                        format!("127.0.0.1:{}", st.tcp_port)
+                    } else {
+                        "disabled".to_string()
+                    },
+                    "archived_schema": "bench/fixtures/weak_profile/weak_tools_manifest.json"
+                }
+            }
+        })),
+    )
+        .into_response()
+}
+
 /// Streamable HTTP `GET /mcp`:
+/// - Returns `410 Gone` with migration hint if the retired `?profile=weak` query is requested.
 /// - When an MCP client opens a server-notification SSE channel (`Accept: text/event-stream`),
 ///   keep it cleanly alive so strict Streamable HTTP harnesses never log 405 errors.
 /// - Otherwise return human-friendly JSON endpoint discovery listing all 3 transports (`/mcp`, `/sse`, `mcp-stdio`).
 pub(super) async fn mcp_get_handler(
     State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
     headers: HeaderMap,
 ) -> Response {
+    if crate::weak_mode::McpProfile::is_retired_weak_query(q.profile.as_deref()) {
+        return retired_weak_profile_response(&st, &headers);
+    }
     let ch = cors_headers_for(&st, &headers);
     let accept = headers
         .get(header::ACCEPT)
@@ -84,23 +116,20 @@ pub(super) async fn mcp_get_handler(
                 "streamable_http": format!("http://127.0.0.1:{}/mcp", st.port),
                 "streamable_http_progressive": format!("http://127.0.0.1:{}/mcp?profile=progressive", st.port),
                 "streamable_http_full": format!("http://127.0.0.1:{}/mcp?profile=full", st.port),
-                "streamable_http_weak": format!("http://127.0.0.1:{}/mcp?profile=weak", st.port),
                 "legacy_sse": format!("http://127.0.0.1:{}/sse", st.port),
                 "legacy_sse_progressive": format!("http://127.0.0.1:{}/sse?profile=progressive", st.port),
                 "legacy_sse_full": format!("http://127.0.0.1:{}/sse?profile=full", st.port),
-                "legacy_sse_weak": format!("http://127.0.0.1:{}/sse?profile=weak", st.port),
                 "stdio": format!("ouranix mcp-stdio --port {}", st.port),
                 "stdio_progressive": format!("ouranix mcp-stdio --port {} --profile progressive", st.port),
-                "stdio_full": format!("ouranix mcp-stdio --port {} --profile full", st.port),
-                "stdio_weak": format!("ouranix mcp-stdio --port {} --profile weak", st.port)
+                "stdio_full": format!("ouranix mcp-stdio --port {} --profile full", st.port)
             },
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
             "defaultProfile": crate::weak_mode::default_profile().as_str(),
+            "retiredProfiles": ["weak"],
             "allowRemote": st.allow_remote,
             "authRequired": st.auth_token.as_ref().map(|t| !t.is_empty()).unwrap_or(false),
             "toolsCount": crate::mcp::tools_manifest_count(),
-            "progressiveToolsCount": crate::mcp::progressive_tools_count(),
-            "weakToolsCount": crate::weak_mode::weak_tools_manifest().as_array().map(|a| a.len()).unwrap_or(14)
+            "progressiveToolsCount": crate::mcp::progressive_tools_count()
         })),
     )
         .into_response()
@@ -125,6 +154,9 @@ pub(super) async fn mcp_http_handler(
     headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
+    if crate::weak_mode::McpProfile::is_retired_weak_query(q.profile.as_deref()) {
+        return retired_weak_profile_response(&st, &headers);
+    }
     let mut h = cors_headers_for(&st, &headers);
     let incoming_sid = headers
         .get("mcp-session-id")
@@ -154,8 +186,8 @@ pub(super) async fn mcp_http_handler(
 
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    // Never silently escalate from `default_profile()` (e.g. `Progressive` or `--profile weak`)
-    // to `Full` merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
+    // Never silently escalate from `default_profile()` (`Progressive`) to `Full`
+    // merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
     // slices of the full 51-tool catalog must explicitly pass `?profile=full`.
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
@@ -203,6 +235,9 @@ pub(super) async fn mcp_sse_handler(
     Query(q): Query<WorldQuery>,
     headers: HeaderMap,
 ) -> Response {
+    if crate::weak_mode::McpProfile::is_retired_weak_query(q.profile.as_deref()) {
+        return retired_weak_profile_response(&st, &headers);
+    }
     let ch = cors_headers_for(&st, &headers);
     let sid = next_mcp_session_id();
     let (tx, rx) = mpsc::unbounded_channel::<String>();
@@ -267,12 +302,15 @@ pub(super) async fn mcp_messages_handler(
     headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
+    if crate::weak_mode::McpProfile::is_retired_weak_query(q.profile.as_deref()) {
+        return retired_weak_profile_response(&st, &headers);
+    }
     let h = cors_headers_for(&st, &headers);
     let sid = q.session_id.clone();
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    // Never silently escalate from `default_profile()` (e.g. `Progressive` or `--profile weak`)
-    // to `Full` merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
+    // Never silently escalate from `default_profile()` (`Progressive`) to `Full`
+    // merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
     // slices of the full 51-tool catalog must explicitly pass `?profile=full`.
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
@@ -1509,7 +1547,7 @@ mod tests {
     use crate::server::{build_router, make_test_app_state, send_test_http};
 
     #[tokio::test]
-    async fn test_api_mcp_http_full_vs_weak_profile_and_invalid_json() {
+    async fn test_api_mcp_http_progressive_full_retired_weak_410_and_invalid_json() {
         let (st, tmp) = make_test_app_state("api_mcp_ws");
         let app = build_router(st);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1574,13 +1612,49 @@ mod tests {
         )
         .await;
         assert!(
-            weak_resp.starts_with("HTTP/1.1 200"),
-            "POST /mcp?profile=weak failed: {}",
+            weak_resp.starts_with("HTTP/1.1 410"),
+            "POST /mcp?profile=weak must return 410 Gone, got: {}",
             weak_resp
         );
         let weak_body = weak_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let weak_j: serde_json::Value = serde_json::from_str(weak_body).unwrap();
-        assert_eq!(weak_j["result"]["tools"].as_array().unwrap().len(), 14);
+        assert_eq!(weak_j["error"]["code"], "PROFILE_WEAK_REMOVED");
+        assert_eq!(weak_j["error"]["status"], 410);
+        assert_eq!(weak_j["error"]["migration"]["profile"], "progressive");
+        assert!(
+            weak_j["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("ouranix_weak")
+        );
+
+        let weak_get = send_test_http(
+            addr,
+            &format!(
+                "GET /mcp?profile=weak HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
+        )
+        .await;
+        assert!(
+            weak_get.starts_with("HTTP/1.1 410"),
+            "GET /mcp?profile=weak must return 410 Gone, got: {}",
+            weak_get
+        );
+
+        let weak_sse = send_test_http(
+            addr,
+            &format!(
+                "GET /sse?profile=weak HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
+        )
+        .await;
+        assert!(
+            weak_sse.starts_with("HTTP/1.1 410"),
+            "GET /sse?profile=weak must return 410 Gone, got: {}",
+            weak_sse
+        );
 
         let bad_json = "{not valid json";
         let bad_resp = send_test_http(

@@ -1,0 +1,236 @@
+{
+  "schema": "ouranix.blind_renders_manifest.v1",
+  "engine_version": "1.7.0",
+  "arm_id": "Gemini 4 Neon Xhigh",
+  "arm_slug": "gemini_4_neon_xhigh",
+  "arm_artifacts_sha256": "6c7f924d0238ca41548be07aa5b1ee3b6af4977d598a1546de7daacd9e9f762e",
+  "render_command_template": "ouranix render <artifact> --out <tmp.png> --view front_right --quality vanilla --time-of-day day --width 960 --height 600 --no-gpu",
+  "webp_encode": {
+    "library": "Pillow",
+    "quality": 88,
+    "method": 6
+  },
+  "count": 20,
+  "renders": [
+    {
+      "task_id": "T01_canal_station",
+      "artifact": "../T01_canal_station.litematic",
+      "artifact_sha256": "b42e23f57a384182daf0fa17260c6e83dc965ae413d2095f20f1c8b59cb598aa",
+      "image": "T01_canal_station.webp",
+      "image_sha256": "8b0d4eebb833e6fa24fc93e82ef61f3122983c5ceba1b22605db37af9eb83113",
+      "width": 960,
+      "height": 600,
+      "bytes": 62068,
+      "format": "webp"
+    },
+    {
+      "task_id": "T02_jiangnan_teahouse",
+      "artifact": "../T02_jiangnan_teahouse.litematic",
+      "artifact_sha256": "db5c7cc9579ecc4d7fc9b759fe5ae261c3828fc94cb4d5a421ab98431527138b",
+      "image": "T02_jiangnan_teahouse.webp",
+      "image_sha256": "9361a27ef53628f8186e84cd750c7609c7fd85230e661858ef2d855592ad6e33",
+      "width": 960,
+      "height": 600,
+      "bytes": 62092,
+      "format": "webp"
+    },
+    {
+      "task_id": "T03_gothic_chapel",
+      "artifact": "../T03_gothic_chapel.litematic",
+      "artifact_sha256": "e264373557f591f1bd70db1b7d78594526e66d51d3982f794fc6b57bb991ae40",
+      "image": "T03_gothic_chapel.webp",
+      "image_sha256": "f7dd4921d876f854c1d19b119b3d300e1f21e43e4454f8bde28fa7be9e02ab40",
+      "width": 960,
+      "height": 600,
+      "bytes": 56414,
+      "format": "webp"
+    },
+    {
+      "task_id": "T04_mountain_watchtower",
+      "artifact": "../T04_mountain_watchtower.litematic",
+      "artifact_sha256": "71d8f059a1dba328bcf716e3519893bc6905f335ab6ec29a8cf756eb8285e612",
+      "image": "T04_mountain_watchtower.webp",
+      "image_sha256": "638d7088677445924252d647cc7684badf1c2f8cf8d70d3d4c51b2d96b49e228",
+      "width": 960,
+      "height": 600,
+      "bytes": 68854,
+      "format": "webp"
+    },
+    {
+      "task_id": "T05_kyoto_machiya",
+      "artifact": "../T05_kyoto_machiya.litematic",
+      "artifact_sha256": "5be534d6d65a9fe323076c14b5399b21c186754bd5545749ed335ed549994cd9",
+      "image": "T05_kyoto_machiya.webp",
+      "image_sha256": "d4a912f19c639db5706f9a6a0beb26c8079c4c1380fe759a4a975bf57f61272d",
+      "width": 960,
+      "height": 600,
+      "bytes": 49094,
+      "format": "webp"
+    },
+    {
+      "task_id": "T06_medieval_smithy_inn",
+      "artifact": "../T06_medieval_smithy_inn.litematic",
+      "artifact_sha256": "532f518dd309ed40c9e9760bcf1e72832afab2bf19db7b28ae919963a07f056e",
+      "image": "T06_medieval_smithy_inn.webp",
+      "image_sha256": "de175ce739171052f02ac9d6641fb737ef8d266d9e5c819cae6dd5afa899934e",
+      "width": 960,
+      "height": 600,
+      "bytes": 66500,
+      "format": "webp"
+    },
+    {
+      "task_id": "T07_modern_courtyard_villa",
+      "artifact": "../T07_modern_courtyard_villa.litematic",
+      "artifact_sha256": "b6853f14d8cc0c04f935f2a13a9ff112dac9fcc857c41a2a326c63b260b907ad",
+      "image": "T07_modern_courtyard_villa.webp",
+      "image_sha256": "c162d216f9c6b4b8637acb54ccb36462c321da277e3f72afa73d0898a926eeb5",
+      "width": 960,
+      "height": 600,
+      "bytes": 54986,
+      "format": "webp"
+    },
+    {
+      "task_id": "T08_steampunk_boiler_hall",
+      "artifact": "../T08_steampunk_boiler_hall.litematic",
+      "artifact_sha256": "6c75c5c785dea463632bae81024efd20c460fa15ae0e7b5edcb15891cc5dee6f",
+      "image": "T08_steampunk_boiler_hall.webp",
+      "image_sha256": "b15a93882bd66a1803437ac527f2c00886633be5a40efaa7eacc2b832d6400c4",
+      "width": 960,
+      "height": 600,
+      "bytes": 65344,
+      "format": "webp"
+    },
+    {
+      "task_id": "T09_desert_caravanserai",
+      "artifact": "../T09_desert_caravanserai.litematic",
+      "artifact_sha256": "e0bfb8d10c3c109afd52b4a0b529d88cf10a8646dd2b5fc619281f02ab885f36",
+      "image": "T09_desert_caravanserai.webp",
+      "image_sha256": "3307f45ad6ba9344ecf60059c01290903e8f438542705e027ef331faa4efa609",
+      "width": 960,
+      "height": 600,
+      "bytes": 54544,
+      "format": "webp"
+    },
+    {
+      "task_id": "T10_coastal_lighthouse_pier",
+      "artifact": "../T10_coastal_lighthouse_pier.litematic",
+      "artifact_sha256": "93931720f12a85c329325cda1e3c049ec687d6afbfca35049e81046cbf60b71f",
+      "image": "T10_coastal_lighthouse_pier.webp",
+      "image_sha256": "c92a25c64ca6e9e6944fbfd6c5aa976f26f68b02fa760797cc9e4f66e0bf4242",
+      "width": 960,
+      "height": 600,
+      "bytes": 70318,
+      "format": "webp"
+    },
+    {
+      "task_id": "T11_bamboo_hermitage",
+      "artifact": "../T11_bamboo_hermitage.litematic",
+      "artifact_sha256": "2b806db114330632cb687dcf03d51835aefdc41850d79f6f8812de9f8f4a18cc",
+      "image": "T11_bamboo_hermitage.webp",
+      "image_sha256": "e50a3cd61827fd0edfd0e0da298ae5b5fa5f4935e6ddb2da805a3137bf62dd98",
+      "width": 960,
+      "height": 600,
+      "bytes": 82982,
+      "format": "webp"
+    },
+    {
+      "task_id": "T12_stone_arch_tollbridge",
+      "artifact": "../T12_stone_arch_tollbridge.litematic",
+      "artifact_sha256": "b865b7f54f1f87d94e5c40113646151d28fab14842a2af860c762327042775a1",
+      "image": "T12_stone_arch_tollbridge.webp",
+      "image_sha256": "4c9a10f88e8554736cd502cd6bcfbafb6fc1c4fe991aa5064e6515790eda69d4",
+      "width": 960,
+      "height": 600,
+      "bytes": 51818,
+      "format": "webp"
+    },
+    {
+      "task_id": "T13_abbey_cloister_library",
+      "artifact": "../T13_abbey_cloister_library.litematic",
+      "artifact_sha256": "f5dbede1b95168d1de07510f34dd10d992c4a2a4eaab208682774a194fc0dfe2",
+      "image": "T13_abbey_cloister_library.webp",
+      "image_sha256": "0c2ff123cb62444bb7fff3b4146346147449c7a3d7de07c5a2d4cb9ddd140d97",
+      "width": 960,
+      "height": 600,
+      "bytes": 55872,
+      "format": "webp"
+    },
+    {
+      "task_id": "T14_nordic_mead_hall",
+      "artifact": "../T14_nordic_mead_hall.litematic",
+      "artifact_sha256": "cdb20ea3053edbf6a3e1a3f2b90c0004dffc0df164e362778d65170b64a1e792",
+      "image": "T14_nordic_mead_hall.webp",
+      "image_sha256": "795e37cd13a9a6ddcb3f450ef24f98ca2102f155c3f746024659dba8b8720c97",
+      "width": 960,
+      "height": 600,
+      "bytes": 55686,
+      "format": "webp"
+    },
+    {
+      "task_id": "T15_hillside_terraced_winery",
+      "artifact": "../T15_hillside_terraced_winery.litematic",
+      "artifact_sha256": "06428d90eb8a68575750734ce3c2b347969a4193fef7995f4be61ae6a7dd3080",
+      "image": "T15_hillside_terraced_winery.webp",
+      "image_sha256": "0a7c9c9a0935d905948d8d803d46ce9e05d3cfb5eff63c4b079dd335345c4ca1",
+      "width": 960,
+      "height": 600,
+      "bytes": 80868,
+      "format": "webp"
+    },
+    {
+      "task_id": "T16_cyberpunk_monorail_stop",
+      "artifact": "../T16_cyberpunk_monorail_stop.litematic",
+      "artifact_sha256": "9573980cd76ab1520167c71484c881f1c46ace195a5b2bc3de0b2a611f1bffb3",
+      "image": "T16_cyberpunk_monorail_stop.webp",
+      "image_sha256": "9e168673a45ed2bf836e564ae44bdb64176faa5026abe46de1a6586cbc03357f",
+      "width": 960,
+      "height": 600,
+      "bytes": 45364,
+      "format": "webp"
+    },
+    {
+      "task_id": "T17_byzantine_bathhouse",
+      "artifact": "../T17_byzantine_bathhouse.litematic",
+      "artifact_sha256": "c43cbb10b24099f2bd74b779a5420615bbf92d04df023bf438c4831657c9f2ea",
+      "image": "T17_byzantine_bathhouse.webp",
+      "image_sha256": "4e765a6c2d213ae38c63fc37ed3b38ce5a8dcaf4d447a63634db126fd3c14f07",
+      "width": 960,
+      "height": 600,
+      "bytes": 67832,
+      "format": "webp"
+    },
+    {
+      "task_id": "T18_alchemist_observatory",
+      "artifact": "../T18_alchemist_observatory.litematic",
+      "artifact_sha256": "dfb8f9c4e314bfc4aecfaddc07aa15aa43b43ccd4a184f4e9e16ab974b5a8efd",
+      "image": "T18_alchemist_observatory.webp",
+      "image_sha256": "4d254987e020c217c6f11588cb2bdb94ffdc516b37e471274c48c9760ea22b2d",
+      "width": 960,
+      "height": 600,
+      "bytes": 60178,
+      "format": "webp"
+    },
+    {
+      "task_id": "T19_covered_market_arcade",
+      "artifact": "../T19_covered_market_arcade.litematic",
+      "artifact_sha256": "48113b8536c7bb01b1ae7a4adc881b8000891a0ea8be502c8c745334b74d1d87",
+      "image": "T19_covered_market_arcade.webp",
+      "image_sha256": "5caac0545a4f6d7879d7588d6116ebfae58dbf6f6553829b03335ba490f6004b",
+      "width": 960,
+      "height": 600,
+      "bytes": 64598,
+      "format": "webp"
+    },
+    {
+      "task_id": "T20_fortified_gatehouse",
+      "artifact": "../T20_fortified_gatehouse.litematic",
+      "artifact_sha256": "3a2b02d1cfbd59d7af9402890a7eb586c5e00a889e9083307a2a365dd4eb7d43",
+      "image": "T20_fortified_gatehouse.webp",
+      "image_sha256": "22b8e0891def04d867e0ca57facb44ba21881adb315f2419fc87812ec1a7d9e2",
+      "width": 960,
+      "height": 600,
+      "bytes": 62826,
+      "format": "webp"
+    }
+  ]
+}

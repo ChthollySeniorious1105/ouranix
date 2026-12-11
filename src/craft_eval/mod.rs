@@ -630,6 +630,8 @@ impl SignedQualityReport {
                 "local_16x16_materials": {
                     "mean": (self.material.mean_materials_per_16x16 * 10.0).round() / 10.0,
                     "max": self.material.max_materials_per_16x16,
+                    "mean_families": (self.material.mean_families_per_16x16 * 10.0).round() / 10.0,
+                    "max_families": self.material.max_families_per_16x16,
                 },
                 "vertical_hierarchy": (self.material.vertical_hierarchy_score * 100.0).round() / 100.0,
                 "share_balance": (self.material.share_balance_score * 100.0).round() / 100.0,
@@ -673,6 +675,8 @@ impl SignedQualityReport {
                 "entry_connected": self.spatial_interior.entry_connected,
                 "sealed_rooms_count": self.spatial_interior.sealed_rooms_count,
                 "sealed_room_bounds": self.spatial_interior.sealed_room_bounds,
+                "unreachable_upper_floors_count": self.spatial_interior.unreachable_upper_floors_count,
+                "unreachable_floor_bounds": self.spatial_interior.unreachable_upper_floor_bounds,
             }
         });
         if let Some(ref ir) = self.intent {
@@ -825,6 +829,11 @@ pub fn evaluate_signed_quality(
                     }
                 }
             }
+            for ub in cs.unreachable_upper_floor_bounds {
+                if !combined.unreachable_upper_floor_bounds.contains(&ub) {
+                    combined.unreachable_upper_floor_bounds.push(ub);
+                }
+            }
         }
         if total_weight > 0.0 {
             combined.axis_score = (axis_acc / total_weight).clamp(0.0, 1.0);
@@ -837,6 +846,7 @@ pub fn evaluate_signed_quality(
             };
         }
         combined.sealed_rooms_count = combined.sealed_room_bounds.len();
+        combined.unreachable_upper_floors_count = combined.unreachable_upper_floor_bounds.len();
         combined.entry_connected = !any_sealed_building;
         if any_sealed_building && !has_solid_defect {
             combined.loss = combined.loss.max(12.0);
@@ -856,6 +866,23 @@ pub fn evaluate_signed_quality(
                     combined.sealed_rooms_count.max(1),
                     combined.walkable_cells,
                     combined.reachable_cells
+                )
+            }));
+        }
+        if combined.unreachable_upper_floors_count > 0 && !has_solid_defect {
+            combined.loss = combined.loss.max(10.0);
+            combined
+                .defects
+                .retain(|d| d["code"].as_str() != Some("UNREACHABLE_UPPER_FLOOR"));
+            combined.defects.push(json!({
+                "code": "UNREACHABLE_UPPER_FLOOR",
+                "severity": "fixable",
+                "blocking": true,
+                "unreachable_upper_floors_count": combined.unreachable_upper_floors_count,
+                "unreachable_floor_bounds": combined.unreachable_upper_floor_bounds,
+                "message": format!(
+                    "Detected {} unreachable upper story chamber(s) across the building complex without a walkable staircase or ladder.",
+                    combined.unreachable_upper_floors_count
                 )
             }));
         }

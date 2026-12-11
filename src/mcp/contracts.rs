@@ -598,20 +598,20 @@ mod tests {
             }
         }
 
-        // Weak-mode 14 tools must be a strict subset of canonical 51 manifest tools
-        let weak_val = crate::weak_mode::weak_tools_manifest();
-        let weak_arr = weak_val.as_array().expect("weak manifest array");
+        // Progressive discovery core tools must be a strict subset of canonical 51 manifest tools
+        let prog_val = crate::mcp::protocol::progressive_tools_manifest();
+        let prog_arr = prog_val.as_array().expect("progressive manifest array");
         assert_eq!(
-            weak_arr.len(),
-            14,
-            "Weak mode manifest must contain exactly 14 tools"
+            prog_arr.len(),
+            15,
+            "Progressive mode manifest must contain 14 core tools + ouranix_discover_tools"
         );
-        for wt in weak_arr {
-            let wn = wt["name"].as_str().expect("weak tool name");
+        for pt in prog_arr {
+            let pn = pt["name"].as_str().expect("progressive tool name");
             assert!(
-                manifest_names.contains(wn),
-                "Weak tool '{}' missing from canonical 51-tool manifest",
-                wn
+                pn == "ouranix_discover_tools" || manifest_names.contains(pn),
+                "Progressive tool '{}' missing from canonical 51-tool manifest",
+                pn
             );
         }
 
@@ -1525,10 +1525,10 @@ mod tests {
             pal_json
         );
 
-        // 5. Audit 4.6: Concise initialize.instructions (<= 900 bytes on BOTH Full and Weak) + slim manifest descriptions!
+        // 5. Audit 4.6: Concise initialize.instructions (<= 900 bytes on BOTH Full and Progressive) + slim manifest descriptions!
         for prof in [
             crate::weak_mode::McpProfile::Full,
-            crate::weak_mode::McpProfile::Weak,
+            crate::weak_mode::McpProfile::Progressive,
         ] {
             let init = crate::mcp::handle_mcp_payload_with_profile(
                 st.clone(),

@@ -6,7 +6,8 @@ Prevents silent drift between Rust engine code, MCP/Weak tool schemas, SECURITY.
 offline user manuals, and Agent Skills:
   1. Verifies `src/mcp/manifest.json` parses cleanly, declares 51 unique `ouranix_*` tools,
      contains zero removed `ops_gothic` preset relics, and every tool name exists in Rust dispatch.
-  2. Verifies `src/weak_mode.rs` declares 14 Weak-Mode tools.
+  2. Verifies `bench/fixtures/weak_profile/weak_tools_manifest.json` archives 14 Weak-Mode eval tools,
+     and active user docs never advertise removed `start_ouranix_weak.*` launchers.
   3. Verifies `SECURITY.md` stays aligned with `src/server/security.rs` (loopback host list,
      no undocumented `*.localhost` allowance, CSP & `POST /api/auth/session`, generic panic error).
   4. Verifies `docs/MANUAL.md` and `web/manual.html` exist, use the unified `Ouranix` brand
@@ -157,19 +158,24 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
 
 
 def check_weak_manifest(errors: list[str]) -> int:
-    wm_path = ROOT / "src" / "weak_mode" / "mod.rs"
+    wm_path = ROOT / "bench" / "fixtures" / "weak_profile" / "weak_tools_manifest.json"
     if not wm_path.is_file():
-        errors.append("Missing src/weak_mode/mod.rs")
+        errors.append("Missing archived weak fixture bench/fixtures/weak_profile/weak_tools_manifest.json")
         return 0
-    src = wm_path.read_text(encoding="utf-8")
-    # Count unique `"name": "ouranix_..."` entries inside weak_tools_manifest
-    m = re.search(r"pub fn weak_tools_manifest\(\).*?^}", src, flags=re.M | re.S)
-    if not m:
-        errors.append("Could not locate weak_tools_manifest() in src/weak_mode/mod.rs")
+    try:
+        tools = json.loads(wm_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        errors.append(f"Failed to parse {wm_path.relative_to(ROOT)}: {exc}")
         return 0
-    weak_names = re.findall(r'"name"\s*:\s*"(ouranix_[a-z0-9_]+)"', m.group(0))
+    if not isinstance(tools, list):
+        errors.append("bench/fixtures/weak_profile/weak_tools_manifest.json must be a JSON array")
+        return 0
+    weak_names = [t.get("name") for t in tools if isinstance(t, dict) and isinstance(t.get("name"), str)]
     if len(weak_names) != 14:
-        errors.append(f"Expected 14 weak-mode tools in weak_tools_manifest(), found {len(weak_names)}: {weak_names}")
+        errors.append(
+            f"Expected 14 archived weak-mode eval tools in bench/fixtures/weak_profile/weak_tools_manifest.json, "
+            f"found {len(weak_names)}: {weak_names}"
+        )
     return len(weak_names)
 
 
@@ -762,10 +768,21 @@ def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: i
                     )
             for m in weak_claim_re.finditer(line):
                 val = int(m.group(1))
-                if val != n_weak:
+                if val not in (n_weak, prog_total):
                     errors.append(
-                        f"{rel}:{ln_no} weak-mode tool count '{m.group(0)}' contradicts src/weak_mode.rs ({n_weak})"
+                        f"{rel}:{ln_no} weak-mode tool count '{m.group(0)}' contradicts archived fixture ({n_weak}) / progressive ({prog_total})"
                     )
+            if "start_ouranix_weak" in line and rel in (
+                "README.md",
+                "README.zh-CN.md",
+                "docs/MANUAL.md",
+                "web/manual.html",
+                "configs/README_WORKFLOWS.md",
+                "llms.txt",
+            ):
+                errors.append(
+                    f"{rel}:{ln_no} still references removed launcher 'start_ouranix_weak'"
+                )
             for m in skill_claim_re.finditer(line):
                 val = int(m.group(1) or m.group(2))
                 # Ignore explicit subset counts like "8 style skills" / "11 main/style" when total 12 is stated on the same line
@@ -783,6 +800,41 @@ def check_prose_number_consistency(errors: list[str], n_flagship: int, n_weak: i
                     f"{rel}:{ln_no} uses ambiguous progressive phrasing without total '{prog_total}' "
                     f"(use `{prog_total} tools ({prog_core} core + ouranix_discover_tools)` / `{prog_total} 个工具（{prog_core} 核心 + ouranix_discover_tools）`)"
                 )
+
+
+def check_blind_eval_integrity(errors: list[str]) -> None:
+    checklist_path = ROOT / "bench" / "reports" / "BLIND_EVAL_CHECKLIST.md"
+    if not checklist_path.is_file():
+        errors.append("Missing bench/reports/BLIND_EVAL_CHECKLIST.md (blind_eval_web.py SHA-256 pin & post-edit checklist)")
+        return
+    txt = checklist_path.read_text(encoding="utf-8")
+    pinned_files = (
+        "scripts/blind_eval_web.py",
+        "bench/test_blind_eval_web.py",
+        "examples/eval_runs/deepseek_flash/renders_blind/manifest.json",
+        "examples/eval_runs/gemini_4_neon_xhigh/renders_blind/manifest.json",
+    )
+    for rel in pinned_files:
+        fp = ROOT / rel
+        if not fp.is_file():
+            errors.append(f"Blind-eval integrity check missing file: {rel}")
+            continue
+        lf_bytes = fp.read_bytes().replace(b"\r\n", b"\n")
+        actual_sha = hashlib.sha256(lf_bytes).hexdigest()
+        m = re.search(
+            rf"\|\s*`{re.escape(rel)}`\s*\|\s*`(\d+)`\s*\|\s*`([0-9a-f]{{64}})`\s*\|",
+            txt,
+        )
+        if not m:
+            errors.append(f"bench/reports/BLIND_EVAL_CHECKLIST.md missing pinned SHA-256 row for `{rel}`")
+            continue
+        pinned_len, pinned_sha = int(m.group(1)), m.group(2)
+        if pinned_sha != actual_sha or pinned_len != len(lf_bytes):
+            errors.append(
+                f"Blind-eval SHA-256 drift for `{rel}`: recorded ({pinned_len}B, {pinned_sha}) != "
+                f"actual ({len(lf_bytes)}B, {actual_sha}). Re-run the checklist in "
+                "bench/reports/BLIND_EVAL_CHECKLIST.md and update the pinned hash."
+            )
 
 
 def main() -> int:
@@ -803,6 +855,7 @@ def main() -> int:
     check_prose_number_consistency(errors, n_flagship, n_weak)
     check_web_i18n_sync(errors)
     check_zero_mojang_assets(errors)
+    check_blind_eval_integrity(errors)
     cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)
 
     if check_skills() != 0:

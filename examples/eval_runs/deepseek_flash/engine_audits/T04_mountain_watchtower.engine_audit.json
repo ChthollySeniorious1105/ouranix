@@ -1,82 +1,109 @@
 {
-  "auto_seal_result": null,
-  "marker_count": 1,
-  "markers": [
-    {
-      "auto_fixable": false,
-      "code": "LOCAL_MATERIAL_NOISE",
-      "fix_hint": "A 16x16 architectural patch mixes 23 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-      "id": 1,
-      "kind": "LOCAL_MATERIAL_NOISE",
-      "label": "LOCAL_MATERIAL_NOISE: A 16x16 architectural patch mixes 23 distinct bl",
-      "pos": [
-        0,
-        76,
-        1
-      ],
-      "severity": "warn",
-      "size": [
-        2,
-        2,
-        2
-      ]
-    }
-  ],
-  "mode": "audit_craft",
-  "ok": true,
-  "report": {
+  "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+      "Carve a hollow, walkable interior room (>=2.5-block headroom) with a floor and open doorway/portal (or declare `intent.require_interior=false` for solid monuments/statues)."
     ],
-    "active_world_id": "bench_ds24_mountain_watchtower",
-    "advisories": [
+    "advisories": [],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
+      {
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            36,
+            14,
+            42,
+            44,
+            16,
+            46
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
+      },
       {
         "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 23,
-        "mean_materials_per_16x16": 10.9,
-        "message": "A 16x16 architectural patch mixes 23 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "blocking": true,
+        "code": "SOLID_HOLLOWLESS_SHELL",
+        "interior_cols": 28,
+        "interior_hollow_pct": 19.0,
+        "message": "Building interior is solid-filled / unwalkable (7 walkable cells across 28 interior footprint cols, 19% hollow). Carve real rooms with >=2.5-block headroom and a walkable entrance, or declare `intent.require_interior=false` for solid monuments/statues.",
+        "severity": "fixable",
+        "walkable_cells": 7
       }
     ],
-    "arch_parts_count": 30,
-    "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
     "bounds": [
-      -25,
-      65,
-      -22,
-      25,
-      88,
-      25
+      15,
+      9,
+      18,
+      67,
+      32,
+      65
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 2,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
+        },
+        {
+          "blocking": true,
+          "code": "SOLID_HOLLOWLESS_SHELL",
+          "label": "实心无可行走内腔",
+          "label_ascii": "SOLID HOLLOWLESS SHELL"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：2 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 2 BLOCK / 0 ADV"
     },
     "defects": [
       {
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            36,
+            14,
+            42,
+            44,
+            16,
+            46
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
+      },
+      {
         "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 23,
-        "mean_materials_per_16x16": 10.9,
-        "message": "A 16x16 architectural patch mixes 23 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "blocking": true,
+        "code": "SOLID_HOLLOWLESS_SHELL",
+        "interior_cols": 28,
+        "interior_hollow_pct": 19.0,
+        "message": "Building interior is solid-filled / unwalkable (7 walkable cells across 28 interior footprint cols, 19% hollow). Carve real rooms with >=2.5-block headroom and a walkable entrance, or declare `intent.require_interior=false` for solid monuments/statues.",
+        "severity": "fixable",
+        "walkable_cells": 7
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.685,
       "column_symmetry": 0.541,
@@ -91,7 +118,7 @@
       "no_eave_style": false,
       "non_botanical_context": false,
       "roof_concavity_ratio": 0.17,
-      "roof_eave_y": 75.5,
+      "roof_eave_y": 19.5,
       "roof_kink_energy": 2.692,
       "roof_mean_pitch_deg": 73.5,
       "roof_profile": "pitched",
@@ -100,16 +127,18 @@
       "roof_symmetry": 0.36
     },
     "material_audit": {
-      "accent_area_pct": 1.2,
+      "accent_area_pct": 0.0,
       "anomalous_block_loss": 0.0,
       "anomalous_blocks": [],
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 53.4,
+      "lightness_range": 53.2,
       "local_16x16_materials": {
-        "max": 23,
-        "mean": 10.9
+        "max": 21,
+        "max_families": 7,
+        "mean": 9.9,
+        "mean_families": 4.6
       },
       "natural_share_pct": 100.0,
       "register_intrusion_loss": 0.0,
@@ -119,14 +148,14 @@
       "value_histogram": {
         "active_tiers": 3,
         "dark_pct": 21.1,
-        "light_pct": 30.5,
-        "mid_pct": 48.4
+        "light_pct": 30.4,
+        "mid_pct": 48.6
       },
       "vertical_hierarchy": 0.57,
-      "weighted_median_chroma": 0.3
+      "weighted_median_chroma": 0.7
     },
     "metrics": {
-      "arch_parts_count": 30,
+      "arch_parts_count": 0,
       "attachment_violation_count": 0,
       "chaotic_subblock_pct": 9.8,
       "cluster_regularity": {
@@ -138,8 +167,8 @@
             "area": 28,
             "axis_dev_deg": 33.0,
             "center_xz": [
-              -16,
-              -15
+              24,
+              25
             ],
             "oblique_edge_pct": 81.6,
             "rotated": true,
@@ -154,8 +183,8 @@
             "area": 38,
             "axis_dev_deg": 32.3,
             "center_xz": [
-              14,
-              -11
+              54,
+              29
             ],
             "oblique_edge_pct": 69.5,
             "rotated": true,
@@ -170,8 +199,8 @@
             "area": 530,
             "axis_dev_deg": 19.1,
             "center_xz": [
-              -3,
-              4
+              37,
+              44
             ],
             "oblique_edge_pct": 51.6,
             "rotated": true,
@@ -186,8 +215,8 @@
             "area": 25,
             "axis_dev_deg": 42.0,
             "center_xz": [
-              19,
-              14
+              59,
+              54
             ],
             "oblique_edge_pct": 82.0,
             "rotated": true,
@@ -203,8 +232,8 @@
         "grid_aligned_pairs_pct": 0.0,
         "height_cv": 0.47,
         "is_large_cluster": true,
-        "oblique_edge_pct": 63.7,
-        "orientation_entropy": 0.949,
+        "oblique_edge_pct": 64.7,
+        "orientation_entropy": 0.952,
         "rigid_cluster_grid": false,
         "rotated_buildings_count": 4,
         "rotated_buildings_pct": 100.0,
@@ -213,13 +242,13 @@
       "dominant_arch_block": "diorite",
       "dominant_arch_pct": 24.0,
       "dominant_ground_block": "grass_block",
-      "dominant_ground_pct": 98.0,
+      "dominant_ground_pct": 99.0,
       "eave_overhang_gaps": 0,
       "enclosure_score": 100,
       "facade_relief_score": 83,
       "flat_wall_panels": {
         "bounds_span_xz": [
-          51,
+          53,
           48
         ],
         "panel_count": 0,
@@ -232,7 +261,7 @@
       "foliage_blocks": 2484,
       "footprint_boxiness_pct": 33.0,
       "gravity_violations": 0,
-      "ground_y": 64,
+      "ground_y": 8,
       "light_sources": 22,
       "liveliness_score": 94,
       "liveliness_spam_penalty": 0,
@@ -247,18 +276,18 @@
         "lightness_range": 53.0,
         "loud_blocks": []
       },
-      "parts_count": 31,
+      "parts_count": 0,
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 5,
-      "subblock_sculpt_pct": 16.2,
+      "subblock_sculpt_pct": 16.1,
       "surface_diversity_score": 100,
-      "terrain_rim_p90": 64,
+      "terrain_rim_p90": 8,
       "unique_arch_blocks": 31,
       "wall_ceiling_seams": 0
     },
     "mode": "audit_craft",
-    "parts_count": 31,
+    "parts_count": 0,
     "scoring_model": "structural_gate_only",
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
@@ -266,14 +295,14 @@
         ".....######...............",
         ".....######...............",
         ".....######...............",
-        ".....######..........t....",
-        "tt.tt######......t.tttt...",
-        "tttt############^#ttt#tt..",
-        "t#####################^^t.",
-        "..#######################t",
+        ".....######.........t.....",
+        "tt.tt######.....tt.ttt....",
+        "tttt#############ttt#tt...",
+        "t###############t####^^t..",
+        "..######################t.",
+        ".########################t",
         ".#########################",
-        ".#########################",
-        "t#########################"
+        "t########################."
       ],
       "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
       "side_skyline": [
@@ -291,37 +320,278 @@
       ],
       "top_footprint": [
         ",,,2232,,,,,,,,,,,t,,,,,,,",
-        ",,233433t,,,,,,233332,,,,,",
-        ",,,tttt3tt,,,,,,2333tttt,,",
-        ",,tt13ttt,,,,,,,,ttttttt22",
-        ",ttttttt,,,,,,,,tttttttt33",
-        "ttttttt99333333333,tt23332",
-        "ttttt9999994444443ttttttt,",
-        ",23339966995555543,tttttt,",
-        ",23444999944444443ttttttt,",
-        ",,22tttt333333333322tt332,",
-        ",,tttttt3333333333t2334433",
-        ",,tttttt,,,1,,,tttt3233332",
-        ",,ttttt,,,,,,,,,,ttt,,,,,,",
-        ",,,,,,,,,,,,,,,1,,,,,,,,,,"
+        ",,233433,,,,,,,333332,,,,,",
+        ",,,tttt3tt,,,,,23332ttt,,,",
+        ",,tt13ttt,,,,,,,ttttttt22,",
+        ",ttttttt,,,,,,,tttttttt332",
+        "tttttt9t9333333333tt23332,",
+        "ttttt9999994444433tttttt,,",
+        ",23339966995555533tttttt,,",
+        ",23449999944444433tttttt,,",
+        ",,22ttt,333333333322t332,,",
+        ",,tttttt333333333t2234433,",
+        ",,tttttt,,1t,,tttt3233332,",
+        ",,ttttt,,,,,,,,,t,tt,,,,,,",
+        ",,,,,,,,,,,,,,1t,,,,,,,,,,"
       ]
     },
-    "snapshot_consistent": true,
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
-      "interior_cols": 417,
+      "interior_cols": 423,
       "interior_hollow_pct": 55.0,
       "mean_headroom": 3.63,
       "reachable_cells": 298,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [
+        [
+          36,
+          14,
+          42,
+          44,
+          16,
+          46
+        ]
+      ],
+      "unreachable_upper_floors_count": 1,
       "walkable_cells": 378
     },
-    "verdict": "PASS",
-    "world_id": "bench_ds24_mountain_watchtower",
-    "world_rev": 179,
-    "world_uid": 44
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
   },
-  "world_id": "bench_ds24_mountain_watchtower"
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      80,
+      31,
+      80
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      81,
+      32,
+      81
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "examples/eval_runs/deepseek_flash/T04_mountain_watchtower.litematic",
+  "floating": {
+    "attachment_violation_count": 0,
+    "attachment_violations": [],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      80,
+      32,
+      80
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 65816
+  },
+  "micro": {
+    "bbox_size": [
+      81,
+      33,
+      81
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 46,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 12,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      80,
+      32,
+      80
+    ],
+    "sub_voxel_blocks": 716,
+    "sub_voxel_ratio_pct": 1.1,
+    "total_solid_blocks": 65816,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": [
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          9,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,9,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          10,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,10,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          11,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,11,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          12,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,12,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          13,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,13,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          14,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,14,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          15,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,15,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          18,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,18,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          19,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,19,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          20,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,20,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          21,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,21,40)"
+      },
+      {
+        "block": "minecraft:ladder",
+        "pos": [
+          26,
+          23,
+          39
+        ],
+        "reason": "wall-mounted block facing=north has air behind at (26,23,40)"
+      }
+    ]
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 80,
+      "max_y": 32,
+      "max_z": 80,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 36,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T04_mountain_watchtower",
+    "non_air_blocks": 65816,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.02,
+    "unique_biomes": 1,
+    "unique_states": 80,
+    "vanilla_entities_count": 0
+  }
 }

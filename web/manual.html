@@ -869,35 +869,33 @@
         <div class="grid-3" style="margin-bottom:14px;">
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 完整模式 (Progressive / Full)</strong>
-              <span class="ore-tag ore-tag-green">51 工具</span>
+              <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 默认渐进模式 (Progressive)</strong>
+              <span class="ore-tag ore-tag-green">15 工具</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（默认按需渐进 15 个工具：14 核心 + <code>ouranix_discover_tools</code>，或 <code>?profile=full</code>）<br>面向强推理模型，开放全部 51 工具、Rhai 子体素、18 手法接地、<code>ouranix_fix</code> 闭环修复与词块微扰。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（15 个工具：14 核心 + <code>ouranix_discover_tools</code>，~16 KB）<br>全部 51 个原生工具可直接调用或按需展开（轻量模型可配 <code>ouranix_weak</code> Skill）；支持 Rhai 可编程几何、<code>physical_only</code> 与人工复核申诉。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#C4B5FD;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 弱模型纯 TCP (推荐)</strong>
+              <strong style="color:#F8D365;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 全量展开模式 (Full · Legacy/Debug)</strong>
+              <span class="ore-tag ore-tag-gold">仅兼容/调试</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp?profile=full</code>（仅供旧版兼容/调试，可附 <code>?domains=...</code> 按域裁剪）<br>一次加载全部 51 个原生 MCP 工具 Schema；旧 <code>?profile=weak</code> 已下线并返回 410 迁移提示。</div>
+          </div>
+          <div class="ore-subcard">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="color:#C4B5FD;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> Pure-TCP 脚本与评测通道</strong>
               <span class="ore-tag ore-tag-purple">零 MCP 开销</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>tcp://127.0.0.1:7861</code><br>面向 DeepSeek / Qwen / Flash 等弱模型，经 <code>ouranix_tcp.py</code> 或 <code>ouranix tcp</code> 直连，实时同步视口。</div>
-          </div>
-          <div class="ore-subcard">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#F8D365;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 弱模型精简 MCP</strong>
-              <span class="ore-tag ore-tag-gold">14 工具</span>
-            </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code><br>适合无 Shell 的 MCP 客户端，Schema 仅 ~10.5 KB（缩减 88%），自带 6 阶段教练与硬门禁。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>tcp://127.0.0.1:7861</code><br>面向脚本化建造与基准评测，经 <code>ouranix_tcp.py</code> 或 <code>ouranix tcp</code> 直连，实时同步视口。</div>
           </div>
         </div>
 
         <div id="osGuideWin">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">满血版双击 <code>start_ouranix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>）；弱模型专用双击 <code>start_ouranix_weak.bat</code>；或在终端运行：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">双击 <code>start_ouranix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>），或在终端运行：</p>
           <div class="ore-code-wrap">
             <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe serve --port 7860 --tcp-port 7861&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
-            <pre># 满血模式（默认仅限本机访问，同时开放 Pure-TCP :7861）：
+            <pre># 标准模式（默认仅限本机访问，/mcp 为 progressive，同时开放 Pure-TCP :7861）：
 .\ouranix.exe serve --port 7860 --tcp-port 7861
-# 弱模型默认模式（/mcp 默认返回 14 工具 Weak，仍可 ?profile=full 覆盖）：
-.\ouranix.exe serve --port 7860 --tcp-port 7861 --profile weak
 # 允许局域网/非本地远程访问（强烈建议配合 --auth-token）：
 .\ouranix.exe serve --allow-remote --auth-token your_secret_token
 # 无独显 / 远程服务器加 --no-gpu 切换多核 CPU Rayon 渲染：
@@ -905,14 +903,12 @@
           </div>
         </div>
         <div id="osGuideMac" style="display:none;">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>（弱模型双击 <code>start_ouranix_weak.command</code>），也可在终端运行 <code>./start_ouranix.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。双击 <code>start_ouranix.command</code>，也可在终端运行 <code>./start_ouranix.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command &amp;&amp; ./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix.command &amp;&amp; ./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>xattr -dr com.apple.quarantine .
-chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
-./start_ouranix.sh
-# 或弱模型默认模式：
-./start_ouranix_weak.sh</pre>
+chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix.command
+./start_ouranix.sh</pre>
           </div>
         </div>
         <div id="osGuideLinux" style="display:none;">
@@ -920,8 +916,6 @@ chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
           <div class="ore-code-wrap">
             <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;./start_ouranix.sh&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>./start_ouranix.sh
-# 或弱模型默认模式：
-./start_ouranix_weak.sh
 # 无 GPU / 无头环境：
 OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
           </div>
@@ -957,8 +951,8 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
           <div>
             <label style="display:block;font-size:12px;font-weight:800;color:var(--ore-ink-2);margin-bottom:4px;">工具档位（Profile）</label>
             <select class="ore-select" id="mcpProfileSel" data-change="renderMcpConfig">
-              <option value="full">Full 完整模式 (51 工具)</option>
-              <option value="weak">Weak 弱模型模式 (14 工具)</option>
+              <option value="progressive">Progressive 渐进模式 (默认 15 工具)</option>
+              <option value="full">Full 全量模式 (Legacy/Debug 仅调试)</option>
             </select>
           </div>
           <div>
@@ -1015,11 +1009,11 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
             </div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plug"/></svg> 通道 B：精简 14 工具 HTTP MCP（无 Shell 兜底）</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plug"/></svg> 通道 B：默认 Progressive HTTP MCP + <code>ouranix_weak</code> Skill</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
-              • 端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code>（或双击 <code>start_ouranix_weak.bat</code> 设为默认）<br>
-              • 仅暴露 <strong>14 个核心工具</strong>（含 <code>ouranix_build_rotated</code>，~16 KB，比全量 51 工具大幅缩减），自动补全高细度中性几何默认值。<br>
-              • 内置 6 阶段进度教练与导出硬门禁，未通过 <code>audit_craft</code> 前禁止直接导出成品。
+              • 端点：<code>http://127.0.0.1:7860/mcp</code>（默认 <strong>15 个工具</strong>：14 核心 + <code>ouranix_discover_tools</code>，~16 KB）<br>
+              • 无 Shell 的 MCP 客户端直接配合 <code>skills/ouranix_weak/SKILL.md</code> 使用；旧 <code>?profile=weak</code> 已下线并返回 410 迁移提示。<br>
+              • 强模型可直接用 <code>ouranix_eval_sculpt</code> 可编程几何与 <code>audit_craft(physical_only=true)</code>，疑似误杀时经多视图自审提交 <code>appeal_audit</code> 人工复核。
             </div>
           </div>
         </div>
@@ -1036,16 +1030,16 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">模型自选任意 Hex 或真实方块作为主锚点，由引擎在 CIELAB 空间实时解出不撞色的 <code>foundation / wall / wall_ramp / trim / roof / accent</code>。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#7DD3FC;margin-bottom:4px;">2. 非对称多层天际线</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">至少拼合 3 个不同高度层级的体量，门禁要求 <code>silhouette_tiers &gt;= 3</code> 且 <code>footprint_boxiness &lt;= 78%</code>，告别单一长方体盒子。</div>
+            <div style="font-weight:800;color:#7DD3FC;margin-bottom:4px;">2. 非对称多层天际线（可选默认）</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">弱模型防盒子默认建议拼合多层体量（非阻塞建议 <code>silhouette_tiers</code> / <code>footprint_boxiness</code>），强模型可按建筑题材自由覆盖。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#C4B5FD;margin-bottom:4px;">3. 曲线与斜向张力</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">组合 <code>roof_curved / roof_multi_wing / roof_east_asian / vault / rotated(15°–45°) / curve</code>，打破 100% 僵硬正交网格。</div>
+            <div style="font-weight:800;color:#C4B5FD;margin-bottom:4px;">3. 曲线、斜向与可编程几何</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">组合 <code>roof_curved / roof_multi_wing / vault / rotated</code>，或在 <code>ouranix_eval_sculpt</code> 中直接用对称、贝塞尔管道、旋转体、放样与 SDF 自由建模。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:4px;">4. 可呼吸灰空间</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">善用 <code>hall(..., porch_side, jetty=True, balcony_side)</code>、<code>colonnade</code> 与 <code>overhang &gt;= 2</code>，门禁要求灰空间 <code>&gt;= 6%</code>、非整块精雕 <code>&gt;= 10%</code>。</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:4px;">4. 可呼吸灰空间（可选默认）</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">按需使用 <code>hall(..., porch_side, jetty=True, balcony_side)</code>、<code>colonnade</code> 与 <code>overhang &gt;= 2</code> 增强层次（均属非阻塞建议，可由 <code>physical_only=true</code> 屏蔽）。</div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#8CF570;margin-bottom:4px;">5. 高台开放接地与柔边</div>

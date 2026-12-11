@@ -1,19 +1,7 @@
 {
   "craft": {
-    "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
-    ],
-    "advisories": [
-      {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 45,
-        "mean_materials_per_16x16": 23.8,
-        "message": "A 16x16 architectural patch mixes 45 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
-      }
-    ],
+    "action_hints": [],
+    "advisories": [],
     "arch_parts_count": 0,
     "audit_scope": "arch_edit_bounds",
     "blocking_defects": [],
@@ -26,30 +14,13 @@
       54
     ],
     "defect_budget": {
-      "advisory_count": 1,
+      "advisory_count": 0,
       "blocking_count": 0,
-      "items": [
-        {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
-        }
-      ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "items": [],
+      "summary": "结构：0 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 0 BLOCK / 0 ADV"
     },
-    "defects": [
-      {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 45,
-        "mean_materials_per_16x16": 23.8,
-        "message": "A 16x16 architectural patch mixes 45 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
-      }
-    ],
+    "defects": [],
     "export_allowed": true,
     "geometry_audit": {
       "bay_regularity": 0.813,
@@ -80,10 +51,12 @@
       "chroma_outlier_loss": 0.0,
       "chroma_outliers": [],
       "dominant_register": "natural_mineral",
-      "lightness_range": 28.1,
+      "lightness_range": 28.2,
       "local_16x16_materials": {
         "max": 45,
-        "mean": 23.8
+        "max_families": 13,
+        "mean": 23.8,
+        "mean_families": 9.0
       },
       "natural_share_pct": 97.0,
       "register_intrusion_loss": 0.0,
@@ -97,7 +70,7 @@
         "mid_pct": 18.3
       },
       "vertical_hierarchy": 0.55,
-      "weighted_median_chroma": 14.2
+      "weighted_median_chroma": 14.0
     },
     "metrics": {
       "arch_parts_count": 0,
@@ -208,8 +181,8 @@
           },
           {
             "block": "blue_wall_banner",
-            "chroma": 63.0,
-            "hue_deg": 299.0,
+            "chroma": 64.0,
+            "hue_deg": 300.0,
             "pct": 0.10000000149011612
           }
         ]
@@ -282,6 +255,8 @@
       "reachable_cells": 329,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
+      "unreachable_floor_bounds": [],
+      "unreachable_upper_floors_count": 0,
       "walkable_cells": 354
     },
     "verdict": "PASS",
@@ -323,7 +298,7 @@
     "total_leaks": 0,
     "wall_ceiling_seams": 0
   },
-  "file": "d:\\Server\\Others\\Minecraft\\ouranos-oss\\examples\\eval_runs\\antigravity_v161\\T05_kyoto_machiya.litematic",
+  "file": "examples/eval_runs/gemini_4_neon_xhigh/T05_kyoto_machiya.litematic",
   "floating": {
     "attachment_violation_count": 0,
     "attachment_violations": [],

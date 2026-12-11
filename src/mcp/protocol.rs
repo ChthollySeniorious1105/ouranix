@@ -465,7 +465,6 @@ pub async fn handle_mcp_jsonrpc_with_options(
         return None;
     }
 
-    let is_weak = profile == crate::weak_mode::McpProfile::Weak;
     let is_progressive = profile == crate::weak_mode::McpProfile::Progressive;
     let result = match method {
         "initialize" => {
@@ -474,15 +473,13 @@ pub async fn handle_mcp_jsonrpc_with_options(
                 .and_then(|p| p.get("protocolVersion"))
                 .and_then(|v| v.as_str());
             let negotiated = negotiate_protocol_version(req_ver);
-            let instr: &str = if is_weak {
-                crate::weak_mode::weak_server_instructions()
-            } else if is_progressive {
+            let instr: &str = if is_progressive {
                 crate::weak_mode::progressive_server_instructions()
             } else {
                 concat!(
                     "Ouranix v",
                     env!("CARGO_PKG_VERSION"),
-                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 51 MCP tools (default `?profile=progressive`: 14 core + discovery; `?profile=full` for all 51; `?domains=...` to prune; `?profile=weak` for 14-tool guided mode; `compact: true` for minimal receipts). ",
+                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 51 MCP tools (default `/mcp` progressive: 14 core + discovery; `?profile=full` legacy/debug only; `?domains=...` to prune; Pure-TCP `:7861` for script/eval; `compact: true` for minimal receipts). ",
                     "Default collaborative workflow (unless user asks for autonomous one-shot): use `ouranix_design_choice` (draft->ask->await, or chat fallback+answer if ws_clients=0) at key architectural trade-offs; rounds are user-paced. ",
                     "Exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca`, `.glb`, HTML blueprints. Strictly opt-in only: Display Entities, Custom Player Heads, AI-painted Resource Packs."
                 )
@@ -510,9 +507,7 @@ pub async fn handle_mcp_jsonrpc_with_options(
         }
         "ping" => Ok(json!({})),
         "tools/list" => {
-            let base = if is_weak {
-                crate::weak_mode::weak_tools_manifest()
-            } else if is_progressive {
+            let base = if is_progressive {
                 progressive_tools_manifest()
             } else {
                 tools_manifest()
@@ -1158,7 +1153,7 @@ pub async fn execute_tool_with_profile(
         return res;
     }
 
-    // Weak-Model Guided Mode (`?profile=weak`):
+    // Pure-TCP internal craft-gated execution path (`McpProfile::Weak`; public `?profile=weak` is retired with 410 Gone):
     // 1. Auto-upgrade basic structure primitives (`hall_box`, `cyl_tower`, `courtyard_wall`, `roof_spire`)
     //    to `detail_level='high'`, default `inspect_region` to `audit_craft`, and enable resolve auto-sealing.
     let eff_args = crate::weak_mode::augment_weak_args(tool, args);
@@ -2448,7 +2443,7 @@ mod tests {
         .await
         .expect("fill_box");
 
-        // ALL 4 export tools MUST be blocked by Weak Craft Gate on HTTP `/mcp?profile=weak`
+        // ALL 4 export tools MUST be blocked by the internal Pure-TCP Craft Gate (`McpProfile::Weak`)
         for (idx, tool_name) in [
             "ouranix_export_world",
             "ouranix_export_litematic",
@@ -2485,7 +2480,7 @@ mod tests {
             assert_eq!(
                 parsed["ok"],
                 json!(false),
-                "{tool_name} must be blocked under ?profile=weak, got: {parsed}"
+                "{tool_name} must be blocked under Pure-TCP Craft Gate, got: {parsed}"
             );
             assert_eq!(
                 parsed["code"],

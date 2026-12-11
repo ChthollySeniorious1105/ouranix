@@ -102,6 +102,8 @@ pub(super) fn structure_param_schema(key: &str) -> Value {
         | "smoke"
         | "grounded_piers"
         | "replace_part"
+        | "protect_exterior"
+        | "force_carve"
         | "dry_run"
         | "compact"
         | "see" => {
@@ -791,6 +793,8 @@ pub(super) fn action_subschema_spec(
                     "time_of_day",
                     "projection",
                     "fov",
+                    "yaw",
+                    "pitch",
                     "clip_y",
                     "transparent",
                     "images",
@@ -1001,11 +1005,13 @@ pub(super) fn action_subschema_spec(
             _ => None,
         },
         "ouranix_inspect_region" => match sel.as_str() {
-            "audit_craft" | "palette_stats" | "blocks" | "slice_2d" | "audit_floating"
-            | "audit_enclosure" | "audit_interior" | "audit_chinese" | "material_list"
-            | "set_intent" | "get_intent" | "set_refspec" | "get_refspec" | "compare_variants" => {
+            "audit_craft" | "appeal_audit" | "palette_stats" | "blocks" | "slice_2d"
+            | "audit_floating" | "audit_enclosure" | "audit_interior" | "audit_chinese"
+            | "material_list" | "set_intent" | "get_intent" | "set_refspec" | "get_refspec"
+            | "compare_variants" => {
                 let canon: &'static str = match sel.as_str() {
                     "audit_craft" => "audit_craft",
+                    "appeal_audit" => "appeal_audit",
                     "palette_stats" => "palette_stats",
                     "blocks" => "blocks",
                     "slice_2d" => "slice_2d",
@@ -1021,6 +1027,26 @@ pub(super) fn action_subschema_spec(
                     _ => "compare_variants",
                 };
                 let fields: &'static [&'static str] = match canon {
+                    "audit_craft" => &[
+                        "world_id",
+                        "mode",
+                        "bounds",
+                        "physical_only",
+                        "include_preview",
+                    ],
+                    "appeal_audit" => &[
+                        "world_id",
+                        "mode",
+                        "action",
+                        "decision_id",
+                        "decision",
+                        "approval_token",
+                        "defect_codes",
+                        "evidence_views",
+                        "rationale",
+                        "reviewer_note",
+                        "timeout_sec",
+                    ],
                     "audit_floating" => &[
                         "world_id",
                         "mode",

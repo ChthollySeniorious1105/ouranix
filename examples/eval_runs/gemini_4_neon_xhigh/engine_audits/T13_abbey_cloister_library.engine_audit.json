@@ -1,80 +1,106 @@
 {
   "craft": {
     "action_hints": [
-      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+      "Add an interior staircase (`interior_staircase`) or ladder connecting the lower floor to the unreachable upper story, or call `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`."
     ],
-    "advisories": [
-      {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 51,
-        "mean_materials_per_16x16": 27.6,
-        "message": "A 16x16 architectural patch mixes 51 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
-      }
-    ],
+    "advisories": [],
     "arch_parts_count": 0,
     "audit_scope": "arch_edit_bounds",
-    "blocking_defects": [],
+    "blocking_defects": [
+      {
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            69,
+            18,
+            46,
+            71,
+            20,
+            54
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
+      }
+    ],
     "bounds": [
-      8,
-      8,
+      3,
+      7,
       30,
       78,
       50,
       72
     ],
     "defect_budget": {
-      "advisory_count": 1,
-      "blocking_count": 0,
+      "advisory_count": 0,
+      "blocking_count": 1,
       "items": [
         {
-          "blocking": false,
-          "code": "LOCAL_MATERIAL_NOISE",
-          "label": "局部 16×16 材质混杂偏高",
-          "label_ascii": "16x16 MATERIAL MIX HIGH"
+          "blocking": true,
+          "code": "UNREACHABLE_UPPER_FLOOR",
+          "label": "上层楼层缺少楼梯/梯子不可达",
+          "label_ascii": "UNREACHABLE UPPER FLOOR"
         }
       ],
-      "summary": "结构：0 项阻断 / 1 项建议",
-      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+      "summary": "结构：1 项阻断 / 0 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 0 ADV"
     },
     "defects": [
       {
-        "auto_fixable": false,
-        "blocking": false,
-        "code": "LOCAL_MATERIAL_NOISE",
-        "max_materials_per_16x16": 51,
-        "mean_materials_per_16x16": 27.6,
-        "message": "A 16x16 architectural patch mixes 51 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-        "severity": "advisory"
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_UPPER_FLOOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_UPPER_FLOOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "message": "Detected 1 unreachable upper story chamber(s) without a walkable interior staircase or ladder connecting them to the reachable lower floor. Add `interior_staircase` / ladder or run `ouranix_fix(defect_code='UNREACHABLE_UPPER_FLOOR')`.",
+        "severity": "fixable",
+        "unreachable_floor_bounds": [
+          [
+            69,
+            18,
+            46,
+            71,
+            20,
+            54
+          ]
+        ],
+        "unreachable_upper_floors_count": 1
       }
     ],
-    "export_allowed": true,
+    "export_allowed": false,
     "geometry_audit": {
       "bay_regularity": 0.447,
-      "column_symmetry": 0.14,
+      "column_symmetry": 0.11,
       "detected_columns": 121,
       "dominant_facade_symmetry": 1.0,
       "eave_mean_projection": 1.0,
-      "eave_overhang_area_ratio": 0.01,
+      "eave_overhang_area_ratio": 0.005,
       "eave_p90_projection": 1.0,
       "evaluated_buildings_count": 1,
       "grid_alignment": 0.973,
       "load_path_alignment": 0.737,
       "no_eave_style": false,
       "non_botanical_context": false,
-      "roof_concavity_ratio": 1.41,
-      "roof_eave_y": 26.8,
-      "roof_kink_energy": 0.33,
-      "roof_mean_pitch_deg": 65.6,
+      "roof_concavity_ratio": 2.09,
+      "roof_eave_y": 25.8,
+      "roof_kink_energy": 0.338,
+      "roof_mean_pitch_deg": 66.5,
       "roof_profile": "concave",
-      "roof_reversal_rate": 0.056,
-      "roof_rise_blocks": 24.25,
+      "roof_reversal_rate": 0.054,
+      "roof_rise_blocks": 25.25,
       "roof_symmetry": 0.6
     },
     "material_audit": {
-      "accent_area_pct": 1.9,
+      "accent_area_pct": 1.7,
       "anomalous_block_loss": 0.0,
       "anomalous_blocks": [],
       "chroma_outlier_loss": 0.0,
@@ -83,7 +109,9 @@
       "lightness_range": 31.3,
       "local_16x16_materials": {
         "max": 51,
-        "mean": 27.6
+        "max_families": 12,
+        "mean": 27.6,
+        "mean_families": 7.8
       },
       "natural_share_pct": 100.0,
       "register_intrusion_loss": 0.0,
@@ -96,8 +124,8 @@
         "light_pct": 1.7,
         "mid_pct": 54.5
       },
-      "vertical_hierarchy": 0.57,
-      "weighted_median_chroma": 1.1
+      "vertical_hierarchy": 0.58,
+      "weighted_median_chroma": 1.3
     },
     "metrics": {
       "arch_parts_count": 0,
@@ -120,7 +148,7 @@
             "size_wdh": [
               57,
               39,
-              42
+              43
             ]
           }
         ],
@@ -139,13 +167,13 @@
       "dominant_arch_block": "stone_bricks",
       "dominant_arch_pct": 17.0,
       "dominant_ground_block": "grass_block",
-      "dominant_ground_pct": 82.0,
+      "dominant_ground_pct": 91.0,
       "eave_overhang_gaps": 0,
       "enclosure_score": 100,
-      "facade_relief_score": 96,
+      "facade_relief_score": 97,
       "flat_wall_panels": {
         "bounds_span_xz": [
-          71,
+          76,
           43
         ],
         "panel_count": 0,
@@ -155,16 +183,16 @@
       },
       "floating_clusters": 0,
       "floating_voxels": 0,
-      "foliage_blocks": 2639,
-      "footprint_boxiness_pct": 60.0,
+      "foliage_blocks": 2940,
+      "footprint_boxiness_pct": 56.0,
       "gravity_violations": 0,
-      "ground_y": 7,
+      "ground_y": 6,
       "light_sources": 163,
-      "liveliness_score": 96,
+      "liveliness_score": 98,
       "liveliness_spam_penalty": 0,
       "material_continuity_pct": 83.0,
       "non_air_blocks": 94354,
-      "overhang_and_void_pct": 16.5,
+      "overhang_and_void_pct": 16.4,
       "palette_harmony": {
         "clashing_hues_deg": 0.0,
         "flat_tonal_range": false,
@@ -174,26 +202,26 @@
         "loud_blocks": [
           {
             "block": "yellow_stained_glass_pane",
-            "chroma": 81.0,
-            "hue_deg": 103.0,
+            "chroma": 64.0,
+            "hue_deg": 105.0,
             "pct": 1.100000023841858
           },
           {
             "block": "red_carpet",
-            "chroma": 59.0,
+            "chroma": 60.0,
             "hue_deg": 34.0,
             "pct": 0.30000001192092896
           },
           {
             "block": "orange_stained_glass_pane",
-            "chroma": 61.0,
-            "hue_deg": 62.0,
+            "chroma": 44.0,
+            "hue_deg": 64.0,
             "pct": 0.20000000298023224
           },
           {
             "block": "lightning_rod",
-            "chroma": 43.0,
-            "hue_deg": 44.0,
+            "chroma": 44.0,
+            "hue_deg": 45.0,
             "pct": 0.0
           }
         ]
@@ -202,7 +230,7 @@
       "roof_open_holes": 0,
       "roof_pinholes": 0,
       "silhouette_tiers": 6,
-      "subblock_sculpt_pct": 41.0,
+      "subblock_sculpt_pct": 40.9,
       "surface_diversity_score": 100,
       "terrain_rim_p90": 8,
       "unique_arch_blocks": 61,
@@ -214,61 +242,72 @@
     "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
     "silhouette_ascii": {
       "front_skyline": [
-        "....................^.....",
+        ".....................#....",
         "....................##....",
-        "....................##....",
-        "....................##..^.",
+        "....................^#....",
+        "....................##...^",
         "...................^######",
-        ".................^########",
-        ".................#########",
-        "...tt###############^####^",
-        "...t#####################^",
-        ".^.^#^##^################^",
-        "^#########################"
+        "..................########",
+        ".....t............########",
+        "....t#t###################",
+        "....t#t###################",
+        "..^.^############t########",
+        "##########################"
       ],
       "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
       "side_skyline": [
-        "..............",
-        "......#^......",
+        "......#.......",
         "......##......",
-        "......##......",
+        ".^....#^....^.",
         ".############.",
         ".############.",
         ".############.",
-        "t############.",
+        ".############.",
         "t############t",
-        "t###^#####^##t",
-        "t#############"
+        "t############t",
+        "^############t",
+        "##############"
       ],
       "top_footprint": [
-        "tt1ttttttttttt,tt,1ttt,1,t",
-        ",,tttt,,,,,,,,,,,55576551t",
-        ",t1ttt,333333333355566551t",
-        "1t1ttt,333333333355566551t",
-        "1tt,tt,33322222234556655,t",
-        ",2111223331111t23555665555",
-        ",1111333331121123555986666",
-        ",2,,1333331111123555885555",
-        ",2,11223331t11t23555665555",
-        ",ttt,t,333333333355566551t",
-        ",t1ttt,33333333334556655,t",
-        ",ttttt,333333333355566551t",
-        "t,1ttt,,,,,1111,,55576551t",
-        "tttttt1,,1t,11,ttttttt1ttt"
+        ",ttt1ttt,ttttttttt1tttt1,t",
+        ",t,tttt,,,,,,,,,,,5567555t",
+        ",,,11tt,33333333335566555t",
+        ",1tt1ttt33333333335566555t",
+        ",t1t,,tt33322222335566554t",
+        "112111123331111t3355665555",
+        "11111113333112113355896666",
+        ",,2,,113333111113355885555",
+        ",,2,11123331111t3355665555",
+        ",t,tt,tt33333333335566555t",
+        ",,,1tt,t33333333335566554t",
+        ",tt,tttt33333333335566555t",
+        ",t,1tttt,,,,111,,,5567555t",
+        ",tttttt1t,1t,1,tttt,ttt1tt"
       ]
     },
     "spatial_audit": {
       "applicable": true,
       "entry_connected": true,
-      "interior_cols": 266,
-      "interior_hollow_pct": 81.0,
-      "mean_headroom": 5.85,
-      "reachable_cells": 242,
+      "interior_cols": 300,
+      "interior_hollow_pct": 65.0,
+      "mean_headroom": 5.66,
+      "reachable_cells": 277,
       "sealed_room_bounds": [],
       "sealed_rooms_count": 0,
-      "walkable_cells": 267
+      "unreachable_floor_bounds": [
+        [
+          69,
+          18,
+          46,
+          71,
+          20,
+          54
+        ]
+      ],
+      "unreachable_upper_floors_count": 1,
+      "walkable_cells": 300
     },
-    "verdict": "PASS",
+    "verdict": "FIXABLE",
     "world_rev": 3,
     "world_uid": 1
   },
@@ -307,7 +346,7 @@
     "total_leaks": 0,
     "wall_ceiling_seams": 0
   },
-  "file": "d:\\Server\\Others\\Minecraft\\ouranos-oss\\examples\\eval_runs\\antigravity_v161\\T13_abbey_cloister_library.litematic",
+  "file": "examples/eval_runs/gemini_4_neon_xhigh/T13_abbey_cloister_library.litematic",
   "floating": {
     "attachment_violation_count": 0,
     "attachment_violations": [],
@@ -361,8 +400,8 @@
   },
   "mode": "all",
   "ok": true,
-  "passed": true,
-  "verdict": "PASS",
+  "passed": false,
+  "verdict": "FIXABLE",
   "world_info": {
     "annotations_count": 0,
     "bounds": {

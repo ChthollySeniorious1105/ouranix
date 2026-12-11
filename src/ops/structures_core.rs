@@ -94,15 +94,40 @@ pub(super) fn build_plinth(world: &mut World, args: &Value) {
 /// Preserves raw `hall_box` behavior identically by default (`preset="raw"` / omitted) so existing
 /// `.recipe.json` replays and golden tests never drift. When `preset="livable"` (or `style="default"`)
 /// is requested, fills omitted fields with a cohesive 0-blocking starter specification (foundation,
-/// framed walls, recessed windows, entrance porch, overhanging watertight roof, and lanterns) and
-/// reports every auto-filled key in `defaults_applied`.
+/// framed walls, recessed windows, entrance porch/stoop, interior stairs on multi-floor builds,
+/// watertight overhanging roof without a trapped attic void, and lanterns) and reports every
+/// auto-filled key in `defaults_applied`.
 pub(super) fn build_hall_box_with_preset(world: &mut World, args: &Value) -> Option<Value> {
     let preset = j_str(args, "preset", "").trim().to_ascii_lowercase();
-    let style = j_str(args, "style", "").trim().to_ascii_lowercase();
-    if preset != "livable" && style != "default" {
+    let raw_style = j_str(args, "style", "").trim().to_ascii_lowercase();
+    if preset != "livable" && raw_style != "default" {
         build_hall_box(world, args);
         return None;
     }
+
+    let eff_style = if raw_style.is_empty() || raw_style == "default" {
+        "classic".to_string()
+    } else {
+        raw_style.clone()
+    };
+    let is_medieval = matches!(eff_style.as_str(), "medieval" | "half_timber" | "tudor");
+    let is_east_asian = matches!(eff_style.as_str(), "east_asian" | "chinese" | "japanese");
+
+    let req_floors = args
+        .get("floors")
+        .and_then(|v| v.as_i64())
+        .map(|f| (f as i32).max(1))
+        .unwrap_or_else(|| {
+            args.get("h")
+                .and_then(|v| v.as_i64())
+                .map(|hh| ((hh as i32) / 5).max(1))
+                .unwrap_or(1)
+        });
+    let default_h = if req_floors >= 2 {
+        req_floors * 5 + 1
+    } else {
+        7
+    };
 
     let mut merged = args.as_object().cloned().unwrap_or_default();
     let mut defaults_applied: Vec<String> = Vec::new();
@@ -113,55 +138,130 @@ pub(super) fn build_hall_box_with_preset(world: &mut World, args: &Value) -> Opt
         }
     };
     apply_default("w", serde_json::json!(15));
-    apply_default("h", serde_json::json!(7));
+    apply_default("h", serde_json::json!(default_h));
     apply_default("d", serde_json::json!(13));
-    apply_default("floors", serde_json::json!(1));
-    apply_default("wall", serde_json::json!("stone_bricks"));
-    apply_default("wall_alt", serde_json::json!("cracked_stone_bricks"));
-    apply_default("trim", serde_json::json!("deepslate_bricks"));
-    apply_default("foundation", serde_json::json!("cobbled_deepslate"));
-    apply_default("pillar", serde_json::json!("stripped_spruce_log"));
-    apply_default("window", serde_json::json!("light_gray_stained_glass"));
-    apply_default("glow", serde_json::json!("lantern[hanging=true]"));
-    apply_default("detail_level", serde_json::json!("high"));
-    apply_default("porch_side", serde_json::json!("south"));
-    apply_default("jetty", serde_json::json!(false));
-    apply_default("roof", serde_json::json!("deepslate_tiles"));
-    merged.insert("style".to_string(), serde_json::json!("classic"));
+    apply_default("floors", serde_json::json!(req_floors));
+    if is_medieval {
+        apply_default("wall", serde_json::json!("calcite"));
+        apply_default("wall_alt", serde_json::json!("white_terracotta"));
+        apply_default("trim", serde_json::json!("dark_oak_planks"));
+        apply_default("foundation", serde_json::json!("stone_bricks"));
+        apply_default("pillar", serde_json::json!("dark_oak_log"));
+        apply_default("window", serde_json::json!("light_gray_stained_glass"));
+        apply_default("glow", serde_json::json!("lantern[hanging=true]"));
+        apply_default("detail_level", serde_json::json!("high"));
+        apply_default("porch_side", serde_json::json!("none"));
+        apply_default("jetty", serde_json::json!(req_floors >= 2));
+        apply_default("roof", serde_json::json!("deepslate_tiles"));
+    } else {
+        apply_default("wall", serde_json::json!("stone_bricks"));
+        apply_default("wall_alt", serde_json::json!("cracked_stone_bricks"));
+        apply_default("trim", serde_json::json!("deepslate_bricks"));
+        apply_default("foundation", serde_json::json!("cobbled_deepslate"));
+        apply_default("pillar", serde_json::json!("stripped_spruce_log"));
+        apply_default("window", serde_json::json!("light_gray_stained_glass"));
+        apply_default("glow", serde_json::json!("lantern[hanging=true]"));
+        apply_default("detail_level", serde_json::json!("high"));
+        apply_default("porch_side", serde_json::json!("south"));
+        apply_default("jetty", serde_json::json!(false));
+        apply_default("roof", serde_json::json!("deepslate_tiles"));
+    }
+    apply_default("stairs", serde_json::json!(req_floors >= 2));
+    merged.insert("style".to_string(), serde_json::json!(eff_style));
 
     let merged_val = Value::Object(merged);
     let cx = j_i32(&merged_val, "cx", 0);
     let cz = j_i32(&merged_val, "cz", 0);
     let y0 = resolve_y(world, &merged_val, "y", cx, cz, 64);
     let w = j_i32(&merged_val, "w", 15).max(5);
-    let h = j_i32(&merged_val, "h", 7).max(4);
+    let h = j_i32(&merged_val, "h", default_h).max(4);
     let d = j_i32(&merged_val, "d", 13).max(5);
+    let floors = j_i32(&merged_val, "floors", (h / 5).max(1)).max(1);
+    let has_jetty = j_bool(&merged_val, "jetty", false) && h >= 8;
 
     build_hall_box(world, &merged_val);
 
-    // Warm interior spruce floor inside the foundation perimeter
+    // Warm interior spruce floor inside the foundation perimeter (ground + upper story planks)
     let floor_id = world.palette.get_or_insert("spruce_planks");
+    let trim_id = world
+        .palette
+        .get_or_insert(j_str(&merged_val, "trim", "deepslate_bricks"));
     let (x0, x1) = (cx - w / 2, cx + (w - 1) / 2);
     let (z0, z1) = (cz - d / 2, cz + (d - 1) / 2);
+    let y1 = y0 + h - 1;
+    let floor_h = (h / floors).max(4);
     for x in (x0 + 1)..x1 {
         for z in (z0 + 1)..z1 {
             world.set_id(x, y0, z, floor_id);
         }
     }
+    for fi in 1..floors {
+        let fy = y0 + fi * floor_h;
+        if fy < y1 {
+            for x in (x0 + 1)..x1 {
+                for z in (z0 + 1)..z1 {
+                    if world.get_id(x, fy, z) == trim_id {
+                        world.set_id(x, fy, z, floor_id);
+                    }
+                }
+            }
+        }
+    }
 
-    // Top with a watertight overhanging concave roof using the same neutral/resolved palette
+    // Open the top-floor flat ceiling slab into a vaulted rafter ceiling so no sealed unreachable
+    // attic cavity is trapped between the flat ceiling cap and the pitched roof above!
+    let beam_id = world
+        .palette
+        .get_or_insert(j_str(&merged_val, "trim", "dark_oak_planks"));
+    let lan_hang = world.palette.get_or_insert("lantern[hanging=true]");
+    for x in (x0 + 1)..x1 {
+        for z in (z0 + 1)..z1 {
+            let is_tie_beam = (x - x0) % 4 == 0;
+            world.set_id(x, y1, z, if is_tie_beam { beam_id } else { 0 });
+            if is_tie_beam && z == cz && world.get_id(x, y1 - 1, z) == 0 {
+                world.set_id(x, y1 - 1, z, lan_hang);
+            }
+        }
+    }
+
+    // Top with a watertight style-appropriate roof aligned cleanly with upper story wall perimeter
     let roof_blk = j_str(&merged_val, "roof", "deepslate_tiles");
     let trim_blk = j_str(&merged_val, "trim", "deepslate_bricks");
     let wall_blk = j_str(&merged_val, "wall", "stone_bricks");
+    let roof_w = if has_jetty { w + 2 } else { w };
+    let roof_d = if has_jetty { d + 2 } else { d };
+    let (roof_type, roof_profile, roof_overhang, roof_h) = if is_medieval {
+        (
+            "gable",
+            "linear",
+            1.5f32,
+            (roof_w.min(roof_d) * 2 / 3).clamp(6, 9),
+        )
+    } else if is_east_asian {
+        (
+            "hip_and_gable",
+            "concave",
+            2.0f32,
+            (roof_w.min(roof_d) / 2).clamp(5, 8),
+        )
+    } else {
+        (
+            "gable",
+            "concave",
+            2.0f32,
+            (roof_w.min(roof_d) / 2).clamp(5, 8),
+        )
+    };
     let roof_args = serde_json::json!({
         "cx": cx,
-        "y": y0 + h,
+        "y": y1,
         "cz": cz,
-        "w": w + 2,
-        "d": d + 2,
-        "h": ((w.min(d) / 2).clamp(5, 8)),
-        "profile": "concave",
-        "overhang": 2.0,
+        "w": roof_w,
+        "d": roof_d,
+        "h": roof_h,
+        "roof_type": roof_type,
+        "profile": roof_profile,
+        "overhang": roof_overhang,
         "roof": roof_blk,
         "trim": trim_blk,
         "wall": wall_blk,
@@ -169,9 +269,29 @@ pub(super) fn build_hall_box_with_preset(world: &mut World, args: &Value) -> Opt
         "auto_subblocks": true,
     });
     crate::arch_geom::build_parametric_roof(world, &roof_args);
+    // Seal any diagonal sub-block pinholes in the vaulted pitched roof so single-call `livable`
+    // builds pass watertightness immediately without a flat ceiling hiding leaks.
+    let ov_i = roof_overhang.ceil() as i32 + 1 + if has_jetty { 1 } else { 0 };
+    let _ = crate::enclosure::seal_world_enclosure(
+        world,
+        Some([
+            x0 - ov_i,
+            y0,
+            z0 - ov_i,
+            x1 + ov_i,
+            y1 + roof_h + 2,
+            z1 + ov_i,
+        ]),
+        true,
+        true,
+        roof_blk,
+    );
 
     Some(serde_json::json!({
         "preset": "livable",
+        "style": eff_style,
+        "floors": floors,
+        "stairs_built": floors >= 2 && j_bool(&merged_val, "stairs", true),
         "defaults_applied": defaults_applied,
     }))
 }
@@ -185,18 +305,36 @@ pub(super) fn build_hall_box(world: &mut World, args: &Value) {
     let d = j_i32(args, "d", 14).max(5);
     let floors = j_i32(args, "floors", (h / 5).max(1)).max(1);
     let style = j_str(args, "style", "classic").to_lowercase();
+    let is_medieval = matches!(style.as_str(), "medieval" | "half_timber" | "tudor");
     let high_detail = j_str(args, "detail_level", "").eq_ignore_ascii_case("high")
         || j_str(args, "detail_level", "").eq_ignore_ascii_case("sculpted")
-        || matches!(style.as_str(), "medieval" | "fortress" | "keep");
+        || is_medieval
+        || matches!(style.as_str(), "fortress" | "keep");
     let bay = j_i32(args, "bay_step", 4).max(3);
     let door_side = j_str(args, "door_side", "south").to_lowercase();
     let arch_door = j_str(args, "arch_door", "semicircle").to_lowercase();
 
     let wall_s = j_str(args, "wall", "calcite");
-    let trim_s = j_str(args, "trim", "smooth_stone");
-    let fnd_s = j_str(args, "foundation", trim_s);
-    // Derive default pillar neutrally from the model's own trim/foundation (ZERO hardcoded style sample!)
-    let pil_s = j_str(args, "pillar", fnd_s);
+    let trim_s = j_str(
+        args,
+        "trim",
+        if is_medieval {
+            "dark_oak_planks"
+        } else {
+            "smooth_stone"
+        },
+    );
+    let fnd_s = j_str(
+        args,
+        "foundation",
+        if is_medieval { "stone_bricks" } else { trim_s },
+    );
+    // Derive default pillar neutrally from the model's own trim/foundation (medieval defaults to dark timber posts)
+    let pil_s = j_str(
+        args,
+        "pillar",
+        if is_medieval { "dark_oak_log" } else { fnd_s },
+    );
     let wall = world.palette.get_or_insert(wall_s);
     let wall_alt = world.palette.get_or_insert(j_str(args, "wall_alt", wall_s));
     let fnd = world.palette.get_or_insert(fnd_s);
@@ -294,6 +432,22 @@ pub(super) fn build_hall_box(world: &mut World, args: &Value) {
                     pil
                 } else if is_belt {
                     trim
+                } else if is_medieval
+                    && ((floors >= 2 && rel < floor_h) || (floors == 1 && rel <= 2))
+                {
+                    // Authentic medieval half-timbered stone ground story (or stone lower plinth on 1-story)
+                    fnd
+                } else if is_medieval
+                    && ((on_z && ((x - x0) % bay == 0))
+                        || (on_x && ((z - z0) % bay == 0))
+                        || (rel % floor_h == 1 && ((x + z) & 1) == 0))
+                {
+                    // Half-timbered vertical timber studs + lower sill rail on upper plaster stories
+                    if (on_z && ((x - x0) % bay == 0)) || (on_x && ((z - z0) % bay == 0)) {
+                        pil
+                    } else {
+                        trim
+                    }
                 } else if rel <= 1 && style != "modern_glass" {
                     fnd
                 } else if style == "modern_glass" {
@@ -611,8 +765,9 @@ pub(super) fn build_hall_box(world: &mut World, args: &Value) {
         .palette
         .get_or_insert(&format!("{}[facing=west,half=bottom]", tst_p));
 
-    // 4a. Cantilevered Upper Jetty (`jetty=true`) with real 3D projecting bay pilasters & recessed upper windows
-    if j_bool(args, "jetty", false) && h >= 8 {
+    // 4a. Cantilevered Upper Jetty (`jetty=true`, or default-ON for multi-story medieval half-timbered halls)
+    let default_jetty = is_medieval && floors >= 2;
+    if j_bool(args, "jetty", default_jetty) && h >= 8 {
         let jy = floor_ys
             .get(1)
             .copied()
@@ -962,6 +1117,175 @@ pub(super) fn build_hall_box(world: &mut World, args: &Value) {
                     for hy in (y0 + 1)..=(y0 + 3) {
                         world.set_id(wx, hy, wz, 0);
                     }
+                }
+            }
+        }
+    }
+
+    // 4e. Guaranteed-Walkable Multi-Story Interior Staircase / Ladder (`floors >= 2` and `stairs != false`):
+    //     Carves a clean stairwell opening through every upper floor slab with >=3-block headroom so
+    //     upper stories are ALWAYS reachable on foot (`0.6x1.8` hitbox) without breaking recessed windows.
+    if floors >= 2 && j_bool(args, "stairs", true) {
+        let ix0 = x0 + 2;
+        let ix1 = x1 - 2;
+        let iz0 = z0 + 2;
+        let iz1 = z1 - 2;
+        let iw = ix1 - ix0 + 1;
+        let id_span = iz1 - iz0 + 1;
+        let ladder_e = world.palette.get_or_insert("ladder[facing=east]");
+        let tst_inv_w = world
+            .palette
+            .get_or_insert(&format!("{}[facing=west,half=top]", tst_p));
+        let tst_inv_n = world
+            .palette
+            .get_or_insert(&format!("{}[facing=north,half=top]", tst_p));
+
+        for fi in 0..floor_ys.len().saturating_sub(1) {
+            let fy = floor_ys[fi];
+            let next_fy = floor_ys[fi + 1];
+            if next_fy >= y1 {
+                continue;
+            }
+            let rise = next_fy - fy;
+            let clear_cap = y1;
+            if iw >= rise + 2 && id_span >= 2 {
+                // Straight flight along +X inside a recessed-window-safe lane opposite door_side
+                let base_sz = if door_side == "north" { iz1 } else { iz0 };
+                let shift = if fi % 2 == 1 && id_span >= 4 {
+                    if base_sz == iz0 { 2 } else { -2 }
+                } else {
+                    0
+                };
+                let sz = (base_sz + shift).clamp(iz0, iz1);
+                let u0 = ix0 + 1;
+                // Bottom approach clearance + floor support
+                if world.get_id(u0 - 1, fy, sz) == 0 {
+                    world.set_id(u0 - 1, fy, sz, trim);
+                }
+                for hy in (fy + 1)..=(fy + 3) {
+                    if hy < clear_cap {
+                        world.set_id(u0 - 1, hy, sz, 0);
+                    }
+                }
+                for s in 0..rise {
+                    let wx = u0 + s;
+                    let sy = fy + 1 + s;
+                    world.set_id(wx, sy, sz, tst_up_e);
+                    // Underside inverted stair stringer guarantees 6-connected structural support
+                    // (zero floating diagonal stair voxels!).
+                    if s > 0 {
+                        world.set_id(wx, sy - 1, sz, tst_inv_w);
+                    }
+                    for hy in (sy + 1)..=(sy + 3) {
+                        if hy < clear_cap {
+                            world.set_id(wx, hy, sz, 0);
+                        }
+                    }
+                    // Carve stairwell slot through upper floor slab (except the flush top tread itself)
+                    if sy < next_fy {
+                        world.set_id(wx, next_fy, sz, 0);
+                    }
+                }
+                // Top exit landing + clearance
+                let exit_x = u0 + rise;
+                if world.get_id(exit_x, next_fy, sz) == 0 {
+                    world.set_id(exit_x, next_fy, sz, trim);
+                }
+                for hy in (next_fy + 1)..=(next_fy + 2) {
+                    if hy < clear_cap {
+                        world.set_id(exit_x, hy, sz, 0);
+                    }
+                }
+                // Open-side safety balustrade on upper floor along the stairwell opening
+                let rz = if sz == iz0 { sz + 1 } else { sz - 1 };
+                if rz >= iz0 && rz <= iz1 {
+                    for s in 0..rise {
+                        let wx = u0 + s;
+                        if world.get_id(wx, next_fy, rz) != 0
+                            && next_fy + 1 < clear_cap
+                            && world.get_id(wx, next_fy + 1, rz) == 0
+                        {
+                            world.set_id(wx, next_fy + 1, rz, rail_id);
+                        }
+                    }
+                }
+            } else if id_span >= rise + 2 && iw >= 2 {
+                // Straight flight along +Z inside a recessed-window-safe lane opposite door_side
+                let base_sx = if door_side == "west" { ix1 } else { ix0 };
+                let shift = if fi % 2 == 1 && iw >= 4 {
+                    if base_sx == ix0 { 2 } else { -2 }
+                } else {
+                    0
+                };
+                let sx = (base_sx + shift).clamp(ix0, ix1);
+                let u0 = iz0 + 1;
+                if world.get_id(sx, fy, u0 - 1) == 0 {
+                    world.set_id(sx, fy, u0 - 1, trim);
+                }
+                for hy in (fy + 1)..=(fy + 3) {
+                    if hy < clear_cap {
+                        world.set_id(sx, hy, u0 - 1, 0);
+                    }
+                }
+                for s in 0..rise {
+                    let wz = u0 + s;
+                    let sy = fy + 1 + s;
+                    world.set_id(sx, sy, wz, tst_up_s);
+                    if s > 0 {
+                        world.set_id(sx, sy - 1, wz, tst_inv_n);
+                    }
+                    for hy in (sy + 1)..=(sy + 3) {
+                        if hy < clear_cap {
+                            world.set_id(sx, hy, wz, 0);
+                        }
+                    }
+                    if sy < next_fy {
+                        world.set_id(sx, next_fy, wz, 0);
+                    }
+                }
+                let exit_z = u0 + rise;
+                if world.get_id(sx, next_fy, exit_z) == 0 {
+                    world.set_id(sx, next_fy, exit_z, trim);
+                }
+                for hy in (next_fy + 1)..=(next_fy + 2) {
+                    if hy < clear_cap {
+                        world.set_id(sx, hy, exit_z, 0);
+                    }
+                }
+                let rx = if sx == ix0 { sx + 1 } else { sx - 1 };
+                if rx >= ix0 && rx <= ix1 {
+                    for s in 0..rise {
+                        let wz = u0 + s;
+                        if world.get_id(rx, next_fy, wz) != 0
+                            && next_fy + 1 < clear_cap
+                            && world.get_id(rx, next_fy + 1, wz) == 0
+                        {
+                            world.set_id(rx, next_fy + 1, wz, rail_id);
+                        }
+                    }
+                }
+            } else if x1 - x0 >= 4 && z1 - z0 >= 4 {
+                // Compact footprint fallback: vertical interior ladder mounted on a solid interior corner post
+                let lx = (x0 + 2).min(x1 - 1);
+                let lz = if door_side == "north" {
+                    (z1 - 2).max(z0 + 1)
+                } else {
+                    (z0 + 2).min(z1 - 1)
+                };
+                for wy in (fy + 1)..=next_fy {
+                    world.set_id(lx - 1, wy, lz, pil);
+                    world.set_id(lx, wy, lz, ladder_e);
+                }
+                for hy in (next_fy + 1)..=(next_fy + 2) {
+                    if hy < clear_cap {
+                        world.set_id(lx, hy, lz, 0);
+                        if lx + 1 < x1 {
+                            world.set_id(lx + 1, hy, lz, 0);
+                        }
+                    }
+                }
+                if lx + 1 < x1 && world.get_id(lx + 1, next_fy, lz) == 0 {
+                    world.set_id(lx + 1, next_fy, lz, trim);
                 }
             }
         }

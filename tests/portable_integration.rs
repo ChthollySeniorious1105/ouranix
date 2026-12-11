@@ -266,15 +266,13 @@ fn explicit_data_root_overrides_environment_and_disk_web_updates_are_live() {
 
 fn launcher_command(app: &Path, name: &str, arguments: &[&str]) -> Command {
     let suffix = if cfg!(windows) { "bat" } else { "sh" };
-    for launcher in ["start_ouranix", "start_ouranix_weak"] {
-        let filename = format!("{launcher}.{suffix}");
-        fs::copy(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(&filename),
-            app.join(filename),
-        )
-        .unwrap();
-    }
-    let script = app.join(format!("{name}.{suffix}"));
+    let filename = format!("{name}.{suffix}");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(&filename),
+        app.join(&filename),
+    )
+    .unwrap();
+    let script = app.join(&filename);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -305,7 +303,7 @@ fn isolate_launcher<'a>(command: &'a mut Command, cwd: &Path) -> &'a mut Command
         .env("OURANIX_NO_AUTO_MC_JAR", "1")
         .env("OURANIX_PORT", "7860")
         .env("OURANIX_TCP_PORT", "7861")
-        .env("OURANIX_PROFILE", "weak")
+        .env("OURANIX_PROFILE", "progressive")
         .env_remove("OURANIX_DATA_DIR")
         .env_remove("OURANIX_WEB_DIR")
         .env_remove("OURANIX_AUTH_TOKEN")
@@ -319,36 +317,62 @@ fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
     let app = binary.parent().unwrap();
     let cwd = workspace.0.join("unrelated caller");
     fs::create_dir_all(&cwd).unwrap();
-    for name in ["start_ouranix", "start_ouranix_weak"] {
-        let mut command = launcher_command(
-            app,
-            name,
-            &[
-                "--port",
-                "18760",
-                "--tcp-port",
-                "0",
-                "--profile",
-                "full",
-                "--data-dir",
-                "relative data",
-                "--web-dir",
-                "missing-web",
-                "--no-gpu",
-            ],
-        );
-        let output = isolate_launcher(&mut command, &cwd).output().unwrap();
-        let error = String::from_utf8_lossy(&output.stderr);
-        // Invalid configuration must not announce URLs or launch a browser.
-        assert_eq!(output.status.code(), Some(1), "{name}: {error}");
-        assert!(error.contains("Invalid --web-dir"), "{name}: {error}");
-        assert!(
-            !error.contains("cannot be used multiple times"),
-            "{name}: {error}"
-        );
-        assert!(!String::from_utf8_lossy(&output.stdout).contains("Ouranix Studio:"));
-        assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
-    }
+    let name = "start_ouranix";
+    let mut command = launcher_command(
+        app,
+        name,
+        &[
+            "--port",
+            "18760",
+            "--tcp-port",
+            "0",
+            "--profile",
+            "full",
+            "--data-dir",
+            "relative data",
+            "--web-dir",
+            "missing-web",
+            "--no-gpu",
+        ],
+    );
+    let output = isolate_launcher(&mut command, &cwd).output().unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    // Invalid configuration must not announce URLs or launch a browser.
+    assert_eq!(output.status.code(), Some(1), "{name}: {error}");
+    assert!(error.contains("Invalid --web-dir"), "{name}: {error}");
+    assert!(
+        !error.contains("cannot be used multiple times"),
+        "{name}: {error}"
+    );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("Ouranix Studio:"));
+    assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
+
+    // Retired `--profile weak` must fail fast with exit code 2 and migration guidance.
+    let retired = Command::new(&binary)
+        .args([
+            "serve",
+            "--port",
+            "0",
+            "--tcp-port",
+            "0",
+            "--profile",
+            "weak",
+            "--no-gpu",
+        ])
+        .current_dir(&cwd)
+        .env("OURANIX_NO_AUTO_MC_JAR", "1")
+        .output()
+        .unwrap();
+    let retired_err = String::from_utf8_lossy(&retired.stderr);
+    assert_eq!(
+        retired.status.code(),
+        Some(2),
+        "retired weak must exit 2: {retired_err}"
+    );
+    assert!(
+        retired_err.contains("410 Gone") && retired_err.contains("ouranix_weak"),
+        "expected migration guidance in stderr, got: {retired_err}"
+    );
 }
 
 #[test]
@@ -358,56 +382,55 @@ fn launchers_announce_bound_ports_and_final_profile_overrides() {
     let app = binary.parent().unwrap();
     let cwd = workspace.0.join("unrelated caller");
     fs::create_dir_all(&cwd).unwrap();
-    for name in ["start_ouranix", "start_ouranix_weak"] {
-        for equals in [false, true] {
-            let reservation = TcpListener::bind("127.0.0.1:0").unwrap();
-            let port = reservation.local_addr().unwrap().port();
-            let port_text = port.to_string();
-            let port_option = format!("--port={port}");
-            let args = if equals {
-                vec![
-                    "--port=1",
-                    port_option.as_str(),
-                    "--tcp-port=0",
-                    "--profile=full",
-                ]
-            } else {
-                vec![
-                    "--port",
-                    "1",
-                    "--port",
-                    port_text.as_str(),
-                    "--tcp-port",
-                    "0",
-                    "--profile",
-                    "full",
-                ]
-            };
-            let log_path = workspace.0.join(format!("{name}-{equals}.log"));
-            let log = fs::File::create(&log_path).unwrap();
-            let mut command = launcher_command(app, name, &args);
-            isolate_launcher(&mut command, &cwd)
-                .args(["--data-dir", "relative data", "--no-gpu"])
-                .stdout(log.try_clone().unwrap())
-                .stderr(log);
-            drop(reservation);
-            let mut server = Server(command.spawn().unwrap(), port);
-            let deadline = Instant::now() + Duration::from_secs(60);
-            let studio = format!("Ouranix Studio: http://127.0.0.1:{port}/");
-            loop {
-                let output = fs::read_to_string(&log_path).unwrap();
-                assert!(server.0.try_wait().unwrap().is_none(), "{name}: {output}");
-                if output.contains(&studio) {
-                    assert!(output.contains(&format!("Manual: http://127.0.0.1:{port}/manual")));
-                    assert!(output.contains(&format!("MCP (full): http://127.0.0.1:{port}/mcp")));
-                    assert!(output.contains("Pure-TCP: DISABLED"));
-                    assert!(!output.contains("http://127.0.0.1:7860/"));
-                    break;
-                }
-                assert!(Instant::now() < deadline, "{name}: {output}");
-                std::thread::sleep(Duration::from_millis(50));
+    let name = "start_ouranix";
+    for equals in [false, true] {
+        let reservation = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = reservation.local_addr().unwrap().port();
+        let port_text = port.to_string();
+        let port_option = format!("--port={port}");
+        let args = if equals {
+            vec![
+                "--port=1",
+                port_option.as_str(),
+                "--tcp-port=0",
+                "--profile=full",
+            ]
+        } else {
+            vec![
+                "--port",
+                "1",
+                "--port",
+                port_text.as_str(),
+                "--tcp-port",
+                "0",
+                "--profile",
+                "full",
+            ]
+        };
+        let log_path = workspace.0.join(format!("{name}-{equals}.log"));
+        let log = fs::File::create(&log_path).unwrap();
+        let mut command = launcher_command(app, name, &args);
+        isolate_launcher(&mut command, &cwd)
+            .args(["--data-dir", "relative data", "--no-gpu"])
+            .stdout(log.try_clone().unwrap())
+            .stderr(log);
+        drop(reservation);
+        let mut server = Server(command.spawn().unwrap(), port);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let studio = format!("Ouranix Studio: http://127.0.0.1:{port}/");
+        loop {
+            let output = fs::read_to_string(&log_path).unwrap();
+            assert!(server.0.try_wait().unwrap().is_none(), "{name}: {output}");
+            if output.contains(&studio) {
+                assert!(output.contains(&format!("Manual: http://127.0.0.1:{port}/manual")));
+                assert!(output.contains(&format!("MCP (full): http://127.0.0.1:{port}/mcp")));
+                assert!(output.contains("Pure-TCP: DISABLED"));
+                assert!(!output.contains("http://127.0.0.1:7860/"));
+                break;
             }
-            assert!(server.get("/").starts_with("HTTP/1.1 200"));
+            assert!(Instant::now() < deadline, "{name}: {output}");
+            std::thread::sleep(Duration::from_millis(50));
         }
+        assert!(server.get("/").starts_with("HTTP/1.1 200"));
     }
 }

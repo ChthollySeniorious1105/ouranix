@@ -197,6 +197,8 @@ Ouranix targets AI-agent developers, server admins, map makers, and technical bu
 
 ## Sponsors & Acknowledgements
 
+The 12 supporters below were early paid users of Ouranix. After the project transitioned to AGPL-3.0 open source, unconditional refunds were offered to all paid users; 1 user requested and received a refund, while the rest chose to keep their contributions as sponsorships. Thank you for your support.
+
 Special thanks to all 12 supporters who sponsored **Ouranix** on [Afdian (Chtholli)](https://ifdian.net/a/Chtholli?tab=sponsor) (full list in [`CONTRIBUTORS.md`](CONTRIBUTORS.md)):
 
 | Sponsor | Sponsor | Sponsor | Sponsor |

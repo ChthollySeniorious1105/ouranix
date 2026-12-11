@@ -6,6 +6,8 @@
 
 ## 爱发电赞助者名单（Afdian Sponsors）
 
+以下 12 位为 Ouranix 早期付费用户。项目转为 AGPL-3.0 开源后，已向全部付费用户无条件提供退款，1 人申请并已退款；其余用户选择保留，转为赞助，在此致谢。
+
 感谢以下所有在 [爱发电（Chtholli）](https://ifdian.net/a/Chtholli?tab=sponsor) 为本项目发电支持的赞助者（点击昵称可直达个人主页）：
 
 | # | 赞助者昵称 | 爱发电个人空间 |
@@ -31,5 +33,6 @@
 
 - [ChthollySeniorious1105](https://github.com/ChthollySeniorious1105)
 - [ItzArona](https://github.com/ItzArona)
+- [ItzPlana](https://github.com/ItzPlana)
 
 欢迎通过 Issue、PR 或文档改进加入贡献，详见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)。

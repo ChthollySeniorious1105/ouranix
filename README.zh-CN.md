@@ -197,6 +197,8 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 
 ## 鸣谢与赞助贡献者
 
+以下 12 位为 Ouranix 早期付费用户。项目转为 AGPL-3.0 开源后，已向全部付费用户无条件提供退款，1 人申请并已退款；其余用户选择保留，转为赞助，在此致谢。
+
 特别感谢以下在 [爱发电（Chtholli）](https://ifdian.net/a/Chtholli?tab=sponsor) 赞助支持过 **Ouranix** 的全部 12 位朋友（完整名单见 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)）：
 
 | 赞助者 | 赞助者 | 赞助者 | 赞助者 |

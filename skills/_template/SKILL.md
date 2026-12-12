@@ -34,5 +34,5 @@ description: Standalone Ouranix architectural specialization for <Style Name> Mi
 
 ## 5. 工具与验收建议
 
-- 主体构件写入建议带 `part_id`；`ouranix_eval_sculpt`（Rhai）、`set_blocks` 与 `build_structure` 可按需混用。
+- **原生工具优先**：建模、选块、叠图、做旧与导出优先直接调用原生 Ouranix MCP 工具与 `ouranix_eval_sculpt`（Rhai），不绕开引擎手写本地 Python 脚本；主体构件写入建议带 `part_id`。
 - 完工后运行 `ouranix_resolve_world` 与 `ouranix_inspect_region(mode="audit_craft", physical_only=true)` 清理物理缺陷，并从 3/4 鸟瞰、立面与 `1.62m` 人视视角核查效果。

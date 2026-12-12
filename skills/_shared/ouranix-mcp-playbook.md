@@ -21,17 +21,19 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
 
 ---
 
-## 二、三大构建路径分工
+## 二、原生工具优先与三大构建路径分工
 
-| 任务场景 | 常用工具路径 | 特点说明 |
+> **原生工具优先（Native-First）**：凡是原生 Ouranix MCP 工具与 `ouranix_eval_sculpt`（Rhai，400 万块/次，内置实时视口同步与原子 Undo）能完成的建模、选块色卡（`palette_sheet`）、参考图叠图与防镜像（`ref_compare`）、物理做旧（`masonry_coursing`/`weathering_causes`）、审图、审计与导出，**一律优先直接调用原生 Ouranix 工具**；**不要**用本地 Python 脚本重造轮子去手写体素、手搓 NBT/`.litematic`/`.schem`、自写 PIL 叠图或绕开引擎。仅当超大规模多阶段城邦文法确实超出单次 Rhai 表达范围时，再把 Python `OuranixCanvas → ouranix_apply_voxel_bin` 作为可选批处理通道。
+
+| 任务场景 | 推荐原生工具路径 | 特点说明 |
 | :--- | :--- | :--- |
-| **原创异形几何、曲线建筑、精准参数化建模** | **`ouranix_eval_sculpt`（Rhai，400 万块/次，原子 Undo）** | 内置 `mirror_x/z/xz`、`radial_set`、`repeat_linear`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、SDF（`sd_box`/`sd_sphere`/`sd_cylinder`/`sd_torus`/`sd_capsule`/`smin`/`smax`）、`surface_y`/`ground_down` 与可选 `subvoxel_scale=2\|4`、`part_id`、`auto_resolve`。不受预设边界限制。 |
-| **超大规模城邦、复杂算法文法、多阶段批处理** | **Python `OuranixCanvas` → `ouranix_apply_voxel_bin`** | 适合循环文法、大规模差异化街区与高吞吐批量写入；按模块分阶段 `flush(label=...)` 便于局部回滚与看图复核。 |
+| **原创异形几何、曲线建筑、精准参数化建模** | **`ouranix_eval_sculpt`（Rhai，400 万块/次，原子 Undo）** | 首选可编程几何路径：内置 `mirror_x/z/xz`、`radial_set`、`repeat_linear`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、SDF（`sd_box`/`sd_sphere`/`sd_cylinder`/`sd_torus`/`sd_capsule`/`smin`/`smax`）、`surface_y`/`ground_down` 与可选 `subvoxel_scale=2\|4`、`part_id`、`auto_resolve`。不受预设边界限制。 |
 | **山脉、峡谷、悬崖、河道、浮空岛** | **`sculpt_terrain` → `erode_terrain` → `terrain_brush` / `sky_island`** | GPU 水力侵蚀出自然山脊与沟壑；配 `query_surface` 获取精确贴地高程。 |
 | **拱桥、飞扶壁、渡槽、盘山路、巨龙** | **`sculpt_curve`（`bezier`/`catmull_rom`/`catenary`/`helix` + `loft_bounds`）** | 支持渐变半径、自定义截面放样与自动桥墩。 |
 | **斜向房屋、倾斜屋顶、折线城墙** | **`build_rotated`（任意 `yaw/pitch/roll`，`watertight=true`）** | 快速旋转已建结构或参数体块，减少漏缝针孔。 |
-| **常见标准构件提速（屋顶/拱顶/室内/树木/风化）** | **`build_structure` / `scatter_forest` / `replace_blocks` / `set_biome` / `set_block_entity`** | 可作快速起型或与 Rhai / `set_blocks` 混用；`replace_blocks` 支持 `only_exposed=true`、3D 噪声结块与保留楼梯/半砖朝向。 |
+| **常见标准构件提速（屋顶/拱顶/室内/树木/风化）** | **`build_structure` / `scatter_forest` / `replace_blocks` / `set_biome` / `set_block_entity`** | 可作快速起型或与 Rhai / `set_blocks` 混用；`replace_blocks` 支持物理做旧（`weathering_causes`）、水平错缝砌筑（`masonry_coursing`、`max_cluster_run`、`base_field_ratio`）与保留楼梯/半砖朝向。 |
 | **局部精修与地图画** | **`set_blocks`（`plane="xz"\|"xy"\|"zy"`）/ `fill_box` / `replace_blocks` / `undo` / `build_mapart`** | 局部小改可直接点绘或按 `part_id` 替换，无需推倒重来。 |
+| **【备选】超大规模城邦多阶段批处理** | **Python `OuranixCanvas` → `ouranix_apply_voxel_bin`** | 仅在超大规模循环文法/多阶段批处理超出单次 Rhai 范围时选用；按模块分阶段 `flush(label=...)` 保持可回滚与实时同步。 |
 
 **推荐视觉核验节奏**（按场景复杂度灵活增减）：地形定型后、主骨架落定后、细部与屋顶展开后各拍图复查一次，发现比例或穿模问题及时 `ouranix_undo` 或局部精修。
 
@@ -49,9 +51,9 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
 | **6. 精细点绘、垂直立面蓝图与子体素** | `set_blocks`（`origin`+`legend`+`layers` + `plane="xz"\|"xy"\|"zy"` + `subvoxel_scale: 2\|4`）+ `fill_box` + `set_block_entity` | `plane="xy"|"zy"` 适合竖向直绘立面；`subvoxel_scale: 2\|4` 将每 `1³` 格的 `2³`/`4³` 占位按主材质 IoU 编译为**单个**合法原版方块状态，适合同材质拱券、石雕与倒角（1~2 格多材质薄构件如小建筑翼角建议直接写明确方块状态）。 |
 | **7. 材质探索与共性参考** | `list_mod_blocks` / `template(action="study_cluster"\|"perturb_prompt"\|"study_library_cluster"\|"seed_starter_library")` | `perturb_prompt` 默认开启词块微扰（需严格按原词执行时传 `perturb_prompt=false`）；`study_cluster` 汇总多个样本的 `shared_invariants` 与 `variation_axes` 供参考。 |
 | **8. 资产库小品复用** | `template(action="search"\|"preview"\|"paste"\|"snap"\|"scatter"\|"save"\|"export_pack")` | 适合复用树木、路灯、摊位等小品（`scatter` 搭 3+ 变体与随机旋转、`palette_remap` 统一色板）；主角地标建议定制雕刻。 |
-| **9. 表层风化与 CIELAB 渐变** | `replace_blocks` | `solve_palette_only=true` 可实时解算当前资源包下的 CIELAB 色带；大面渐变可用 `macro_painting=true`；生存向建筑传 `exclude_gravity=true` 避开受重力方块。 |
+| **9. 物理做旧、错缝砌筑与 CIELAB 渐变** | `replace_blocks` | 原生支持 `masonry_coursing`（水平错缝分段 + `max_cluster_run` + `base_field_ratio`）与 `weathering_causes`（`damp_base`/`window_drip`/`eave_shadow`/`corner_wear`/`all`）；`solve_palette_only=true` 实时解算当前图集 CIELAB 色带；生存向传 `exclude_gravity=true`。 |
 | **10. 地图画 / 群系 / 导入改图** | `build_mapart` / `set_biome` / `import_world` → `survey_map` → `get_annotations` → `resolve_annotation` | 改图先读 Studio 3D 标注与高程，改完标记解决。 |
-| **11. 视觉验收、审计与拍片** | `capture_camera(preset=..., quality="vanilla"\|"cinematic", include_audit=true, async_job=true)` + `inspect_region(mode="audit_craft", physical_only=..., include_preview=true, preview_mode="vanilla"\|"parts_color")` | 支持审计与截图绑定同一世界快照；日常可交替查看 `vanilla`（真色）与 `cinematic`（光影）；只需硬物理门禁（防浮空/重力/漏水/可达性）时传 `physical_only=true`；异步录视频用 `async_job=true` + 轮询 `studio_status`。 |
+| **11. 视觉色卡、参考叠图、游线审图与审计** | `capture_camera(preset="palette_sheet"\|"ref_compare"\|"walkthrough_3pt"\|"bay_corner_sample"\|"multiscale"\|..., quality="vanilla"\|"cinematic", include_audit=true, async_job=true)` + `inspect_region(mode="audit_craft", physical_only=..., include_preview=true)` | `palette_sheet` 实时拼图集色卡；`ref_compare` 同机位并排/叠加 + `landmarks` 防镜像；`walkthrough_3pt` 1.62m 三点游线；`bay_corner_sample` 单开间+转角打样；只需物理门禁传 `physical_only=true`；异步录视频用 `async_job=true` + 轮询 `studio_status`。 |
 | **12. MC 多版本与模组块** | `new_world(mc_version=..., mod_loader=...)` / `set_mc_version(convert_existing=true)` / `import_mod` → `list_mods` → `list_mod_blocks` → `capture_camera(preset="render_block_states")` | 支持 NeoForge / Fabric / Quilt / Forge；使用未知模组块前先用 `render_block_states` 核验贴图与 `MISSING` 状态。 |
 | **13. 严格按需扩展能力（展示实体 / 自定义头颅 / 自绘资源包）** | `spawn_display_entities` / `set_block_entity(player_head, ...)` / `import_mod(action="paint_resource_pack"\|"paint_block_texture")` | **未获用户明确授权禁止（MUST NOT）启用自定义头颅或自绘材质包**（生存模式下同样禁止未授权展示实体；获准后头颅需自绘 `faces`+`hat_faces` 或外部 64×64 PNG / HeadDB 哈希；资源包传 `filename=""` 可恢复纯原版 16×）。 |
 | **14. 中式比例与气密导出** | `chinese_column_grid` + `east_asian_roof` / `cruciform_xieshan` → `audit_chinese` / `audit_enclosure` → `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → `save_world` → `export_world` / `_litematic` / `_schem` | 中式檐厚宜随跨度缩放：小品（`<=14`）`0.5~1.5` 格薄檐（`double_rafter=false`）；中型（`15~26`）`1.5~2.5` 格单椽；大殿（`>=28`）可启用五层重椽（`2.5~4` 格）。也可直接用 `eval_sculpt` 手写屋面曲线。 |

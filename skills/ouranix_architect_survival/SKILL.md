@@ -42,13 +42,14 @@ description: >-
    - 遇到历史流派、真实地标或陌生题材，如环境支持联网搜索，开工前查阅真实比例与实景资料往往比套经验数值更准。
    - 不确定参数时调 `ouranix_discover_tools(tool=..., kind|action=...)` 查看精简 schema 与示例；主体建筑写入建议携带 `part_id` 便于局部返修与部件视图隔离（写操作同时支持 `op_id` 幂等、`dry_run: true` 预演与 `expected_revision`）。
 
-1. **自由组合三大构建路径**（完整参数路由见 [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md)）：
-   - **可编程几何（`ouranix_eval_sculpt`，Rhai）**：内置 `mirror_x/z/xz`、`radial_set`、`repeat_linear`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、SDF（`sd_box/sphere/cylinder/torus/capsule`、`smin`/`smax`）、`surface_y`/`ground_down`，支持 `part_id`、`replace_part`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`。不满意预制形态时直接用代码雕刻即可；超大规模程序化群落可配合 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) 分段 `flush`。
+1. **原生 Ouranix 工具优先，自由组合构建路径**（完整参数路由见 [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md)）：
+   - **原生工具优先原则**：建模、选块色卡（`palette_sheet`）、参考图叠图（`ref_compare`）、物理做旧（`masonry_coursing`/`weathering_causes`）、审图与导出**一律优先直接调用原生 Ouranix MCP 工具**（复杂自定义几何写 `ouranix_eval_sculpt` Rhai）；不要在本地手写 Python 重造轮子去搓体素/NBT/`.litematic`/叠图脚本。仅在超大规模程序化群落超出单次 Rhai 范围时，才将 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) 作为可选批处理备选。
+   - **可编程几何（`ouranix_eval_sculpt`，Rhai）**：内置 `mirror_x/z/xz`、`radial_set`、`repeat_linear`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、SDF（`sd_box/sphere/cylinder/torus/capsule`、`smin`/`smax`）、`surface_y`/`ground_down`，支持 `part_id`、`replace_part`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`。不满意预制形态时直接用 Rhai 雕刻即可。
    - **可选参数化提速构件（`ouranix_build_structure` / 地形 / 曲线 / 旋转）**：
      - 地形与坡地接地：`survey_map(include_constraints=true)`、`sculpt_terrain` / `erode_terrain` / `terrain_brush` / `sky_island`，坡地可按需用 `site_grounding` 或手工做嵌土/退台/拱券底层/吊脚斜撑；
      - 大建筑与常见结构：`macro_massing` / `cga_facade` / `multi_wing_roof` / `urban_parcel_fabric`、`parametric_roof` / `parametric_vault`、`interior_structure(furnish=true, room_type|story_rooms=...)`、`build_rotated`、`sculpt_curve(loft_bounds=...)`、`tree` / `garden_rock` / `waterfall` / `garden_path` / `garden_bridge`、`scatter_forest`；
      - 中式飞檐参考比例：小体量（柱高 `4~6`、短跨 `<=14`）宜用 `0.5~1.5` 格薄檐（`double_rafter=false`）；中型（`15~26`）用 `1.5~2.5` 格单椽；宏伟大殿（`>=28`）可用五层重椽（`2.5~4` 格）。`east_asian_roof` / `chinese_column_grid` 与 `audit_chinese` 均作辅助工具，视觉比例优先；封闭漏缝可用 `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` 局部补封。
-   - **表层风化与共性参考**：生存向风化用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`；需要跨范例参考结构共性时可选用 `ouranix_template(action="study_cluster"|"perturb_prompt")`，要求严格字面执行传 `perturb_prompt=false`。
+   - **表层风化与共性参考**：生存向做旧优先用 `replace_blocks(exclude_gravity=true, masonry_coursing=true, weathering_causes=["all"])` 或 `gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite"`；需要跨范例参考结构共性时可选用 `ouranix_template(action="study_cluster"|"perturb_prompt")`，要求严格字面执行传 `perturb_prompt=false`。
 
 2. **边建边看与原版着色器核色**：
    - 建议在地形定型、主骨架落地、立面屋顶细化等节点调 `ouranix_capture_camera`（显式传入 `cam` 与 `look_at`）看图纠偏，交替用 `quality="vanilla", time_of_day="day"`（核真色）与 `quality="cinematic"`（看光影氛围）。

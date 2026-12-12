@@ -60,8 +60,8 @@ description: >-
    - **自定义 3D 头颅（未授权禁止）**：未获用户明确要求头颅装饰时，**禁止（MUST NOT）**放置 `player_head` / `player_wall_head`；获准后自行绘制底壳 `faces` + 立体浮雕外层 `hat_faces`（或导入外部 64×64 PNG / HeadDB 哈希），配 `preview=true` 验质。
    - **AI 自绘材质包（未授权禁止）**：未获用户明确许可“自绘材质包/方块贴图”时，**禁止（MUST NOT）**调用 `ouranix_import_mod(action="paint_resource_pack"|"paint_block_texture")`（传 `filename=""` 可恢复原版 16×）。
 
-5. **可编程几何与工程注意事项**：
-   - 自由曲面、螺旋尖塔、异形拱肋、旋转穹顶与 SDF 融合推荐直接用 `ouranix_eval_sculpt`（内置 `mirror_x/z/xz`、`radial_set`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、`sd_*`、`smin`/`smax`，支持 `part_id`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`）；也可自由搭配 `macro_massing` / `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve` / `OuranixCanvas`。
+5. **原生工具优先、可编程几何与工程注意事项**：
+   - **原生工具优先**：选块（`capture_camera(preset="palette_sheet")`）、参考图叠图（`preset="ref_compare"`）、渐变/物理做旧（`replace_blocks`）、自定义曲面/螺旋尖塔/旋转穹顶与 SDF 融合**一律优先调用原生 Ouranix MCP 工具与 `ouranix_eval_sculpt`（Rhai，内置 `mirror_x/z/xz`、`radial_set`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、`sd_*`、`smin`/`smax`，支持 `part_id`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`）**，不要手写本地 Python 脚本重造体素/导出器/叠图工具；也可搭配 `macro_massing` / `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve`，仅超大规模批处理时再选用 `OuranixCanvas`。
    - **物理与验收**：半砖上放蜡烛/花盆/灯笼时用 `[type=top]` 防悬空 `0.5` 格；模组块先 `list_mod_blocks` + `render_block_states` 预览；只看物理安全门禁传 `inspect_region(mode="audit_craft", physical_only=true)`。若故意设计的悬空艺术造型被阻断误报，必须先自审 `>= 2` 张多视图渲染，仅能调 `inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 交由用户在 Studio 签发 `approval_token` 放行，**禁止（MUST NOT）**模型自批。
    - **中式飞檐参考比例**：小体量（短跨 `<=14`）`0.5~1.5` 格薄檐（`double_rafter=false`），中型（`15~26`）`1.5~2.5` 格单椽，大殿（`>=28`）`2.5~4` 格五层重椽；屋面大瓦保持同窑口层次，CIELAB 渐变多用于墙体/台基/山石。
    - **版本、存档与停止规则**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），**禁止（MUST NOT）**臆造不存在的方块 ID，未获明确要求**禁止**调用 `patch_world_dir` 原地改写存档；用户要求停止或直接导出时立即保存并导出。

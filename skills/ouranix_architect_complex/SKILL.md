@@ -38,7 +38,8 @@ description: >-
 
 ## 规划与工程要点
 
-0. **真实案例调研与工具参数查询**：
+0. **原生工具优先、真实案例调研与工具参数查询**：
+   - **原生工具优先**：规划、选块色卡（`palette_sheet`）、参考图叠图（`ref_compare`）、1.62m 游线审图（`walkthrough_3pt`）、物理做旧（`masonry_coursing`/`weathering_causes`）、建模与导出**一律优先调用原生 Ouranix MCP 工具与 `ouranix_eval_sculpt`（Rhai）**，不要用本地 Python 重造体素/NBT/`.litematic`/叠图轮子；仅当超大规模城邦多阶段批处理超出单次 Rhai 表达范围时，再选用 `OuranixCanvas → ouranix_apply_voxel_bin`。
    - 规划古镇、宫殿群、中世纪城镇、维多利亚街区、校园或特定地域建筑群时，如环境支持联网搜索，开工前查阅对应实景平面与街巷照片往往最准确。
    - 不确定参数时先调 `ouranix_discover_tools(tool=..., kind|action=...)`；核心建筑、桥梁与配楼组建议携带清晰 `part_id` 方便隔离与局部替换（写操作支持 `op_id` / `dry_run: true` / `expected_revision`）。
 

@@ -367,9 +367,8 @@
   }
   .ore-code-wrap pre {
     margin: 0; font-family: var(--font-mono); font-size: 12.5px; color: #B7F4A2;
-    line-height: 1.55; white-space: pre; padding-right: 78px;
+    line-height: 1.55; white-space: pre;
   }
-  .ore-copy-float { position: absolute; top: 8px; right: 8px; }
 
   /* Checklist Checkbox */
   .ore-check-row {
@@ -644,7 +643,6 @@
               下载 <code>Ouranix-v1.8.0-macos-universal.zip</code> 解压双击 <code>ouranix</code>。苹果门卫提示「无法验证开发者」时，在解压目录打开终端粘贴下面这行一次解封：
             </p>
             <div class="ore-code-wrap">
-              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy="xattr -dr com.apple.quarantine . && chmod +x ./ouranix && ./ouranix" type="button">复制</button>
               <pre>xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix &amp;&amp; ./ouranix</pre>
             </div>
           </div>
@@ -752,14 +750,13 @@
             在 Ouranix 解压目录打开 PowerShell（或 macOS/Linux 终端），粘贴下面这行回车，屏幕上会列出 <code>1 Codex / 2 Claude Code / 3 OpenCode / 4 Antigravity / 5 Pi / 6 Oh My Pi</code>，敲对应数字回车就全自动接好，<strong>接完重启一下你的 AI 客户端</strong>让它重新读配置：
           </p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe connect" type="button">复制 Win</button>
             <pre>.\ouranix.exe connect        # Windows PowerShell
 ./ouranix connect            # macOS / Linux</pre>
           </div>
         </div>
 
         <div class="ore-well">
-          <div class="ore-h2">方案 B（手动党 / Cursor / Windsurf / VS Code / Claude Desktop）：点你的客户端一键复制</div>
+          <div class="ore-h2">方案 B（手动党 / Cursor / Windsurf / VS Code / Claude Desktop）：点你的客户端查看配置</div>
           <div class="ore-tab-bar" id="client-tabs">
             <button class="ore-btn ore-btn-dark ore-btn-sm ore-btn-active" data-client="cursor" type="button">Antigravity / Cursor / Windsurf / Trae</button>
             <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="claude" type="button">Claude Code</button>
@@ -772,7 +769,6 @@
           </div>
           <div id="client-path" style="font-size: 12.5px; color: var(--ore-gold-top); font-family: var(--font-mono); margin-bottom: 6px;"></div>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" id="btn-copy-client" type="button">一键复制</button>
             <pre id="client-code"></pre>
           </div>
           <div class="ore-alert ore-alert-danger" style="margin-bottom: 0;">
@@ -1042,7 +1038,6 @@
             如果你能 SSH 连上那台远程机器，<strong>压根不需要开什么 <code>--allow-remote</code>，也不用管 Token、Cookie 和防火墙端口</strong>。远程机器上老老实实只绑本机启动（没独显就补个 <code>--no-gpu</code>），然后在你自己手边的笔记本终端里敲一行 SSH 端口转发：
           </p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" data-copy="ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip" type="button">复制隧道</button>
             <pre># 1. 远程服务器上启动（无头不弹窗，没显卡加 --no-gpu）：
 ./ouranix serve --no-browser
 
@@ -1060,7 +1055,6 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
             确实需要给局域网室友、平板浏览器或者 WireGuard / Tailscale 内网里的另一台电脑直连？那就必须显式带上 <code>--allow-remote</code> 与 <code>--auth-token</code>（或者环境变量 <code>OURANIX_AUTH_TOKEN</code>）。<strong>令人安心的是，就算你手滑忘了设口令，程序也坚决拒绝裸奔</strong>——它会在启动时现场随机吐出一串 32 位十六进制一次性口令印在黑框里，没带口令谁也别想碰你的世界。
           </p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy="./ouranix serve --allow-remote --auth-token &quot;换一串你自己编的长随机口令&quot;" type="button">复制直连</button>
             <pre># 1. 局域网 / Tailscale / WireGuard 直连（省略 --host 时自动监听 0.0.0.0）：
 ./ouranix serve --allow-remote --auth-token "换一串你自己编的长随机口令"
 
@@ -1075,16 +1069,6 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
                 把客户端里的地址换成远程 URL，并在请求头里带上 <code>Authorization: Bearer 你的口令</code>（或 <code>X-Ouranix-Token: 你的口令</code>）。如果用远程 Pure-TCP <code>:7861</code>，它<strong>不自带 TLS 加密</strong>，请务必套在 Tailscale / WireGuard / SSH 隧道里并传 <code>--token</code>。
               </p>
               <div class="ore-code-wrap" style="margin-bottom:0;">
-                <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy='{
-  "mcpServers": {
-    "ouranix": {
-      "url": "https://你的域名或IP/mcp",
-      "headers": {
-        "Authorization": "Bearer 你的口令"
-      }
-    }
-  }
-}' type="button">复制</button>
                 <pre>{
   "mcpServers": {
     "ouranix": {
@@ -1104,7 +1088,6 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
                 <strong>千万别往网址后面硬拼 <code>?token=你的口令</code>！</strong>那招会把长期口令写进浏览器历史和代理日志，早在 v1.6.6 就被砍掉，现在拼上去直接吃 <code>401 QUERY_TOKEN_REMOVED</code>。正经做法是用下面一行先换张 60 秒一次性 <code>code</code>，浏览器打开 <code>http://服务器IP:7860/?code=拿到的code</code>，程序自动写进 <code>HttpOnly</code> Cookie 并把地址栏抹干净：
               </p>
               <div class="ore-code-wrap" style="margin-bottom:0;">
-                <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy='curl -X POST http://服务器IP:7860/api/auth/exchange -H "Authorization: Bearer 你的口令"' type="button">复制</button>
                 <pre>curl -X POST http://服务器IP:7860/api/auth/exchange \
   -H "Authorization: Bearer 你的口令"
 # 拿到返回里的 code 后，浏览器打开：
@@ -1146,7 +1129,6 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
           <div class="ore-faq-a">
             90% 的情况是你不小心双击了两次 <code>ouranix.exe</code>，任务栏或后台已经藏着一个老黑框在占着坑。先把重复的进程关干净；如果你确实要双开，或者本机别的软件（比如 Gradio 网页）正占着 7860，用命令行换一对不打架的端口启动就行（<strong>注意别把 HTTP 端口改成 7861</strong>，7861 是留给 Pure-TCP 用的，自己撞自己会很尴尬）：
             <div class="ore-code-wrap">
-              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe serve --port 7870 --tcp-port 7871" type="button">复制</button>
               <pre>.\ouranix.exe serve --port 7870 --tcp-port 7871</pre>
             </div>
             改完后记得把 AI 客户端里的地址同步改成 <code>http://127.0.0.1:7870/mcp</code>。
@@ -1160,7 +1142,6 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
           <div class="ore-faq-a">
             不用砸电脑，也不用满世界找上古驱动。启动时多加一个 <code>--no-gpu</code>，引擎会乖乖切成多核纯 CPU 计算和渲染，除了拍 4K 光影大片稍微慢几秒之外，所有建模、审计、导出功能一个不少：
             <div class="ore-code-wrap">
-              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe --no-gpu" type="button">复制</button>
               <pre>.\ouranix.exe --no-gpu</pre>
             </div>
           </div>
@@ -1182,7 +1163,6 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
           <div class="ore-faq-a">
             拍静态图和 3D 预览不需要它，只有导出 MP4 环绕/生长视频才需要你本机装一个 <code>ffmpeg</code>。装完重启黑框即可：
             <div class="ore-code-wrap">
-              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy="winget install Gyan.FFmpeg" type="button">复制 Win</button>
               <pre>winget install Gyan.FFmpeg    # Windows
 brew install ffmpeg           # macOS
 sudo apt install ffmpeg       # Ubuntu / Debian</pre>
@@ -1197,7 +1177,6 @@ sudo apt install ffmpeg       # Ubuntu / Debian</pre>
           <div class="ore-faq-a">
             <strong>不会删你的旧工程！</strong>先把正在跑的黑框关掉，在解压目录终端跑一行 <code>update</code>，它会自动查 GitHub 官方最新版、核对 SHA-256，而且必须你亲手敲 <code>Y</code> 回车才会下载替换（敲 <code>N</code> 直接取消）。如果直连 GitHub 慢，提前在终端设一行代理 <code>$env:HTTPS_PROXY="http://127.0.0.1:7890"</code>（macOS/Linux 用 <code>export HTTPS_PROXY=...</code>）再跑即可。万一更新到一半断电导致原程序名字不见了，别慌——把目录里留下的非空 <code>.ouranix-previous-*.exe</code> 改回 <code>ouranix.exe</code> 就能原地复活；想顺手更新最新 13 套 Skill 时，去 Release 下最新的 <code>Ouranix-vX.Y.Z-Skills-All.zip</code> 覆盖进 AI 的 <code>skills/</code> 目录就行：
             <div class="ore-code-wrap">
-              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe update" type="button">复制 Win</button>
               <pre>.\ouranix.exe update          # Windows PowerShell
 ./ouranix update              # macOS / Linux</pre>
             </div>
@@ -1221,7 +1200,6 @@ sudo apt install ffmpeg       # Ubuntu / Debian</pre>
             先试安全模式开机（自动跳过第三方 Mod 和异常旧会话）：<code>.\ouranix.exe serve --safe-mode</code>。<br/>
             如果还是要进 <strong>QQ 交流群 <code>1134551346</code></strong> 或 GitHub Issues 摇人，请先跑下面这两条命令里的任意一条——<code>doctor</code> 会帮你把端口、显卡、贴图、<code>ffmpeg</code> 一次性体检完；<code>diag</code> 会吐出一个自动打码脱敏的 <code>diag.zip</code>（里面绝不带你的密钥和私人建筑方块），直接把压缩包往群里一丢，能把隔空猜谜的时间从五个地质年代压缩到两分钟：
             <div class="ore-code-wrap">
-              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe doctor" type="button">复制 doctor</button>
               <pre>.\ouranix.exe doctor          # 一键环境体检
 .\ouranix.exe diag            # 导出脱敏诊断包 diag.zip 发群/提 Issue</pre>
             </div>
@@ -1415,9 +1393,6 @@ sudo apt install ffmpeg       # Ubuntu / Debian</pre>
   }
   document.querySelectorAll("#client-tabs button").forEach(b => {
     b.addEventListener("click", () => renderClient(b.dataset.client));
-  });
-  document.getElementById("btn-copy-client").addEventListener("click", () => {
-    copyText(CLIENTS[curClient].code, "配置已复制！粘完记得重启 AI 客户端");
   });
   renderClient("cursor");
 

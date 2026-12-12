@@ -51,6 +51,10 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
                                     let cv = world.palette.vis(cand);
                                     if cv.is_full_cube
                                         || cv.is_water
+                                        || (cv.shape == BlockShape::FullCube
+                                            && !cv.transparent
+                                            && cv.baked_model.is_none()
+                                            && cv.base_name.ends_with("_leaves"))
                                         || matches!(
                                             cv.shape,
                                             BlockShape::SlabBottom

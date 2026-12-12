@@ -350,6 +350,9 @@ fn trace_shadow(
             {
                 return 0.58;
             }
+            if v.shape == BlockShape::FullCube && !v.transparent && !v.is_water {
+                return 0.72;
+            }
         }
     }
     1.0

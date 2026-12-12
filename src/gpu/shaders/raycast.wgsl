@@ -269,6 +269,10 @@ fn trace_shadow(o: vec3<f32>, sun: vec3<f32>, max_d: f32) -> f32 {
             if ((v.flags & 8u) != 0u || (v.flags & 128u) != 0u || sh_id == 1u || sh_id == 2u || sh_id == 3u) {
                 return 0.58;
             }
+            if ((v.flags & 4u) == 0u && (v.flags & 1u) == 0u && sh_id == 0u) {
+                // Alpha-cutout full cubes (leaves, grates) cast softer dappled shadow!
+                return 0.72;
+            }
         }
     }
     return 1.0;
@@ -1278,12 +1282,11 @@ fn trace_shadow_trans(o: vec3<f32>, dir: vec3<f32>, max_d: f32) -> f32 {
             let v = palette[id];
             let sh_id = (v.tile_b_shape >> 16u) & 255u;
             let is_water = (v.flags & 4u) != 0u;
-            let is_trans = (v.flags & 1u) != 0u;
             if ((v.flags & 8u) != 0u || (v.flags & 128u) != 0u || sh_id == 1u || sh_id == 2u || sh_id == 3u) {
                 return 0.0;
             }
-            if (is_trans && !is_water && sh_id == 0u) {
-                // Dappled partial shadow through leaves & stained glass!
+            if (!is_water && sh_id == 0u) {
+                // Dappled partial shadow through leaves, grates & stained glass!
                 trans = trans * 0.58;
             }
         }

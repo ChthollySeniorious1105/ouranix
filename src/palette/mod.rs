@@ -293,6 +293,88 @@ impl Palette {
         pal
     }
 
+    /// Vanilla `FullCube` blocks that render in the alpha-cutout opaque pass (`transparent == false`)
+    /// yet have cutout holes or non-occluding silhouettes and therefore must NEVER cull adjacent faces.
+    #[inline]
+    pub(super) fn is_non_occluding_vanilla_cube(base: &str) -> bool {
+        base.ends_with("_leaves")
+            || base.ends_with("copper_grate")
+            || matches!(
+                base,
+                "spawner"
+                    | "trial_spawner"
+                    | "vault"
+                    | "mangrove_roots"
+                    | "scaffolding"
+                    | "slime_block"
+                    | "honey_block"
+                    | "barrier"
+                    | "structure_void"
+                    | "light"
+                    | "pale_hanging_moss"
+                    | "sculk_vein"
+                    | "resin_clump"
+                    | "frogspawn"
+                    | "tripwire"
+                    | "tripwire_hook"
+                    | "red_mushroom"
+                    | "brown_mushroom"
+                    | "azalea"
+                    | "flowering_azalea"
+            )
+    }
+
+    /// Inspect the live atlas RGBA buffer to detect whether `tile` contains any transparent/cutout
+    /// pixel (`alpha < 245`), so Mojang `client.jar` or custom resource-pack cutout cubes never cull neighbors.
+    pub(super) fn tile_has_cutout_alpha(&self, tile: u16) -> bool {
+        let cols = self.grid_cols as usize;
+        let tpx = self.tile_px as usize;
+        let atlas_px = self.atlas_px as usize;
+        if cols == 0 || tpx == 0 || atlas_px == 0 {
+            return false;
+        }
+        let needed = match atlas_px
+            .checked_mul(atlas_px)
+            .and_then(|n| n.checked_mul(4))
+        {
+            Some(n) => n,
+            None => return false,
+        };
+        if self.atlas_rgba.len() < needed {
+            return false;
+        }
+        let ti = tile as usize;
+        let tx = (ti % cols) * tpx;
+        let ty = (ti / cols) * tpx;
+        if tx + tpx > atlas_px || ty + tpx > atlas_px {
+            return false;
+        }
+        let rgba = self.atlas_rgba.as_slice();
+        for py in ty..(ty + tpx) {
+            let row = py * atlas_px;
+            for px in tx..(tx + tpx) {
+                if rgba[(row + px) * 4 + 3] < 245 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[inline]
+    pub(super) fn block_has_cutout_tiles(&self, top: u16, side: u16, bottom: u16) -> bool {
+        if self.tile_has_cutout_alpha(top) {
+            return true;
+        }
+        if side != top && self.tile_has_cutout_alpha(side) {
+            return true;
+        }
+        if bottom != top && bottom != side && self.tile_has_cutout_alpha(bottom) {
+            return true;
+        }
+        false
+    }
+
     fn is_valid_mc_block(&self, name: &str) -> bool {
         if !self.valid_blocks.is_empty() {
             self.valid_blocks.contains(name)
@@ -1237,6 +1319,8 @@ impl Palette {
                     || (matches!(shape, BlockShape::EndRod { .. }) && !is_lightning)
                     || base.contains("beacon")
                     || base == "conduit");
+            let has_cutout = Self::is_non_occluding_vanilla_cube(&base)
+                || self.block_has_cutout_tiles(e.top, e.side, e.bottom);
             BlockVisual {
                 full_spec: full.clone(),
                 base_name: base.clone(),
@@ -1252,7 +1336,7 @@ impl Palette {
                 is_full_cube: shape == BlockShape::FullCube
                     && !transparent
                     && baked_model.is_none()
-                    && !base.ends_with("copper_grate"),
+                    && !has_cutout,
                 baked_model,
                 live_mod_conn: None,
             }
@@ -1272,6 +1356,7 @@ impl Palette {
                     shape,
                     BlockShape::EndRod { .. } | BlockShape::Torch | BlockShape::WallTorch { .. }
                 );
+            let has_cutout = Self::is_non_occluding_vanilla_cube(&base);
             BlockVisual {
                 full_spec: full.clone(),
                 base_name: base.clone(),
@@ -1284,7 +1369,7 @@ impl Palette {
                 is_water: base == "water",
                 is_waterlogged,
                 shape,
-                is_full_cube: shape == BlockShape::FullCube && !transparent,
+                is_full_cube: shape == BlockShape::FullCube && !transparent && !has_cutout,
                 baked_model: None,
                 live_mod_conn: None,
             }

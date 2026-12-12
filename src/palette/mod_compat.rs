@@ -136,6 +136,41 @@ impl Palette {
             .get("stone_bricks")
             .map(|f| (f.side, f.rgb))
             .unwrap_or((0, [150, 150, 150]));
+        // Snapshot atlas params so we can re-check live cutout alpha on vanilla blocks after hot-reloading client.jar / resource packs
+        let grid_cols = self.grid_cols as usize;
+        let tile_px = self.tile_px as usize;
+        let atlas_px = self.atlas_px as usize;
+        let atlas_rgba = Arc::clone(&self.atlas_rgba);
+        let tile_has_cutout = |tile: u16| -> bool {
+            if grid_cols == 0 || tile_px == 0 || atlas_px == 0 {
+                return false;
+            }
+            let Some(needed) = atlas_px
+                .checked_mul(atlas_px)
+                .and_then(|n| n.checked_mul(4))
+            else {
+                return false;
+            };
+            if atlas_rgba.len() < needed {
+                return false;
+            }
+            let ti = tile as usize;
+            let tx = (ti % grid_cols) * tile_px;
+            let ty = (ti / grid_cols) * tile_px;
+            if tx + tile_px > atlas_px || ty + tile_px > atlas_px {
+                return false;
+            }
+            let rgba = atlas_rgba.as_slice();
+            for py in ty..(ty + tile_px) {
+                let row = py * atlas_px;
+                for px in tx..(tx + tile_px) {
+                    if rgba[(row + px) * 4 + 3] < 245 {
+                        return true;
+                    }
+                }
+            }
+            false
+        };
         for vis in &mut self.id_to_vis {
             let block_key = vis.full_spec.split('[').next().unwrap_or(&vis.full_spec);
             if block_key.starts_with("minecraft:") {
@@ -177,6 +212,20 @@ impl Palette {
                     vis.rgb = *ov_rgb;
                 } else if let Some(mb) = self.meta_blocks.get(short) {
                     vis.rgb = mb.rgb;
+                }
+                if short != "air" && vis.baked_model.is_none() {
+                    let has_cutout = Self::is_non_occluding_vanilla_cube(&vis.base_name)
+                        || tile_has_cutout(vis.top_tile)
+                        || (vis.side_tile != vis.top_tile && tile_has_cutout(vis.side_tile))
+                        || (vis.bottom_tile != vis.top_tile
+                            && vis.bottom_tile != vis.side_tile
+                            && tile_has_cutout(vis.bottom_tile));
+                    let next_full =
+                        vis.shape == BlockShape::FullCube && !vis.transparent && !has_cutout;
+                    if vis.is_full_cube != next_full {
+                        vis.is_full_cube = next_full;
+                        refreshed_any = true;
+                    }
                 }
             } else {
                 if let Some(mb) = self.mod_blocks.get(block_key) {

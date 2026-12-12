@@ -503,3 +503,78 @@ fn test_cross_version_blockstate_roundtrip_matrix_and_unmapped_warn() {
     }
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn leaves_and_cutout_cubes_do_not_occlude_neighbors() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut pal = Palette::load(&assets);
+
+    for spec in [
+        "oak_leaves",
+        "oak_leaves[persistent=true,distance=7]",
+        "spruce_leaves",
+        "birch_leaves",
+        "jungle_leaves",
+        "acacia_leaves",
+        "dark_oak_leaves",
+        "mangrove_leaves",
+        "cherry_leaves",
+        "azalea_leaves",
+        "flowering_azalea_leaves",
+        "pale_oak_leaves",
+        "copper_grate",
+        "waxed_oxidized_copper_grate",
+        "spawner",
+        "mangrove_roots",
+        "scaffolding",
+    ] {
+        let id = pal.get_or_insert(spec);
+        let vis = pal.vis(id);
+        assert_eq!(
+            vis.shape,
+            BlockShape::FullCube,
+            "{} must remain a FullCube so all 6 cutout faces render cleanly",
+            spec
+        );
+        assert!(
+            !vis.transparent,
+            "{} must render in the crisp alpha-cutout opaque pass (not blurry matTrans)",
+            spec
+        );
+        assert!(
+            !vis.is_full_cube,
+            "{} has cutout holes and must NEVER occlude/cull neighboring block faces",
+            spec
+        );
+    }
+
+    for solid in ["stone_bricks", "moss_block", "oak_log", "deepslate_bricks"] {
+        let id = pal.get_or_insert(solid);
+        let vis = pal.vis(id);
+        assert!(
+            vis.is_full_cube,
+            "opaque solid cube '{}' must remain an occluder (is_full_cube = true)",
+            solid
+        );
+    }
+
+    // Dynamic atlas cutout inspection: punching an alpha=0 pixel into a solid block's tile
+    // must mark that tile as cutout so custom resource packs never suffer accidental face culling.
+    let moss_id = pal.get_or_insert("moss_block");
+    let moss_tile = pal.vis(moss_id).top_tile;
+    assert!(
+        !pal.tile_has_cutout_alpha(moss_tile),
+        "moss_block tile should be fully opaque before synthetic cutout punch"
+    );
+    let cols = pal.grid_cols as usize;
+    let tpx = pal.tile_px as usize;
+    let apx = pal.atlas_px as usize;
+    let tx = (moss_tile as usize % cols) * tpx;
+    let ty = (moss_tile as usize / cols) * tpx;
+    let rgba = Arc::make_mut(&mut pal.atlas_rgba);
+    rgba[(ty * apx + tx) * 4 + 3] = 0;
+    assert!(
+        pal.tile_has_cutout_alpha(moss_tile),
+        "tile_has_cutout_alpha must detect alpha < 245 pixels from live/custom atlases"
+    );
+}

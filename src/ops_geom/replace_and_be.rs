@@ -253,9 +253,31 @@ pub fn op_replace_blocks(
         ));
     }
 
+    let masonry_coursing_flag = j_bool(args, "masonry_coursing", false);
+    let weathering_causes_arg: Vec<String> = match args.get("weathering_causes") {
+        Some(Value::String(s)) if !s.trim().is_empty() => s
+            .split(',')
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty())
+            .collect(),
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    };
+    let is_physical_masonry_mode = masonry_coursing_flag
+        || !weathering_causes_arg.is_empty()
+        || matches!(
+            grad_mode.as_str(),
+            "masonry_coursing" | "weathering_causes" | "physical_weathering" | "coursed_weathering"
+        );
+
     crate::mcp::contracts::validate_world_block_args(world, "ouranix_replace_blocks", args)?;
     let to_arg = args.get("to").or_else(|| args.get("to_block"));
-    if !grad_mode.is_empty()
+    if is_physical_masonry_mode
+        || !grad_mode.is_empty()
         || (!grad_stops.is_empty() && to_arg.is_none() && args.get("to_palette").is_none())
     {
         // Parse optional bounds
@@ -323,6 +345,51 @@ pub fn op_replace_blocks(
                     None
                 }
             });
+        if is_physical_masonry_mode {
+            let eff_coursing = masonry_coursing_flag
+                || matches!(
+                    grad_mode.as_str(),
+                    "masonry_coursing" | "coursed_weathering"
+                );
+            let eff_causes = if !weathering_causes_arg.is_empty() {
+                weathering_causes_arg
+            } else if matches!(
+                grad_mode.as_str(),
+                "weathering_causes" | "physical_weathering" | "coursed_weathering"
+            ) {
+                vec!["all".to_string()]
+            } else {
+                Vec::new()
+            };
+            let phys_req = crate::color_gradient_weathering::PhysicalWeatheringReq {
+                bounds: bounds_opt,
+                palette: pal_vec,
+                stops: grad_stops,
+                steps: j_i32(args, "gradient_steps", 5).clamp(2, 16) as usize,
+                masonry_coursing: eff_coursing,
+                weathering_causes: eff_causes,
+                max_cluster_run: j_i32(args, "max_cluster_run", 10).clamp(0, 64) as usize,
+                base_field_ratio: j_f32(args, "base_field_ratio", 0.30),
+                course_min_len: j_i32(args, "course_min_len", 2).clamp(2, 6),
+                course_max_len: j_i32(args, "course_max_len", 5).clamp(2, 8),
+                weathering_strength: j_f32(args, "weathering_strength", 0.80),
+                only_exposed: j_bool(args, "only_exposed", true),
+                preserve_properties: j_bool(args, "preserve_properties", true),
+                exclude_gravity: j_bool(args, "exclude_gravity", false),
+                mask: mask_opt,
+                seed: j_i32(args, "seed", 2026) as u32,
+            };
+            let (res, dirty) =
+                crate::color_gradient_weathering::paint_physical_masonry_and_weathering(
+                    world, &phys_req,
+                )?;
+            return Ok((
+                serde_json::to_value(res)
+                    .map_err(|e| format!("Serialize physical weathering report failed: {}", e))?,
+                dirty,
+            ));
+        }
+
         let paint_req = crate::color_gradient::PaintGradientReq {
             world_id: None,
             bounds: bounds_opt,

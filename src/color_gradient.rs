@@ -757,7 +757,7 @@ pub struct PaintGradientResult {
 }
 
 #[inline]
-fn is_voxel_exposed(w: &World, x: i32, y: i32, z: i32) -> bool {
+pub(crate) fn is_voxel_exposed(w: &World, x: i32, y: i32, z: i32) -> bool {
     for (dx, dy, dz) in [
         (1, 0, 0),
         (-1, 0, 0),
@@ -775,7 +775,7 @@ fn is_voxel_exposed(w: &World, x: i32, y: i32, z: i32) -> bool {
 }
 
 /// Estimate smooth local outward surface normal from 3x3x3 empty-neighbor vectors!
-fn estimate_surface_normal(w: &World, x: i32, y: i32, z: i32) -> [f32; 3] {
+pub(crate) fn estimate_surface_normal(w: &World, x: i32, y: i32, z: i32) -> [f32; 3] {
     let mut nx = 0.0f32;
     let mut ny = 0.0f32;
     let mut nz = 0.0f32;
@@ -804,7 +804,7 @@ fn estimate_surface_normal(w: &World, x: i32, y: i32, z: i32) -> [f32; 3] {
 }
 
 /// Estimate local baked ambient occlusion / sky-openness score in `0.0` (deep recess/under-eave) .. `1.0` (bright open ridge)!
-fn estimate_baked_ao_openness(w: &World, x: i32, y: i32, z: i32) -> f32 {
+pub(crate) fn estimate_baked_ao_openness(w: &World, x: i32, y: i32, z: i32) -> f32 {
     let mut open_w = 0.0f32;
     let mut total_w = 0.0f32;
     // Upper hemisphere + horizontal 3x3x3 openness + overhang check up to +4 blocks above

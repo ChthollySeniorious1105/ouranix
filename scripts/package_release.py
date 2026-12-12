@@ -236,7 +236,7 @@ def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix releases (Python 3.11+)")
-    parser.add_argument("--version", default="1.7.0")
+    parser.add_argument("--version", default="1.8.0")
     default_platform = "win64" if os.name == "nt" else "macos-universal" if sys.platform == "darwin" else "linux-x64"
     parser.add_argument("--platform", choices=PLATFORMS, default=default_platform)
     parser.add_argument("--bin", type=Path, help="Explicit release executable (honors CARGO_TARGET_DIR otherwise)")

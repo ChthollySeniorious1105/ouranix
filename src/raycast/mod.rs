@@ -850,10 +850,15 @@ pub fn render_camera_rgba_with_meta(
 mod block_preview;
 mod dda;
 mod overlay;
+mod palette_sheet;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod preview_tests;
+mod ref_compare;
 mod sheets;
+#[cfg(test)]
+mod tests_p0_p1;
+mod walkthrough;
 
 pub use block_preview::{
     BlockStatePreviewItem, compose_block_states_contact_sheet, render_block_states_preview,
@@ -861,8 +866,14 @@ pub use block_preview::{
 pub use dda::render_camera_rgba_cpu_only;
 pub use overlay::sample_camera_depth_grid;
 use overlay::*;
+pub use palette_sheet::{PaletteSheetOpts, try_render_palette_sheet_png};
+pub use ref_compare::{
+    RefCompareOutput, RefLandmark, compose_ref_compare, measure_ref_landmarks, parse_ref_landmarks,
+    read_reference_image_exif, resolve_ref_compare_render_size,
+};
 pub use sheets::{
     OrthoElevationOpts, camera_for_named_view, render_closeups_png, render_multiscale_png,
     render_ortho_elevations_png, render_turnaround_png, try_render_closeups_png,
     try_render_multiscale_png, try_render_ortho_elevations_png, try_render_turnaround_png,
 };
+pub use walkthrough::{try_render_bay_corner_sample_png, try_render_walkthrough_3pt_png};

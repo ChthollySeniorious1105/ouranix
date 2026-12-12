@@ -92,6 +92,7 @@ pub(super) fn pack_camera_images_response(
     json!({ "content": content })
 }
 
+mod inspect_presets;
 mod studio_presets;
 mod vision_presets;
 
@@ -325,6 +326,27 @@ pub(super) async fn handle_capture_camera(
             }));
         }
         return Ok(json!({ "content": content }));
+    }
+
+    if inspect_presets::is_inspect_preset(preset) {
+        return inspect_presets::handle_inspect_preset(inspect_presets::InspectPresetCtx {
+            state,
+            wf,
+            args,
+            preset,
+            label,
+            width,
+            height,
+            fov,
+            time_of_day,
+            clip_y,
+            front_axis,
+            is_ortho_req,
+            ortho_scale_opt,
+            images_mode,
+            lib_dir: &lib_dir,
+        })
+        .await;
     }
 
     if is_ref_analysis_preset {

@@ -574,3 +574,156 @@ async fn test_capture_camera_honors_yaw_only_orbital_position() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[tokio::test]
+async fn test_mcp_p0_p1_inspect_presets_and_physical_weathering_e2e() {
+    let (st, tmp) = make_test_app_state("mcp_p0_p1_e2e");
+    let wid = "ut_p0_p1";
+    {
+        let wf = st.workflows.get_or_create(Some(wid), None);
+        let mut w = wf.world.write();
+        let grass = w.palette.get_or_insert("grass_block");
+        let sb = w.palette.get_or_insert("stone_bricks");
+        let glass = w.palette.get_or_insert("glass_pane");
+        let roof = w.palette.get_or_insert("deepslate_tiles");
+        for x in -10..=10 {
+            for z in -10..=10 {
+                w.set_id(x, 63, z, grass);
+            }
+        }
+        for x in -5..=5 {
+            for z in -5..=5 {
+                w.set_id(x, 71, z, roof);
+                for y in 64..=70 {
+                    let edge = x == -5 || x == 5 || z == -5 || z == 5;
+                    let door = z == 5 && (-1..=1).contains(&x) && (64..=66).contains(&y);
+                    let win = z == 5 && (x == -3 || x == 3) && (67..=68).contains(&y);
+                    if edge && !door {
+                        w.set_id(x, y, z, if win { glass } else { sb });
+                    }
+                }
+            }
+        }
+        // Overhanging front eave
+        for x in -6..=6 {
+            w.set_id(x, 71, 6, roof);
+        }
+    }
+
+    // 1. P0-1: palette_sheet via MCP
+    let pal_res = handle_capture_camera(
+        st.clone(),
+        &json!({"preset": "palette_sheet", "family": "neutral_stone", "limit": 24, "images": "paths"}),
+        Some(wid),
+    )
+    .await
+    .expect("MCP palette_sheet");
+    let pal_j: Value =
+        serde_json::from_str(pal_res["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(pal_j["preset"], "palette_sheet");
+    assert!(pal_j["blocks_count"].as_u64().unwrap_or(0) >= 6);
+    assert!(
+        pal_j["saved_paths"]
+            .as_array()
+            .map(|a| a.len())
+            .unwrap_or(0)
+            >= 1
+    );
+    assert!(std::path::Path::new(pal_j["saved_path"].as_str().unwrap()).is_file());
+
+    // 2. P0-2: ref_compare via MCP (using a local reference PNG inside exports/captures)
+    let ref_dir = st.exports_dir.join("captures");
+    let _ = std::fs::create_dir_all(&ref_dir);
+    let ref_file = ref_dir.join("ref_test_320x200.png");
+    let mut ref_img: image::RgbImage = image::ImageBuffer::new(320, 200);
+    for (x, y, px) in ref_img.enumerate_pixels_mut() {
+        *px = image::Rgb([(x % 255) as u8, 140, (y % 255) as u8]);
+    }
+    ref_img.save(&ref_file).expect("save ref png");
+
+    let cmp_res = handle_capture_camera(
+        st.clone(),
+        &json!({
+            "preset": "ref_compare",
+            "reference_path": ref_file.to_string_lossy(),
+            "overlay_alpha": 0.45,
+            "images": "paths",
+            "landmarks": [
+                {"name": "left_eave", "ref_xy": [60, 40], "render_xy": [260, 42]},
+                {"name": "right_eave", "ref_xy": [260, 40], "render_xy": [60, 42]}
+            ]
+        }),
+        Some(wid),
+    )
+    .await
+    .expect("MCP ref_compare");
+    let cmp_j: Value =
+        serde_json::from_str(cmp_res["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(cmp_j["preset"], "ref_compare");
+    assert_eq!(cmp_j["mirror_detected"], true);
+    assert_eq!(
+        cmp_j["landmark_deltas"].as_array().map(|a| a.len()),
+        Some(2)
+    );
+    assert_eq!(
+        cmp_j["horizontal_order_warnings"]
+            .as_array()
+            .map(|a| a.len()),
+        Some(1)
+    );
+    assert!(std::path::Path::new(cmp_j["side_by_side_path"].as_str().unwrap()).is_file());
+    assert!(std::path::Path::new(cmp_j["alpha_overlay_path"].as_str().unwrap()).is_file());
+
+    // 3. P1-2: walkthrough_3pt & bay_corner_sample via MCP
+    let wt_res = handle_capture_camera(
+        st.clone(),
+        &json!({"preset": "walkthrough_3pt", "width": 780, "height": 260, "quality": "vanilla", "images": "paths"}),
+        Some(wid),
+    )
+    .await
+    .expect("MCP walkthrough_3pt");
+    let wt_j: Value = serde_json::from_str(wt_res["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(wt_j["preset"], "walkthrough_3pt");
+    assert_eq!(wt_j["shots"].as_array().map(|a| a.len()), Some(3));
+
+    let bc_res = handle_capture_camera(
+        st.clone(),
+        &json!({"preset": "bay_corner_sample", "width": 600, "height": 300, "quality": "vanilla", "images": "paths"}),
+        Some(wid),
+    )
+    .await
+    .expect("MCP bay_corner_sample");
+    let bc_j: Value = serde_json::from_str(bc_res["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(bc_j["preset"], "bay_corner_sample");
+    assert_eq!(bc_j["shots"].as_array().map(|a| a.len()), Some(2));
+
+    // 4. P1-1: ouranix_replace_blocks with masonry_coursing + weathering_causes via MCP
+    let rep_res = crate::mcp::execute_tool(
+        st.clone(),
+        "ouranix_replace_blocks",
+        &json!({
+            "world_id": wid,
+            "from": "stone_bricks",
+            "masonry_coursing": true,
+            "weathering_causes": ["all"],
+            "max_cluster_run": 10,
+            "base_field_ratio": 0.25,
+            "bounds": [-5, 64, -5, 5, 70, 5]
+        }),
+        Some(wid),
+    )
+    .await
+    .expect("MCP replace_blocks physical weathering");
+    let rep_j: Value =
+        serde_json::from_str(rep_res["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(rep_j["masonry_coursing"], true);
+    assert!(rep_j["blocks_painted"].as_u64().unwrap_or(0) > 10);
+    assert!(
+        rep_j["before_max_cluster_run"].as_u64().unwrap_or(0)
+            > rep_j["after_max_cluster_run"].as_u64().unwrap_or(999)
+    );
+    assert!(rep_j["cause_hits"]["damp_base"].as_u64().unwrap_or(0) > 0);
+    assert!(rep_j["cause_hits"]["window_drip"].as_u64().unwrap_or(0) > 0);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

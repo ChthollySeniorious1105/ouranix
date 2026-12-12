@@ -3,8 +3,8 @@
   "name": "Ouranix Cross-Checker",
   "identity_rule": "Only builds whose SHA-256 matches this manifest may be called the Ouranix Cross-Checker.",
   "license": "MIT",
-  "release_version": "1.7.0",
-  "release_tag": "v1.7.0",
+  "release_version": "1.8.0",
+  "release_tag": "v1.8.0",
   "verifier_version": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
   "files": {
     "bench/verify.py": {
@@ -45,6 +45,13 @@
   },
   "releases": {
     "v1.7.0": {
+      "verifier_version": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+      "verify_py_sha256": "8aeeb939c9809a8d70e3887caffc4af0803f4ff12a7a52bf65360120fbee039a",
+      "eval_agents_py_sha256": "0f03c9ea7406e005f9e0a5c54240495ee180459981a50e69c9676b290075cf26",
+      "known_good_sha256": "ff6a272b062fb8363da8a730f20be1fb772499d8684975983f252d6d857d35bd",
+      "known_bad_sha256": "e9fd958abb3b3e8c01db8aa2ca97ae2a17ed41ceab625528fd2a75a6783b8f8d"
+    },
+    "v1.8.0": {
       "verifier_version": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
       "verify_py_sha256": "8aeeb939c9809a8d70e3887caffc4af0803f4ff12a7a52bf65360120fbee039a",
       "eval_agents_py_sha256": "0f03c9ea7406e005f9e0a5c54240495ee180459981a50e69c9676b290075cf26",

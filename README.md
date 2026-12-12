@@ -27,9 +27,9 @@ Extract archive → Run ouranix (double-click or ./ouranix) → Run ./ouranix co
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.7.0-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
-- **Linux x64**: Extract `Ouranix-v1.7.0-linux-x64.tar.gz` and run **`./ouranix`**.
-- **macOS Universal**: Extract `Ouranix-v1.7.0-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
+- **Windows x64**: Extract `Ouranix-v1.8.0-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
+- **Linux x64**: Extract `Ouranix-v1.8.0-linux-x64.tar.gz` and run **`./ouranix`**.
+- **macOS Universal**: Extract `Ouranix-v1.8.0-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
 
 Launching `ouranix` with no subcommand starts HTTP `:7860` (`progressive` MCP) + Pure-TCP `:7861` and opens Studio in your browser automatically (pass `--no-browser` or set `OURANIX_NO_BROWSER=1` for headless use; `OURANIX_PORT` / `OURANIX_TCP_PORT` / `--port` / `--no-gpu` work directly without needing `serve`).
 
@@ -88,8 +88,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.7.0
-python scripts/package_release.py --version 1.7.0
+python scripts/build_skills.py --dist release --version 1.8.0
+python scripts/package_release.py --version 1.8.0
 python scripts/test_packaging.py -v
 ```
 

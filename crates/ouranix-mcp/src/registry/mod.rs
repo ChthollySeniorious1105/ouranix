@@ -164,6 +164,10 @@ pub const ALL_CAMERA_PRESETS: &[&str] = &[
     "analyze_multiview",
     "multiview_diff",
     "visual_hull",
+    "palette_sheet",
+    "ref_compare",
+    "walkthrough_3pt",
+    "bay_corner_sample",
 ];
 
 const fn ann(

@@ -13,6 +13,7 @@ pub mod base_atlas;
 pub mod botanical;
 pub mod client_jar_download;
 pub mod color_gradient;
+pub mod color_gradient_weathering;
 pub mod connect;
 pub mod craft_eval;
 pub mod custom_heads;

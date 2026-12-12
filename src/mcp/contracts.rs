@@ -77,6 +77,20 @@ pub struct ReplaceBlocksArgs {
     pub only_exposed: Option<bool>,
     #[serde(default)]
     pub preserve_properties: Option<bool>,
+    #[serde(default)]
+    pub masonry_coursing: Option<bool>,
+    #[serde(default)]
+    pub weathering_causes: Option<StringOrList>,
+    #[serde(default)]
+    pub max_cluster_run: Option<usize>,
+    #[serde(default)]
+    pub base_field_ratio: Option<f32>,
+    #[serde(default)]
+    pub course_min_len: Option<i32>,
+    #[serde(default)]
+    pub course_max_len: Option<i32>,
+    #[serde(default)]
+    pub weathering_strength: Option<f32>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

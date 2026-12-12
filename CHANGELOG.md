@@ -4,6 +4,23 @@ All notable releases of **Ouranix** are summarized here.
 
 > **Release channel note**: Unstable pre-release archives (`vX.Y.Z-test.N`) are pruned periodically from GitHub Releases to avoid accidental downloads, while stable milestones and version history remain recorded in this file and in git tags.
 
+## v1.8.0 (2026-12-12)
+
+- **Live Visual Block Palette Swatch Sheet (`ouranix_capture_camera(preset="palette_sheet")`)**:
+  - Generates a labeled contact-sheet PNG at runtime directly from the active `atlas_rgba` (local Minecraft `client.jar`, custom HD resource packs, loaded Mod JARs, or procedural fallback — zero copyrighted textures tracked in Git), grouped by perceptual hue family (`neutral_stone`, `warm_wood_sand`, `red_terracotta`, `green_copper`, `blue_slate`, `purple_plum`), sorted dark→light (`L*`) and smooth→rough, with MC version filtering and structured JSON metadata (`entries`, `families`, `lab_l`, `roughness`, `hex`).
+- **Same-Frame Reference Comparison & Landmark Alignment (`ouranix_capture_camera(preset="ref_compare")`)**:
+  - Auto-matches the reference image aspect ratio (with EXIF orientation decoding and `io_guard` path/bomb protection), renders both a `side_by_side` comparison and an adjustable `alpha_overlay` (`overlay_alpha`, default `0.45`), and evaluates optional structured `landmarks` to return pixel & normalized offsets (`landmark_deltas`), horizontal ordering checks (`horizontal_order_warnings`), and mirror-flip detection (`mirror_detected`).
+- **Physical-Cause Architectural Weathering & Staggered Masonry Coursing (`ouranix_replace_blocks`)**:
+  - Added `src/color_gradient_weathering.rs` with two deterministic, atomic-undo surfacing modes:
+    - `masonry_coursing`: horizontal band-segmented material runs with vertical half-bond stagger, connected-component `max_cluster_run` cap breakup, and primary facade continuity preservation (`base_field_ratio`).
+    - `weathering_causes`: 3D voxel geometry-driven masks for `damp_base` (ground-contact capillary wicking), `window_drip` (framed window/aperture sill runoff), `eave_shadow` (under-overhang & concave AO darkening), and `corner_wear` (exposed convex quoins & parapets), reporting `cause_hits`, `before_max_cluster_run`, `after_max_cluster_run`, and `tier_mean_luma`.
+- **Player-Eye Walkthrough & Single-Bay Prototyping Presets (`ouranix_capture_camera`)**:
+  - Added `preset="walkthrough_3pt"` (1×3 `1.62m` eye-level strip: Arrival/Entrance → Corner Transition → Interior/Courtyard Lookback with ray-clearance anti-occlusion) and `preset="bay_corner_sample"` (1×2 close-up prototyping board: Single Bay front elevation + 45° Exterior Corner).
+- **Rendering, Skills & Cross-Platform CI Fixes**:
+  - Fixed leaves and alpha-cutout full-cube face culling across `mesher/lod`, GPU `raycast.wgsl`, CPU DDA raycast, and mod-compat palettes so foliage never drops interior faces.
+  - Softened aesthetic rules across all 13 skills, reinforced the 4 hard system-safety redlines (`禁止 / MUST NOT`), promoted a 3-line coordinate/stair/slab cheat sheet, and added the ~3 KB `skills/ouranix_minimal/SKILL.md` pure-tool contract for frontier models.
+  - Fixed Linux/macOS clippy `IsTerminal` import guard (`#[cfg(windows)]` in `src/launcher.rs`) and Linux `ETXTBSY` / ephemeral port flakes in `tests/portable_integration.rs`.
+
 ## v1.7.0 (2026-12-11)
 
 - **BREAKING: Retired Public `?profile=weak` MCP Entrypoint (`HTTP 410 Gone`) & Scoped `full` Profile**:

@@ -771,7 +771,8 @@ pub(super) fn action_subschema_spec(
         },
         "ouranix_capture_camera" => match sel.as_str() {
             "auto" | "auto_opposite" | "top" | "turnaround" | "closeups" | "multiscale"
-            | "ortho_elevations" | "interior_rooms" | "underside" => Some((
+            | "walkthrough_3pt" | "bay_corner_sample" | "ortho_elevations" | "interior_rooms"
+            | "underside" => Some((
                 match sel.as_str() {
                     "auto" => "auto",
                     "auto_opposite" => "auto_opposite",
@@ -779,6 +780,8 @@ pub(super) fn action_subschema_spec(
                     "turnaround" => "turnaround",
                     "closeups" => "closeups",
                     "multiscale" => "multiscale",
+                    "walkthrough_3pt" => "walkthrough_3pt",
+                    "bay_corner_sample" => "bay_corner_sample",
                     "ortho_elevations" => "ortho_elevations",
                     "interior_rooms" => "interior_rooms",
                     _ => "underside",
@@ -859,6 +862,43 @@ pub(super) fn action_subschema_spec(
                     "images",
                 ],
                 json!({"preset":"visual_hull","reference_images":[{"view":"front","path":"refs/front.png"},{"view":"side","path":"refs/side.png"}],"images":"paths"}),
+            )),
+            "palette_sheet" => Some((
+                "palette_sheet",
+                &["preset"],
+                &[
+                    "world_id",
+                    "preset",
+                    "family",
+                    "face",
+                    "query",
+                    "blocks",
+                    "limit",
+                    "max_roughness",
+                    "exclude_gravity",
+                    "include_mods",
+                    "images",
+                ],
+                json!({"preset":"palette_sheet","family":"neutral_stone","limit":48,"images":"paths"}),
+            )),
+            "ref_compare" => Some((
+                "ref_compare",
+                &["preset", "reference_path"],
+                &[
+                    "world_id",
+                    "preset",
+                    "reference_path",
+                    "landmarks",
+                    "overlay_alpha",
+                    "ref_view",
+                    "cam",
+                    "look_at",
+                    "width",
+                    "height",
+                    "quality",
+                    "images",
+                ],
+                json!({"preset":"ref_compare","reference_path":"refs/front.png","overlay_alpha":0.45,"images":"paths"}),
             )),
             "studio_poster" | "studio_orbit" | "studio_timelapse" | "studio_keyframe"
             | "studio_status" | "export_camera_path" => Some((

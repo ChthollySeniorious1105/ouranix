@@ -249,7 +249,7 @@ url = "http://127.0.0.1:7860/mcp"
 2. **地形与勘测**：`ouranix_sculpt_terrain` / `erode_terrain` / `terrain_brush` 造地，用 `ouranix_survey_map(include_constraints=true)` 与 `ouranix_query_surface` 锁定锚点标高，首拍验图。
 3. **宏观体量、接地与自由几何**：可用 `site_grounding` / `macro_massing` / `hall_box` 等 33 种参数化原语快速搭架，**强模型也可以直接用 `ouranix_eval_sculpt` 写自定义建筑几何**——内置对称镜像（`mirror_x`/`mirror_z`/`mirror_xz`、`radial_set`、`repeat_linear`）、贝塞尔曲线与管道（`bezier3`、`bezier_tube`）、多边形填充（`polygon_fill`）、旋转体与放样（`revolve`、`hollow_revolve`、`loft_y`）以及 SDF 隐式体与平滑布尔（`sd_box`/`sd_sphere`/`sd_cylinder`/`sd_torus`/`sd_capsule`/`smin`/`smax`），支持 `part_id`、`replace_part` 与 `auto_resolve`。
 4. **中观立面、屋顶与精雕**：用 `cga_facade`、`multi_wing_roof`、`east_asian_roof`、`parametric_roof`、`parametric_vault`、`build_rotated`、`sculpt_curve` 与 Rhai `eval_sculpt(subvoxel_scale=2)` 做出 4–6 格真实立面进深与曲线张力。
-5. **可步行内装与 CIELAB 风化**：用 `interior_structure(furnish=true, story_rooms=[...])`、`interior_staircase` 布置 `0.6×1.8` 无阻室内；用 `ouranix_replace_blocks(macro_painting=true, gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)` 做自然风化。
+5. **可步行内装与物理/CIELAB 风化**：用 `interior_structure(furnish=true, story_rooms=[...])`、`interior_staircase` 布置 `0.6×1.8` 无阻室内；用 `ouranix_replace_blocks` 的 `masonry_coursing`（水平错缝分段砌筑 + `max_cluster_run` 连片上限 + `base_field_ratio` 主面连续保留）与 `weathering_causes`（`damp_base` / `window_drip` / `eave_shadow` / `corner_wear` 物理成因做旧），或 `macro_painting=true, gradient_mode="baked_ao"|"macro_tripartite"` 做自然风化。
 6. **真骨架生态园林与灯光**：用 `tree`（16 种真骨架树，全部 `persistent=true`）、`garden_rock`、`waterfall`、`garden_path`、`garden_bridge`、`scatter_forest` 与 `set_biome` 完成配景。
 7. **气密修复、物理审计、误杀申诉与导出**：调用 `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → 运行 `audit_craft`（强模型可传 `physical_only=true` 只检物理底线、屏蔽风格代理建议）；如遇疑似误杀，先完成 `>= 2` 张多视角 PNG 自查再调用 `ouranix_inspect_region(mode="appeal_audit")` 提交人工复核（豁免严格绑定 `world.revision`，任何改动立刻失效）→ 拍 `vanilla` 验色图 → 保存与多格式导出。
 
@@ -267,7 +267,7 @@ url = "http://127.0.0.1:7860/mcp"
 | **建筑精雕 (10)** | `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart` | 全系参数化建筑/园林/中式/大建筑/内装编译器、3D 曲线放样、任意角度斜转、Rhai 400 万块与 2×/4× 子体素脚本、CIELAB 渐变风化、告示牌/旗帜/书架 NBT、3D 地图画 |
 | **微扰与资产库 (1)** | `ouranix_template` | `perturb_prompt` 词块微扰、`study_cluster` L2 共性学习、`study_library_cluster` L3 资产库学习、`seed_starter_library` 6 套种子、375 套微结构检索/预览/放置与复制粘贴 |
 | **审计修复与勘测 (8)** | `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、多维只读审计、幂等自动修复（`ouranix_fix`）、表面探测、L0.5 坡度约束与 Lynch 五要素地图、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
-| **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（`vanilla`/`cinematic`/`multiscale`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
+| **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（`vanilla`/`cinematic`/`multiscale`/`walkthrough_3pt`/`bay_corner_sample`/`palette_sheet`/`ref_compare`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
 | **协作撤销 (5)** | `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo` | 多 Agent 并行施工区域锁、全状态原子撤销/重做 |
 | **模组与实体 (6)** | `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities` | 模组 `.jar` 导入、按需 `paint_resource_pack`、L1 7 维 246 词典 + 368 维双语检索与 `family_cluster_summary`、按需展示实体 |
 | **多格式导出 (4)** | `ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_schematic`, `ouranix_export_world` | 导出 Litematica v6/v7、Sponge `.schem`、1.12 `.schematic`、完整 `.mca` 存档 / `patch_world_dir` 原地补丁 / 生存 BOM / 乐高说明书 `.html` / `.glb` / 离线 `.html` |
@@ -405,7 +405,7 @@ Pure-TCP 通道（`assert_craft_pass()` 与 `export(check=True)`）强制执行*
 ### 7.3 渲染工坊 Pro（`🎬` / `ouranix_capture_camera`）
 - **原版验色（`quality="vanilla"`）**：正宗 MC 原版着色与方向光，无后处理滤镜干扰，最适合核对材质与方块色差。
 - **电影光影（`quality="cinematic"`）**：硬件 GPU 路径追踪软阴影、水面反射、体积雾、景深（DoF）与自然泛光。
-- **专业相机预设与 MP4 导出**：`multiscale`（宏观+第五立面+中观+1.62m 四宫格）、`turnaround`（四向环视+剖切）、`interior_rooms`（室内自动取景）、`render_block_states`（模组方块状态预检）、支持透明底抠图与异步 60fps 环绕/生长延时 MP4 视频导出（**导出 MP4 需本机已安装 `ffmpeg`**，Windows 可执行 `winget install Gyan.FFmpeg`，macOS `brew install ffmpeg`，Linux `sudo apt install ffmpeg`，运行 `ouranix doctor` 可一键检测）。
+- **专业相机预设与 MP4 导出**：`multiscale`（宏观+第五立面+中观+1.62m 四宫格）、`walkthrough_3pt`（入口 → 转折 → 内部回望 1.62m 三点游线）、`bay_corner_sample`（单开间 + 45° 外转角近景打样）、`palette_sheet`（从当前 `client.jar`/资源包/模组图集实时拼接的色系×明度可视化色卡）、`ref_compare`（参考图同机位并排对照 + 可调透明度叠加 + 地标偏移与左右镜像检测）、`turnaround`（四向环视+剖切）、`interior_rooms`（室内自动取景）、`render_block_states`（模组方块状态预检）、支持透明底抠图与异步 60fps 环绕/生长延时 MP4 视频导出（**导出 MP4 需本机已安装 `ffmpeg`**，Windows 可执行 `winget install Gyan.FFmpeg`，macOS `brew install ffmpeg`，Linux `sudo apt install ffmpeg`，运行 `ouranix doctor` 可一键检测）。
 
 ---
 

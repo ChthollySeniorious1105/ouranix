@@ -343,8 +343,8 @@
     {
       name: "ouranix_minimal",
       type: "core",
-      badge: "主控 · 3 KB 极简契约",
-      desc: "面向前沿强模型的单文件 ~3 KB 纯工具防呆契约：零审美规则与参考书路由，仅含 4 条系统安全硬红线、3 行坐标系/楼梯半砖朝向速查、Progressive 15 + Rhai 闭环与四版本方块避坑。",
+      badge: "主控 · ~6 KB 纯工具与识图",
+      desc: "面向前沿强模型的单文件 ~6 KB 纯工具与识图契约：零审美规则与参考书路由，含 4 条系统安全硬红线、3 行坐标系/楼梯半砖朝向速查、Progressive 15 + Rhai 闭环、原生看图复刻/色卡闭环与四版本方块避坑。",
     },
     {
       name: "ouranix_architect_survival",

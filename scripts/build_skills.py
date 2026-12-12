@@ -68,7 +68,7 @@ def collect_skill_files(skill_dir: Path) -> list[tuple[str, Path]]:
         if TCP_SCRIPT.is_file():
             entries[f"{name}/ouranix_tcp.py"] = TCP_SCRIPT
     elif name == "ouranix_minimal":
-        # Pure single-file ~3 KB frontier-model contract: intentionally ships zero extra scripts or refs.
+        # Pure single-file ~6 KB frontier-model tool & reference-vision contract: intentionally ships zero extra scripts or refs.
         pass
     else:
         if CANVAS_SCRIPT.is_file():

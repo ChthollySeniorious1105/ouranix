@@ -18,7 +18,7 @@
 
 ### 外围低耦合工具与实证资料（不污染引擎与极简 Skill 基线）
 - [ ] **Blender Cycles 建筑摄影桥接脚本（`scripts/render_cycles.py`）**：基于 `src/export_glb.rs` 已导出的最近邻贴图采样（`magFilter/minFilter = 9728`）与独立 Opaque / Translucent / Emissive PBR 材质，提供轻量无头 Blender Python 脚本，支持可配像素抗锯齿滤镜宽度、采样数与 2K/4K 静帧预设，保留最近邻像素锐边及玻璃/自发光 PBR 表现，不给 Rust 引擎增加额外外部依赖。
-- [ ] **自家实证建筑画面观察与反例卡片**：独立存放于 `docs/` 或 `skills/_shared/`（不塞入 3.24 KB 的 `skills/ouranix_minimal/SKILL.md`，保持极简对照基线纯净），从 `suite_v1` 20 题与实测建造中沉淀 20–30 条带实测数据与反例的远中近视距、留白与游线观察卡片。
+- [ ] **自家实证建筑画面观察与反例卡片**：独立存放于 `docs/` 或 `skills/_shared/`（不塞入极简纯工具的 `skills/ouranix_minimal/SKILL.md`，保持零审美教条基线纯净），从 `suite_v1` 20 题与实测建造中沉淀 20–30 条带实测数据与反例的远中近视距、留白与游线观察卡片。
 
 ---
 

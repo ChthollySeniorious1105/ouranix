@@ -1,4 +1,4 @@
-# Ouranix Cross-Checker v1.8.0 (verifier ouranix-independent-verifier/1.2 (python-stdlib-only)) — Official SHA-256 Manifest
+# Ouranix Cross-Checker v1.8.1 (verifier ouranix-independent-verifier/1.2 (python-stdlib-only)) — Official SHA-256 Manifest
 # License: MIT (see bench/LICENSE and LICENSE-EXCEPTIONS.md)
 # Identity Rule: Only builds whose SHA-256 matches this manifest may be called the Ouranix Cross-Checker.
 # Text files are hashed with LF line endings; binary .litematic test vectors use exact raw bytes.

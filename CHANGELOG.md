@@ -4,6 +4,14 @@ All notable releases of **Ouranix** are summarized here.
 
 > **Release channel note**: Unstable pre-release archives (`vX.Y.Z-test.N`) are pruned periodically from GitHub Releases to avoid accidental downloads, while stable milestones and version history remain recorded in this file and in git tags.
 
+## v1.8.1 (2026-12-12)
+
+- **Native-First Tool Priority Across Skills (`skills/`)**:
+  - Updated `skills/ouranix_minimal/SKILL.md` (`3.93 KB`), `skills/_shared/ouranix-mcp-playbook.md`, the 3 flagship skills (`survival` / `color` / `complex`), and `skills/_template/SKILL.md` to explicitly prioritize native Ouranix MCP tools and `ouranix_eval_sculpt` (Rhai) over writing local Python scripts for voxel generation, `.litematic`/NBT writing, or image comparison, keeping `OuranixCanvas` as an optional fallback only for mega-scale batch pipelines (`ouranix_weak` Pure-TCP workflow unchanged).
+  - Indexed the `v1.8.0` native presets (`palette_sheet`, `ref_compare`, `walkthrough_3pt`, `bay_corner_sample`) and physical weathering (`masonry_coursing`, `weathering_causes`) directly inside `ouranix_minimal` and `ouranix-mcp-playbook.md`.
+- **Standalone Ore UI Human Quick-Start Manual (`docs/manual.html`)**:
+  - Added a fully self-contained, engine-independent single-file Minecraft Ore UI guide covering only human-operated steps (unpack & keep terminal alive, vanilla `client_jars/` textures, `ouranix connect` + AI selective skill installation from `Skills-All.zip`, pixel SVG 6-step workflow diagram, Studio `Alt+Click` pins & human appeal approval, export decision helper, SSH/LAN remote access with collapsible ops details, and troubleshooting/updates).
+
 ## v1.8.0 (2026-12-12)
 
 - **Live Visual Block Palette Swatch Sheet (`ouranix_capture_camera(preset="palette_sheet")`)**:

@@ -1,4 +1,5 @@
 //! Launcher output, browser navigation, and double-click exit ergonomics.
+#[cfg(windows)]
 use std::io::IsTerminal;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::process::{Command, Stdio};

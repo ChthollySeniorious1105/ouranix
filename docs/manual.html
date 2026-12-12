@@ -1,0 +1,1496 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ouranix 人类保姆级动手手册 · Ore UI 独立版</title>
+<style>
+  /* =========================================================================
+     AUTHENTIC MINECRAFT ORE UI · STANDALONE HUMAN EDITION (Zero Dependencies)
+     Zero border-radius · 2px obsidian borders · 3D physical bevels
+     ========================================================================= */
+  *, *::before, *::after {
+    box-sizing: border-box;
+    border-radius: 0 !important;
+  }
+
+  :root {
+    --ore-bg: #1B1C1E;
+    --ore-bg-tile: #202124;
+    --ore-panel: #313233;
+    --ore-panel-hi: #3C3D3F;
+    --ore-elevated: #48494A;
+    --ore-well: #1E1E1F;
+    --ore-border: #141516;
+
+    --ore-ink: #FFFFFF;
+    --ore-ink-2: #D4D5D9;
+    --ore-ink-muted: #A1A3A7;
+    --ore-ink-dark: #1E1E1F;
+
+    --ore-green: #3C8527;
+    --ore-green-hover: #479B2F;
+    --ore-green-top: #63B849;
+    --ore-green-bot: #2A631A;
+    --ore-green-skirt: #1D4D13;
+
+    --ore-stone: #D0D1D4;
+    --ore-stone-hover: #E0E1E4;
+    --ore-stone-top: #F2F3F5;
+    --ore-stone-bot: #A2A4A8;
+    --ore-stone-skirt: #58585A;
+
+    --ore-purple: #7345E5;
+    --ore-purple-hover: #8356F0;
+    --ore-purple-top: #9D79F5;
+    --ore-purple-bot: #532CB8;
+    --ore-purple-skirt: #371B80;
+
+    --ore-gold: #E0A81E;
+    --ore-gold-top: #F8D365;
+    --ore-gold-bot: #A97A0C;
+    --ore-gold-skirt: #6E4D04;
+
+    --ore-red: #C33636;
+    --ore-red-top: #E05A5A;
+    --ore-red-bot: #8F2222;
+    --ore-red-skirt: #5A1212;
+
+    --ore-xp: #80FF20;
+    --ore-xp-dark: #3F7D10;
+
+    --ore-motion: 140ms;
+    --ore-ease: cubic-bezier(.2, .7, .25, 1);
+    --font-ui: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "JetBrains Mono", "Consolas", "SFMono-Regular", monospace;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--ore-bg);
+    background-image:
+      linear-gradient(45deg, var(--ore-bg-tile) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--ore-bg-tile) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--ore-bg-tile) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--ore-bg-tile) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    color: var(--ore-ink);
+    font-family: var(--font-ui);
+    font-size: 14.5px;
+    line-height: 1.72;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track { background: var(--ore-well); border-left: 2px solid var(--ore-border); }
+  ::-webkit-scrollbar-thumb {
+    background: var(--ore-elevated);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.2), inset 0 -2px 0 rgba(0,0,0,0.35);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #5E6063; }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: #17181A;
+    border: 1px solid #2F3135;
+    padding: 1px 6px;
+    color: #B7F4A2;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  strong { color: #FFFFFF; }
+
+  a { color: #8CE86B; text-decoration: none; border-bottom: 1px dashed #4E9636; }
+  a:hover { color: #C2FFA8; border-bottom-style: solid; }
+
+  /* Top Bar */
+  .ore-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: #28292B;
+    border-bottom: 4px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.10), inset 0 -3px 0 rgba(0,0,0,0.45);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ore-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ore-logo-box {
+    width: 42px; height: 42px;
+    background: var(--ore-green);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 var(--ore-green-top), inset 0 -3px 0 var(--ore-green-bot), 0 3px 0 var(--ore-green-skirt);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .ore-brand-title {
+    font-size: 18px; font-weight: 800; letter-spacing: 0.3px;
+    color: #FFFFFF; text-shadow: 0 2px 0 #141516; line-height: 1.18;
+  }
+  .ore-brand-sub { font-size: 12px; color: var(--ore-ink-2); font-family: var(--font-mono); }
+
+  /* XP Progress Widget */
+  .ore-xp-box {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--ore-well); border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(0,0,0,0.6);
+    padding: 5px 10px;
+  }
+  .ore-xp-lvl {
+    font-family: var(--font-mono); font-weight: 900; font-size: 13px;
+    color: var(--ore-xp); text-shadow: 0 2px 0 #122405; min-width: 48px;
+  }
+  .ore-xp-track {
+    width: 140px; height: 12px;
+    background: #121314; border: 2px solid var(--ore-border);
+    position: relative; overflow: hidden;
+  }
+  .ore-xp-fill {
+    height: 100%; width: 0%;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--ore-xp) 0px,
+      var(--ore-xp) 12px,
+      #5FD612 12px,
+      #5FD612 14px
+    );
+    box-shadow: inset 0 -2px 0 var(--ore-xp-dark);
+    transition: width 220ms steps(8);
+  }
+  .ore-xp-note { font-size: 12px; color: var(--ore-ink-2); white-space: nowrap; }
+
+  .ore-top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  /* Chunky 3D Buttons */
+  .ore-btn {
+    position: relative;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 14px;
+    font-family: var(--font-ui); font-size: 13px; font-weight: 700;
+    cursor: pointer; user-select: none;
+    border: 2px solid var(--ore-border);
+    margin-bottom: 4px;
+    transition: background-color var(--ore-motion), transform 80ms var(--ore-ease);
+    white-space: nowrap;
+  }
+  .ore-btn:active { transform: translateY(4px); box-shadow: none !important; }
+  .ore-btn-sm { padding: 5px 10px; font-size: 12px; margin-bottom: 3px; }
+  .ore-btn-sm:active { transform: translateY(3px); }
+
+  .ore-btn-green {
+    background: var(--ore-green); color: #FFFFFF; text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+    box-shadow: inset 0 2px 0 var(--ore-green-top), inset 0 -2px 0 var(--ore-green-bot), 0 4px 0 var(--ore-green-skirt);
+  }
+  .ore-btn-green:hover { background: var(--ore-green-hover); }
+
+  .ore-btn-stone {
+    background: var(--ore-stone); color: var(--ore-ink-dark);
+    box-shadow: inset 0 2px 0 var(--ore-stone-top), inset 0 -2px 0 var(--ore-stone-bot), 0 4px 0 var(--ore-stone-skirt);
+  }
+  .ore-btn-stone:hover { background: var(--ore-stone-hover); }
+
+  .ore-btn-dark {
+    background: var(--ore-elevated); color: #FFFFFF; text-shadow: 0 1px 0 rgba(0,0,0,0.5);
+    box-shadow: inset 0 2px 0 #66686B, inset 0 -2px 0 #343537, 0 4px 0 #232426;
+  }
+  .ore-btn-dark:hover { background: #56585B; }
+
+  .ore-btn-purple {
+    background: var(--ore-purple); color: #FFFFFF; text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+    box-shadow: inset 0 2px 0 var(--ore-purple-top), inset 0 -2px 0 var(--ore-purple-bot), 0 4px 0 var(--ore-purple-skirt);
+  }
+  .ore-btn-purple:hover { background: var(--ore-purple-hover); }
+
+  .ore-btn-gold {
+    background: var(--ore-gold); color: var(--ore-ink-dark);
+    box-shadow: inset 0 2px 0 var(--ore-gold-top), inset 0 -2px 0 var(--ore-gold-bot), 0 4px 0 var(--ore-gold-skirt);
+  }
+  .ore-btn-gold:hover { background: #ECBA32; }
+
+  .ore-btn-red {
+    background: var(--ore-red); color: #FFFFFF; text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+    box-shadow: inset 0 2px 0 var(--ore-red-top), inset 0 -2px 0 var(--ore-red-bot), 0 4px 0 var(--ore-red-skirt);
+  }
+
+  .ore-btn-active {
+    background: var(--ore-green) !important; color: #FFFFFF !important;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+    box-shadow: inset 0 2px 0 var(--ore-green-top), inset 0 -2px 0 var(--ore-green-bot), 0 4px 0 var(--ore-green-skirt) !important;
+  }
+
+  /* Layout Shell */
+  .ore-shell {
+    display: grid;
+    grid-template-columns: 258px minmax(0, 1fr);
+    min-height: calc(100vh - 68px);
+    max-width: 1420px;
+    margin: 0 auto;
+  }
+
+  .ore-sidebar {
+    background: #27282A;
+    border-right: 3px solid var(--ore-border);
+    box-shadow: inset -2px 0 0 rgba(0,0,0,0.35);
+    padding: 14px 10px 28px;
+    display: flex; flex-direction: column; gap: 6px;
+    position: sticky;
+    top: 66px;
+    max-height: calc(100vh - 66px);
+    overflow-y: auto;
+  }
+  .ore-nav-section-lbl {
+    font-size: 11.5px; font-weight: 800; color: var(--ore-ink-muted);
+    letter-spacing: 0.8px; padding: 8px 8px 3px; text-transform: uppercase;
+  }
+  .ore-nav-btn {
+    width: 100%; text-align: left;
+    display: flex; align-items: center; gap: 9px;
+    padding: 10px 11px;
+    background: var(--ore-panel); color: var(--ore-ink-2);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.08), inset 0 -2px 0 rgba(0,0,0,0.35);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 700;
+    cursor: pointer;
+  }
+  .ore-nav-btn:hover { background: var(--ore-elevated); color: #FFFFFF; }
+  .ore-nav-btn.active {
+    background: var(--ore-green); color: #FFFFFF;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+    box-shadow: inset 0 2px 0 var(--ore-green-top), inset 0 -3px 0 var(--ore-green-bot), inset 4px 0 0 #A2F587;
+  }
+  .ore-nav-badge {
+    margin-left: auto; font-size: 11px; font-family: var(--font-mono);
+    padding: 1px 6px; background: var(--ore-well); color: #8CF570; border: 1px solid var(--ore-border);
+  }
+  .ore-nav-btn.active .ore-nav-badge { background: var(--ore-green-skirt); color: #FFFFFF; }
+
+  .ore-main { padding: 20px 24px 64px; min-width: 0; }
+  .ore-page { display: none; }
+  .ore-page.active { display: block; animation: orePop var(--ore-motion) var(--ore-ease); }
+  body.read-all .ore-page { display: block; margin-bottom: 24px; }
+  @keyframes orePop {
+    from { opacity: 0.45; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Panels, Wells, Cards */
+  .ore-panel {
+    background: var(--ore-panel);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.12), inset 0 -3px 0 rgba(0,0,0,0.38), 0 4px 0 rgba(0,0,0,0.35);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .ore-panel-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: 10px; margin-bottom: 14px;
+    border-bottom: 2px solid var(--ore-border);
+    box-shadow: 0 2px 0 rgba(255,255,255,0.06);
+  }
+  .ore-h1 {
+    margin: 0; font-size: 20px; font-weight: 800; color: #FFFFFF;
+    text-shadow: 0 2px 0 #141516; display: flex; align-items: center; gap: 8px;
+  }
+  .ore-h2 {
+    margin: 0 0 8px 0; font-size: 15.5px; font-weight: 800; color: #FFFFFF;
+    text-shadow: 0 1px 0 #141516;
+  }
+  .ore-prose {
+    margin: 0 0 13px 0;
+    color: var(--ore-ink-2);
+    font-size: 14.5px;
+    line-height: 1.82;
+  }
+  .ore-prose:last-child { margin-bottom: 0; }
+
+  .ore-well {
+    background: var(--ore-well);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 3px 0 rgba(0,0,0,0.65), 0 1px 0 rgba(255,255,255,0.08);
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .ore-subcard {
+    background: var(--ore-panel-hi);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.10), inset 0 -2px 0 rgba(0,0,0,0.35);
+    padding: 13px 15px;
+    min-width: 0;
+  }
+
+  /* Alert / Callout Strips */
+  .ore-alert {
+    padding: 11px 14px;
+    border: 2px solid var(--ore-border);
+    background: var(--ore-well);
+    margin: 12px 0;
+    font-size: 13.5px;
+    color: var(--ore-ink-2);
+    line-height: 1.72;
+  }
+  .ore-alert-warn { border-left: 5px solid var(--ore-gold); }
+  .ore-alert-danger { border-left: 5px solid var(--ore-red); }
+  .ore-alert-ok { border-left: 5px solid var(--ore-green); }
+  .ore-alert-purple { border-left: 5px solid var(--ore-purple); }
+
+  /* Tags */
+  .ore-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 12px; font-weight: 700; padding: 2px 8px;
+    border: 2px solid var(--ore-border);
+    background: var(--ore-elevated); color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
+  }
+  .ore-tag-green { background: var(--ore-green); color: #FFFFFF; }
+  .ore-tag-purple { background: var(--ore-purple); color: #FFFFFF; }
+  .ore-tag-gold { background: var(--ore-gold); color: var(--ore-ink-dark); }
+  .ore-tag-red { background: var(--ore-red); color: #FFFFFF; }
+  .ore-tag-stone { background: var(--ore-stone); color: var(--ore-ink-dark); }
+
+  /* Grids */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+  /* Code Blocks */
+  .ore-code-wrap {
+    position: relative; background: #151618; border: 2px solid var(--ore-border);
+    box-shadow: inset 0 3px 0 rgba(0,0,0,0.6); padding: 12px 14px; overflow-x: auto;
+    margin: 10px 0;
+  }
+  .ore-code-wrap pre {
+    margin: 0; font-family: var(--font-mono); font-size: 12.5px; color: #B7F4A2;
+    line-height: 1.55; white-space: pre; padding-right: 78px;
+  }
+  .ore-copy-float { position: absolute; top: 8px; right: 8px; }
+
+  /* Checklist Checkbox */
+  .ore-check-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; margin-top: 12px;
+    background: #252729; border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.07);
+    cursor: pointer; user-select: none;
+  }
+  .ore-check-row:hover { background: #2E3134; }
+  .ore-check-row.done { background: #1F3519; border-color: #141516; }
+  .ore-check-box {
+    width: 22px; height: 22px; flex-shrink: 0;
+    background: var(--ore-well); border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 rgba(0,0,0,0.6);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-weight: 900; font-size: 14px; color: transparent;
+  }
+  .ore-check-row.done .ore-check-box {
+    background: var(--ore-green); color: #FFFFFF;
+    box-shadow: inset 0 2px 0 var(--ore-green-top);
+  }
+  .ore-check-row input { display: none; }
+
+  /* Keycap */
+  .ore-kbd {
+    display: inline-block; padding: 1px 7px; margin: 0 2px;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 800;
+    background: var(--ore-stone); color: var(--ore-ink-dark);
+    border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 #FFFFFF, 0 2px 0 var(--ore-stone-skirt);
+  }
+
+  /* Interactive Pickers */
+  .ore-tab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+
+  /* Prompt Do/Don't Cards */
+  .cmp-box {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    border: 2px solid var(--ore-border); background: var(--ore-panel-hi); padding: 12px;
+    margin-bottom: 10px;
+  }
+  .cmp-bad {
+    background: #281B1C; border: 2px solid var(--ore-border); border-left: 4px solid var(--ore-red);
+    padding: 10px 12px; font-size: 13px; color: #FCA5A5; line-height: 1.68;
+  }
+  .cmp-good {
+    background: #1B291C; border: 2px solid var(--ore-border); border-left: 4px solid var(--ore-green);
+    padding: 10px 12px; font-size: 13px; color: #BBF7D0; line-height: 1.68;
+  }
+
+  /* Accordion FAQ */
+  .ore-faq-item { border: 2px solid var(--ore-border); margin-bottom: 8px; background: var(--ore-panel-hi); }
+  .ore-faq-q {
+    width: 100%; text-align: left; background: var(--ore-elevated); color: #FFFFFF;
+    border: none; border-bottom: 2px solid transparent; padding: 11px 14px;
+    font-family: var(--font-ui); font-size: 13.5px; font-weight: 800; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.12);
+  }
+  .ore-faq-q:hover { background: #56585C; }
+  .ore-faq-item.open .ore-faq-q {
+    background: var(--ore-green); border-bottom-color: var(--ore-border);
+    box-shadow: inset 0 2px 0 var(--ore-green-top);
+  }
+  .ore-faq-a {
+    display: none; padding: 13px 15px; background: var(--ore-well);
+    color: var(--ore-ink-2); font-size: 13.5px; line-height: 1.78;
+  }
+  .ore-faq-item.open .ore-faq-a { display: block; }
+
+  /* Diagram Caption (deadpan cubk caption) */
+  .ore-caption {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ore-ink-muted);
+    margin-top: 6px;
+    text-align: right;
+  }
+
+  /* Toast */
+  .ore-toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 999;
+    background: var(--ore-green); color: #FFFFFF; font-weight: 800; font-size: 13px;
+    padding: 10px 16px; border: 2px solid var(--ore-border);
+    box-shadow: inset 0 2px 0 var(--ore-green-top), 0 4px 0 var(--ore-green-skirt);
+    opacity: 0; pointer-events: none; transform: translateY(8px);
+    transition: opacity 150ms, transform 150ms;
+  }
+  .ore-toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Footer Nav */
+  .ore-step-footer {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    margin-top: 14px; padding-top: 12px;
+    border-top: 2px solid var(--ore-border);
+  }
+  body.read-all .ore-step-footer { display: none; }
+
+  @media (max-width: 920px) {
+    .ore-shell { grid-template-columns: 1fr; }
+    .ore-sidebar {
+      position: static; max-height: none; border-right: none;
+      border-bottom: 3px solid var(--ore-border);
+      flex-direction: row; flex-wrap: wrap;
+    }
+    .ore-nav-section-lbl { width: 100%; }
+    .ore-nav-btn { width: auto; flex: 1 1 170px; }
+    .grid-2, .grid-3, .cmp-box { grid-template-columns: 1fr; }
+    .ore-xp-box { width: 100%; justify-content: space-between; }
+  }
+</style>
+</head>
+<body>
+
+<header class="ore-topbar">
+  <div class="ore-brand">
+    <div class="ore-logo-box" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 16 16" shape-rendering="crispEdges">
+        <rect x="0" y="0" width="16" height="5" fill="#63B849"/>
+        <rect x="0" y="5" width="4" height="2" fill="#4E9636"/>
+        <rect x="6" y="5" width="5" height="3" fill="#4E9636"/>
+        <rect x="13" y="5" width="3" height="2" fill="#4E9636"/>
+        <rect x="0" y="7" width="16" height="9" fill="#866043"/>
+        <rect x="2" y="9" width="3" height="3" fill="#6D4B33"/>
+        <rect x="10" y="11" width="4" height="3" fill="#6D4B33"/>
+        <rect x="6" y="13" width="2" height="2" fill="#543825"/>
+      </svg>
+    </div>
+    <div>
+      <div class="ore-brand-title">OURANIX 人类动手防翻车手册</div>
+      <div class="ore-brand-sub">v1.8.0 · 独立单文件 Ore UI · 零引擎依赖 · 只讲人类亲手按的那几个钮</div>
+    </div>
+  </div>
+
+  <div class="ore-xp-box" title="每打勾一关就涨经验，凑齐 6 关晋升满级附魔包工头">
+    <span class="ore-xp-lvl" id="xp-lvl">Lv.0</span>
+    <div class="ore-xp-track"><div class="ore-xp-fill" id="xp-fill"></div></div>
+    <span class="ore-xp-note" id="xp-note">人类进度 0 / 6</span>
+  </div>
+
+  <div class="ore-top-actions">
+    <button class="ore-btn ore-btn-stone ore-btn-sm" id="btn-read-mode" type="button">展开全页长文</button>
+    <button class="ore-btn ore-btn-dark ore-btn-sm" id="btn-reset-xp" type="button">清空打勾</button>
+  </div>
+</header>
+
+<div class="ore-shell">
+  <aside class="ore-sidebar" aria-label="章节导航">
+    <div class="ore-nav-section-lbl">纯人类六关通关路</div>
+    <button class="ore-nav-btn active" data-page="p0" type="button">
+      <span>0. 先别慌：这玩意干啥的</span><span class="ore-nav-badge">00</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p1" type="button">
+      <span>1. 解压、双击、保住黑框</span><span class="ore-nav-badge">开机</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p2" type="button">
+      <span>2. 换上正版方块皮肤</span><span class="ore-nav-badge">贴图</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p3" type="button">
+      <span>3. 把 AI 接上方向盘</span><span class="ore-nav-badge">连线</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p4" type="button">
+      <span>4. 给 AI 下达人话工单</span><span class="ore-nav-badge">监工</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p5" type="button">
+      <span>5. 网页里人类必按招式</span><span class="ore-nav-badge">视口</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p6" type="button">
+      <span>6. 把房子搬进真游戏</span><span class="ore-nav-badge">导出</span>
+    </button>
+
+    <div class="ore-nav-section-lbl">进阶与翻车兜底</div>
+    <button class="ore-nav-btn" data-page="p7" type="button">
+      <span>7. 局域网 / 云服务器远程连</span><span class="ore-nav-badge">远程</span>
+    </button>
+    <button class="ore-nav-btn" data-page="p8" type="button">
+      <span>8. 翻车急救 &amp; 一键更新</span><span class="ore-nav-badge">急救</span>
+    </button>
+
+    <div class="ore-well" style="margin-top: auto; margin-bottom: 0; font-size: 12px; color: var(--ore-ink-muted); line-height: 1.6;">
+      <strong style="color:#FFFFFF;">离线自证声明：</strong>本网页与 Ouranix 主程序物理绝缘，你现在就算拔掉网线、删掉 Rust 编译器、关掉黑框，它照样能打开。交流摇人去 <code>QQ 群 1134551346</code>。
+    </div>
+  </aside>
+
+  <main class="ore-main">
+
+    <!-- ==================== PAGE 0 ==================== -->
+    <section class="ore-page active" id="p0">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第零关 · 先给大脑省电：你到底需要干什么？</h1>
+          <span class="ore-tag ore-tag-green">耗时 1 普朗克时间</span>
+        </div>
+
+        <p class="ore-prose">
+          公园 2026 年，笔者发现打开正经工程手册对刚下班的《我的手艺》玩家来说简直堪比一场不准带计算器的工程热力学闭卷加试——第一屏扑面而来就是什么 <code>51-tool MCP</code>、<code>wgpu 硬件光追</code>、<code>Rhai 确定性指令预算</code>、<code>AGPL-3.0 第七条输出例外</code>，仿佛你只是想让聊天狗屁通帮你在生存服盖个江南小院，结果先要通过一场计算机系硕士答辩，读完三行眼皮就已经沉重了阿伏伽德罗常数倍。
+        </p>
+        <p class="ore-prose">
+          所以这份独立网页把所有给程序员和特工（AI Agent）看的零件全部打包扔进了垃圾回收站，只留下一件事：<strong>作为唯一拥有实体手指的碳基生物，你从下载压缩包到把房子塞进游戏存档，一共要亲自动手点哪几个按钮。</strong>至于底层 240 个 Rust 源文件是怎么在内存里算方块朝向的、怎么给屋顶针孔补漏的，你完全不需要关心，就像吃煎饼果子不需要先背诵小麦基因图谱一样。
+        </p>
+
+        <div class="ore-well">
+          <div class="ore-h2">整套流程浓缩成六步人类动作（闭眼按顺序来）</div>
+          <div class="grid-3" style="margin-top: 10px;">
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-green">1 · 开机</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">解压压缩包，双击 <code>ouranix.exe</code>，<strong>千万别顺手把黑框叉掉</strong>，等浏览器自己弹出来。</p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-gold">2 · 穿衣</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">弹窗里同意下载正版 <code>client.jar</code>，或者把自己电脑里的塞进 <code>client_jars/</code>，告别素颜马赛克。</p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-purple">3 · 接脑</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">跑一行 <code>ouranix connect</code> 或粘 5 行配置，把你的 AI 客户端挂到 <code>127.0.0.1:7860/mcp</code>。</p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-stone">4 · 喊话</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">跟 AI 说清 MC 版本、大小和风格，不想让它即兴加戏就关掉微扰，定稿前叫它拍素颜原版图。</p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-green">5 · 挑刺</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">网页里 <code>Alt+点击</code> 给丑地方插图钉，遇到 AI 申诉误报必须由你亲手点「批准」盖章。</p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-gold">6 · 拎走</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">点右上角「导出」，拿 <code>.litematic</code> / <code>.mca</code> / 乐高说明书网页直接进游戏当个创世神。</p>
+            </div>
+          </div>
+          <div class="ore-caption">图 0-1：耗时 3 普朗克时间绘制的纯人类施工链路图（不涉及任何高深拓扑学）</div>
+        </div>
+
+        <div class="ore-alert ore-alert-purple">
+          <strong>还没装 AI 客户端、只想花 30 秒白嫖看一眼？</strong> 直接双击打开浏览器里的 Ouranix Studio，点顶部栏的 <strong>「任务向导 / Wizard」</strong>，不用接任何大模型就能当场生成一座样板房让你旋转着看、切开看、甚至导出存档——先验货再给生成式预训练转换器接电源，绝对不亏。
+        </div>
+
+        <div class="ore-step-footer">
+          <span style="color:var(--ore-ink-muted); font-size:12.5px;">如在阅读正经技术文档时感到虹膜受损，请留在当前页继续往下翻</span>
+          <button class="ore-btn ore-btn-green" data-jump="p1" type="button">直接开干：第 1 关 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 1 ==================== -->
+    <section class="ore-page" id="p1">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 1 关 · 解压、双击，以及为什么不能手欠关黑框</h1>
+          <span class="ore-tag ore-tag-green">三端绿色免安装</span>
+        </div>
+
+        <p class="ore-prose">
+          Ouranix 打包完就是一个绿色便携压缩包，不需要你装 Node.js，不需要你配 Python 虚拟环境，甚至连 <code>VCRUNTIME140.dll</code> 都焊进了二进制里。你只需要去 GitHub Releases 下载对应电脑的压缩包，<strong>全部解压出来</strong>——千万别在压缩软件预览窗口里直接双击里面的 <code>ouranix.exe</code>，不然它被扔进临时文件夹跑完一圈，你辛辛苦苦造的大教堂连个落脚目录都找不到。
+        </p>
+
+        <div class="ore-alert ore-alert-danger">
+          <strong>Windows 头号踩坑现场：别解压到 <code>C:\Program Files\</code>！</strong><br/>
+          程序默认把工程存档、导出的原理图和配置直接写在可执行文件隔壁的文件夹里。你要是把它放进系统盘的 <code>Program Files</code>，Windows 门卫就会像防贼一样不让它写文件。老老实实解压到 <code>D:\Ouranix\</code> 或桌面新建一个文件夹，保你少掉一半头发。
+        </div>
+
+        <div class="grid-3">
+          <div class="ore-subcard">
+            <div class="ore-h2">Windows 玩家</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              下载 <code>Ouranix-v1.8.0-win64.zip</code>，解压后直接双击 <strong><code>ouranix.exe</code></strong>。如果弹出微软蓝色拦路盾牌，点「更多信息 → 仍要运行」即可。
+            </p>
+          </div>
+          <div class="ore-subcard">
+            <div class="ore-h2">macOS 玩家（M 芯片 / Intel 通用）</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              下载 <code>Ouranix-v1.8.0-macos-universal.zip</code> 解压双击 <code>ouranix</code>。苹果门卫提示「无法验证开发者」时，在解压目录打开终端粘贴下面这行一次解封：
+            </p>
+            <div class="ore-code-wrap">
+              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy="xattr -dr com.apple.quarantine . && chmod +x ./ouranix && ./ouranix" type="button">复制</button>
+              <pre>xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix &amp;&amp; ./ouranix</pre>
+            </div>
+          </div>
+          <div class="ore-subcard">
+            <div class="ore-h2">Linux 玩家</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              下载 <code>Ouranix-v1.8.0-linux-x64.tar.gz</code>（需 glibc 2.35+），解压后终端运行 <code>./ouranix</code>。云服务器没显卡就顺手补一个 <code>--no-gpu</code>。
+            </p>
+          </div>
+        </div>
+
+        <div class="ore-alert ore-alert-warn" style="margin-top: 14px;">
+          <strong>开机铁律：黑框最小化就行，别点右上角的 ×！</strong><br/>
+          双击后屏幕会蹦出一个黑乎乎的命令行窗口，紧接着浏览器自动打开 <code>http://127.0.0.1:7860/</code>。很多人看到黑框的第一反应是“哪来的病毒弹窗”，以 1 普朗克时间的反应速度把它叉掉，然后看着突然断联转圈的网页陷入沉思。那个黑框就是引擎本体，<strong>用的时候最小化放任务栏，收工了再关它</strong>；并且别手抖双击两次开出俩黑框，两个程序抢同一个 <code>7860</code> 端口会当场打架报错。
+        </div>
+
+        <div class="ore-well" style="margin-bottom: 0;">
+          <div class="ore-h2">老玩家省手技巧：想换数据存放位置，或懒得每次敲启动参数？</div>
+          <p class="ore-prose" style="font-size: 13px; margin-bottom: 0;">
+            程序默认把工程和导出全放在 <code>ouranix.exe</code> 旁边。如果你习惯把所有存档集中存在别的盘（以后升级覆盖主程序也不怕丢），启动时加 <code>--data-dir "D:\MyOuranixData"</code> 就行；如果每次都要加端口、<code>--no-gpu</code> 或远程口令，嫌重复打字太费手指，直接把 <code>OURANIX_PORT=7870</code> 之类的配置写进解压目录下的 <code>.env</code> 或 <code>configs/ouranix.env</code>，以后照常双击即可自动读取。
+          </p>
+        </div>
+
+        <label class="ore-check-row" data-step="s1">
+          <input type="checkbox" />
+          <span class="ore-check-box">✓</span>
+          <span><strong>打卡第 1 关：</strong>黑框稳稳跑着没被我手欠关掉，浏览器已经亮出 <code>http://127.0.0.1:7860/</code></span>
+        </label>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p0" type="button">← 上一关</button>
+          <button class="ore-btn ore-btn-green" data-jump="p2" type="button">下一关：给方块穿衣服 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 2 ==================== -->
+    <section class="ore-page" id="p2">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 2 关 · 为什么刚进去方块像乐高色块？怎么换正版贴图？</h1>
+          <span class="ore-tag ore-tag-gold">版权法求生现场</span>
+        </div>
+
+        <p class="ore-prose">
+          第一次打开 Ouranix Studio，如果你看到草方块和石砖长着一副极简像素画的“素颜面孔”，先别怀疑自己显卡烧了，也别急着在群里问是不是下到了盗版高仿。真实原因极其朴素：早在 v1.2.4 时代仓库里曾经图省事塞过一张提出来的 Mojang 贴图，随后在 v1.2.5 直接连旧压缩包带 Tag 一起连根销毁，从 v1.3.0 开源起发誓<strong>仓库和压缩包里一根 Mojang 版权像素都不夹带</strong>。所以开机默认是用纯代码现画的替代图集顶着，保证你零配置也能秒开不崩溃。
+        </p>
+
+        <div class="grid-3">
+          <div class="ore-subcard">
+            <span class="ore-tag ore-tag-green">最省事 · 网页弹窗点一下</span>
+            <p class="ore-prose" style="margin-top: 8px; font-size: 13.5px;">
+              首次打开网页若本机没扫到正版客户端，屏幕会弹出贴图引导框。勾选同意 Minecraft EULA 后点下载，程序会自己从 Mojang 官方清单校验 SHA-1 拉取原版 <code>client.jar</code> 并在你本机提取贴图，全程不用自己翻文件夹。
+            </p>
+          </div>
+          <div class="ore-subcard">
+            <span class="ore-tag ore-tag-gold">离线党 · 手动塞进目录</span>
+            <p class="ore-prose" style="margin-top: 8px; font-size: 13.5px;">
+              你电脑里本来就装了正版《我的手艺》？把启动器 <code>versions/1.21.11/</code> 里的 <code>1.21.11.jar</code>（或 <code>1.20.1.jar</code>）复制一份，直接扔进 Ouranix 解压目录下的 <strong><code>client_jars/</code></strong> 文件夹，回网页点「重新扫描」或上传按钮，瞬间换上原汁原味正版贴图。
+            </p>
+          </div>
+          <div class="ore-subcard">
+            <span class="ore-tag ore-tag-stone">摆烂党 · 跳过不换行不行</span>
+            <p class="ore-prose" style="margin-top: 8px; font-size: 13.5px;">
+              完全行。嫌底栏提醒挡眼就点「收起」缩成右下角小徽章。<strong>替代贴图只影响网页预览观感，绝不影响导出的存档或投影</strong>——你把 <code>.litematic</code> 导进真游戏里，用的还是游戏自己的原版贴图。
+            </p>
+          </div>
+        </div>
+
+        <div class="ore-well" style="margin-top: 14px;">
+          <div class="ore-h2">顺便记住解压目录里人类会亲手往里塞东西的 3 个文件夹</div>
+          <p class="ore-prose" style="font-size: 13.5px; margin-bottom: 0;">
+            <code>client_jars/</code> 放正版原版客户端 <code>.jar</code>（换原版高清贴图）；<code>resourcepacks/</code> 放第三方 16×/32×/64× 资源包 <code>.zip</code>（也能在网页左侧点 <strong>🧶</strong> 直接上传热切换）；<code>mods/</code> 放 NeoForge / Fabric / Forge 模组 <code>.jar</code>（也能点左侧 <strong>🧩</strong> 上传），放进去以后 AI 就能认得机械动力黄铜块和农夫乐事木橱柜，甚至还能直接调 <code>palette_sheet</code> 看一张现烤的实物色卡挑块。其余像 <code>assets/</code>、<code>projects/</code> 平时别手痒乱删，让程序自己管就行。
+          </p>
+        </div>
+
+        <label class="ore-check-row" data-step="s2">
+          <input type="checkbox" />
+          <span class="ore-check-box">✓</span>
+          <span><strong>打卡第 2 关：</strong>贴图已经搞定（或已优雅决定先用素颜兜底图，绝不再问为什么像色块）</span>
+        </label>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p1" type="button">← 上一关</button>
+          <button class="ore-btn ore-btn-green" data-jump="p3" type="button">下一关：给 AI 接上线 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3 ==================== -->
+    <section class="ore-page" id="p3">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 3 关 · 把你的 AI 客户端接上方向盘（和挑哪本 Skill）</h1>
+          <span class="ore-tag ore-tag-purple">人类最容易卡壳的一关</span>
+        </div>
+
+        <p class="ore-prose">
+          黑框亮着以后，Ouranix 就在本机 <code>http://127.0.0.1:7860/mcp</code> 支起了摊位。接下来你要告诉你的 AI 客户端（Antigravity、Claude Code、Codex、Cursor、OpenCode 等）去哪儿找这个摊位。令人欣慰的是，你现在<strong>不需要手敲复杂的 JSON 括号赌自己漏没漏逗号</strong>——六大主流终端特工已经支持一条命令全自动配置。
+        </p>
+
+        <div class="ore-well">
+          <div class="ore-h2">方案 A（推荐懒人）：跑一行交互向导，自动写配置 + 装 Skill</div>
+          <p class="ore-prose" style="font-size: 13.5px;">
+            在 Ouranix 解压目录打开 PowerShell（或 macOS/Linux 终端），粘贴下面这行回车，屏幕上会列出 <code>1 Codex / 2 Claude Code / 3 OpenCode / 4 Antigravity / 5 Pi / 6 Oh My Pi</code>，敲对应数字回车就全自动接好，<strong>接完重启一下你的 AI 客户端</strong>让它重新读配置：
+          </p>
+          <div class="ore-code-wrap">
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe connect" type="button">复制 Win</button>
+            <pre>.\ouranix.exe connect        # Windows PowerShell
+./ouranix connect            # macOS / Linux</pre>
+          </div>
+        </div>
+
+        <div class="ore-well">
+          <div class="ore-h2">方案 B（手动党 / Cursor / Windsurf / VS Code / Claude Desktop）：点你的客户端一键复制</div>
+          <div class="ore-tab-bar" id="client-tabs">
+            <button class="ore-btn ore-btn-dark ore-btn-sm ore-btn-active" data-client="cursor" type="button">Antigravity / Cursor / Windsurf / Trae</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="claude" type="button">Claude Code</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="codex" type="button">Codex CLI</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="gemini" type="button">Gemini CLI</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="vscode" type="button">VS Code / Copilot</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="cline" type="button">Cline / Roo</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="opencode" type="button">OpenCode</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-client="desktop" type="button">Claude Desktop / Zed</button>
+          </div>
+          <div id="client-path" style="font-size: 12.5px; color: var(--ore-gold-top); font-family: var(--font-mono); margin-bottom: 6px;"></div>
+          <div class="ore-code-wrap">
+            <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" id="btn-copy-client" type="button">一键复制</button>
+            <pre id="client-code"></pre>
+          </div>
+          <div class="ore-alert ore-alert-danger" style="margin-bottom: 0;">
+            <strong>避坑提醒：别再抄网上老教程里的 <code>?profile=weak</code>！</strong><br/>
+            那个旧入口已经在 v1.7.0 光荣退休，现在往那里发请求只会收到一记冷冰冰的 <code>410 Gone</code>。无论强模型还是轻量模型，MCP 地址一律填干干净净的 <code>http://127.0.0.1:7860/mcp</code> 就行；至于 <code>?profile=full</code> 是留给程序员调试看的，日常别挂，免得一次把 51 个工具说明书全塞进模型脑子里撑着它。如果你想<strong>同时开两个 AI 窗口各盖各的楼不互相覆盖</strong>，在地址后面拼个房间名即可：<code>http://127.0.0.1:7860/mcp?world=my_city</code>；用别的冷门客户端找不到写法时，终端跑一行 <code>.\ouranix.exe setup all</code> 会把带本机真实路径的全家桶模板一次性吐给你。
+          </div>
+        </div>
+
+        <div class="ore-panel" style="background: var(--ore-panel-hi); margin-bottom: 0;">
+          <div class="ore-h2">关于 <code>Ouranix-v1.8.0-Skills-All.zip</code> 里的 13 套 Skill：千万别贪多全装！</div>
+          <p class="ore-prose" style="font-size: 13.5px;">
+            好多人拿到 <code>Skills-All.zip</code> 就像自助餐抢三文鱼一样把 13 个文件夹一股脑全塞进 AI 的 <code>skills/</code> 目录，结果模型还没开始摆第一块砖，上下文窗口已经被十几万字的建筑教辅书塞得水泄不通，建出来的房子活像把故宫屋顶焊在了赛博朋克垃圾站上。按你手里的模型档位对号入座就行：
+          </p>
+          <div class="grid-3">
+            <div class="ore-subcard" style="background: #233320;">
+              <span class="ore-tag ore-tag-green">前沿顶级旗舰模型</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
+                用聊天狗屁通 6.3 / Gemini 4 / Claude 最新旗舰？<strong>只装 1 个 <code>ouranix_minimal</code>（约 3 KB）就够了！</strong>它里面没有唠叨的审美教条，只写死了 4 条安全红线和 3 行楼梯半砖朝向速查，松开缰绳反而建得最好。
+              </p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-gold">想稳妥控风格 / 生存手撸</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
+                主控三选一（生存写实 <code>ouranix_architect_survival</code> / 色彩画意 <code>color</code> / 城镇群落 <code>complex</code>），<strong>最多再配 1 个你当下要盖的风格包</strong>（比如中式 <code>ouranix_style_chinese</code> 或哥特 <code>gothic_medieval</code>）。
+              </p>
+            </div>
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-purple">省钱 / 轻量模型</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
+                用 DeepSeek Flash 等轻模型时，装 <code>ouranix_weak</code>，并在指令里让它走 Pure-TCP <code>127.0.0.1:7861</code>，让程序自带的物理门禁死死拽住它别盖出浮空火柴盒。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <label class="ore-check-row" data-step="s3">
+          <input type="checkbox" />
+          <span class="ore-check-box">✓</span>
+          <span><strong>打卡第 3 关：</strong>AI 客户端已经连上 <code>127.0.0.1:7860/mcp</code>，重启客户端后能看到 Ouranix 工具</span>
+        </label>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p2" type="button">← 上一关</button>
+          <button class="ore-btn ore-btn-green" data-jump="p4" type="button">下一关：怎么给 AI 下工单 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 4 ==================== -->
+    <section class="ore-page" id="p4">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 4 关 · 怎么跟 AI 说话才不会收获一坨火柴盒？</h1>
+          <span class="ore-tag ore-tag-gold">甲方防翻车话术</span>
+        </div>
+
+        <p class="ore-prose">
+          很多人跟生成式预训练转换器对话的风格，基本等同于冲进装修公司喊一句“给我装个好看的房子”然后失联三个月，回来发现设计师在客厅正中央砌了个游泳池就开始拍桌子。其实只要在第一句话里塞进<strong>四样极短的信息</strong>——<strong>MC 版本</strong>（不写默认 <code>1.21.11</code>，在 <code>1.20.1</code> 旧服玩却忘了说，导出后满屋子缺苍白橡木和铁链）、<strong>大致尺寸和用途</strong>（生存手撸还是纯拍照）、<strong>要不要关掉 45% 默认微扰</strong>、以及<strong>定稿前看一张 <code>vanilla</code> 素颜原版图</strong>——成品质量立刻能拉开五个地质年代的差距。
+        </p>
+
+        <div class="cmp-box">
+          <div class="cmp-bad">
+            <strong>❌ 容易翻车的玄学甲方说法</strong><br/>
+            「帮我盖个好看的中式大豪宅，要很精致很大气，弄完发我。」<br/>
+            <span style="color:#E5B4B4; font-size:12px;">（没说版本默认 1.21.11，没说尺寸可能盖出 200 格大平层或者 12 格小凉亭，开了默认微扰还可能顺手给你旁边堆座雪山。）</span>
+          </div>
+          <div class="cmp-good">
+            <strong>✅ 省心直出的人话工单</strong><br/>
+            「MC 1.21.11，生存可造、有可步行室内和楼梯，占地约 48×48 的江南水乡茶楼与小院，完工前给我看一张 <code>vanilla</code> 原版验色图，通过审计后导出 <code>.litematic</code> 和 BOM。」
+          </div>
+        </div>
+
+        <div class="ore-well">
+          <div class="ore-h2">懒得打字？挑一句直接点复制，改改建筑名字发给 AI</div>
+
+          <div class="ore-subcard" style="margin-bottom: 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <span class="ore-tag ore-tag-green">日常通用 · 自由发挥</span>
+              <button class="ore-btn ore-btn-stone ore-btn-sm" data-copy="使用 MC 1.21.11，建一座占地约 64x64 的生存可造中世纪半木结构酒馆和庭院，要求有完整可步行室内、上下楼梯与自然风化，完工前拍一张 vanilla 原版图和 walkthrough_3pt 玩家眼高图给我验收，再导出 .litematic 和可玩存档。" type="button">复制咒语</button>
+            </div>
+            <div style="font-size:13px; color:var(--ore-ink-2);">使用 MC 1.21.11，建一座占地约 64x64 的生存可造中世纪半木结构酒馆和庭院，要求有完整可步行室内、上下楼梯与自然风化，完工前拍一张 vanilla 原版图和 walkthrough_3pt 玩家眼高图给我验收，再导出 .litematic 和可玩存档。</div>
+          </div>
+
+          <div class="ore-subcard" style="margin-bottom: 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <span class="ore-tag ore-tag-gold">严格字面 · 禁止 AI 擅自加戏</span>
+              <button class="ore-btn ore-btn-stone ore-btn-sm" data-copy="请关闭提示词微扰（perturb_prompt=false），严格按我说的来不要多加山水：MC 1.20.1，纯平地、坐北朝南、宽 25 格进深 15 格的青瓦白墙五开间正殿，四周铺平青石砖，不要造山也不要加瀑布。" type="button">复制咒语</button>
+            </div>
+            <div style="font-size:13px; color:var(--ore-ink-2);">请关闭提示词微扰（perturb_prompt=false），严格按我说的来不要多加山水：MC 1.20.1，纯平地、坐北朝南、宽 25 格进深 15 格的青瓦白墙五开间正殿，四周铺平青石砖，不要造山也不要加瀑布。</div>
+          </div>
+
+          <div class="ore-subcard">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <span class="ore-tag ore-tag-purple">看图复刻 · 不许比例跑偏或左右镜像翻反</span>
+              <button class="ore-btn ore-btn-stone ore-btn-sm" data-copy="按我给你的参考图复刻建筑，先搭主体灰模并用 ouranix_capture_camera(preset='ref_compare') 叠图核对比例和左右方向，确认没跑偏没镜像翻反后再细化立面和做旧，最后拍一张 vanilla 素颜验收图。" type="button">复制咒语</button>
+            </div>
+            <div style="font-size:13px; color:var(--ore-ink-2);">按我给你的参考图复刻建筑，先搭主体灰模并用 ouranix_capture_camera(preset='ref_compare') 叠图核对比例和左右方向，确认没跑偏没镜像翻反后再细化立面和做旧，最后拍一张 vanilla 素颜验收图。</div>
+          </div>
+        </div>
+
+        <div class="ore-alert ore-alert-ok">
+          <strong>为什么要死咬着看一张 <code>vanilla</code> 原版素颜图？</strong><br/>
+          拿十级光影加泛光滤镜去验收建筑材质，就像拿美颜九宫格去皮肤科门诊宣布人类消灭了痤疮一样离谱——高糊光影能把乱涂一气的杂色块糊成“氛围感”，只有关掉滤镜素颜上秤，哪面墙配得花、哪盏灯亮瞎眼，一眼就能抓现行。另外，<strong>Ouranix 默认禁止 AI 擅自原地改你的本地游戏存档、禁止私塞自定义头颅和自绘材质包</strong>；你真想要这些花活，在聊天里亲口准许它就行。
+        </div>
+
+        <label class="ore-check-row" data-step="s4">
+          <input type="checkbox" />
+          <span class="ore-check-box">✓</span>
+          <span><strong>打卡第 4 关：</strong>我已经发出了带版本号的人话工单，浏览器 3D 视口里开始叮叮当当长出方块了</span>
+        </label>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p3" type="button">← 上一关</button>
+          <button class="ore-btn ore-btn-green" data-jump="p5" type="button">下一关：网页里这 7 招最好用 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 5 ==================== -->
+    <section class="ore-page" id="p5">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 5 关 · Ouranix Studio 网页里，人类真正要按的招式</h1>
+          <span class="ore-tag ore-tag-green">不用全背，看这几招就够</span>
+        </div>
+
+        <p class="ore-prose">
+          打开 <code>http://127.0.0.1:7860/</code> 别被 3D 视口吓到。顶部栏左边管「并行施工工作流」和目标 MC 版本，中间拉时间滑块并一键切换「原版 / 光影」，右边放着「<strong>EN / 中文</strong> 实时语言切换」「任务向导」「渲染工坊」「保存」「导出」。左侧工具栏默认只露出最常用的 4 个大图标（建筑体检、实时剖切、部件与历史、参数化建筑），<strong>其余像手修笔刷、标点、方案对比、微扰滑块、资源包、模组、导入、资产库、地图画、卫星地图全都收在「更多 ▾」抽屉里</strong>——点一下「更多」就能全展开，找不到可别以为自己下漏了零件。
+        </p>
+
+        <div class="ore-well">
+          <div class="ore-h2">基础飞行键位（三秒肌肉记忆）</div>
+          <p class="ore-prose" style="margin-bottom: 0; font-size: 13.5px;">
+            <span class="ore-kbd">鼠标左键拖</span> 旋转视角 ·
+            <span class="ore-kbd">右键 / 中键拖</span> 平移 ·
+            <span class="ore-kbd">滚轮</span> 远近缩放 ·
+            <span class="ore-kbd">W A S D</span> + <span class="ore-kbd">Q / E</span> + <span class="ore-kbd">Shift</span> 自由穿墙飞行 ·
+            <span class="ore-kbd">Ctrl + Z</span> / <span class="ore-kbd">Ctrl + Y</span> 后悔药撤销/重做（AI 干的坏事也能一键撤回去）。
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <div class="ore-subcard">
+            <div class="ore-h2">① 📍 <code>Alt + 点击</code> 插图钉返修（全场最神技能）</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              看到门框歪了、屋檐悬空块碍眼、院墙太光秃？别在聊天框里写 400 字几何坐标小作文折磨自己也折磨 AI。按住 <span class="ore-kbd">Alt</span> 直接在 3D 画面里点那块砖，插上一根图钉写句人话（比如「这里开扇拱窗」或「删掉这个多余方块」），切回 AI 喊一句：<code>看一下我在 Studio 里插的标记点，逐条改完并核销</code>。精准度直接拉满。
+            </p>
+          </div>
+
+          <div class="ore-subcard">
+            <div class="ore-h2">② ✅ 人工审批卡片（AI 申诉时必须由你盖章）</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              Ouranix 的物理审计偶尔可能把某些刻意悬挑的艺术装饰误判成违规阻断。AI 怀疑误杀时会拍完多视角图后向你发起申诉，此时 Studio 界面会亮出<strong>人工审核/决策卡片</strong>。由于 v1.7.0 已经把“模型自批自过”的后门彻底焊死，<strong>只有你本人看完图在网页里亲手点「批准」</strong>，系统才会签发绑定当前世界版本的一次性令牌；而且哪怕随后改了一块砖，令牌立刻作废重审。
+            </p>
+          </div>
+
+          <div class="ore-subcard">
+            <div class="ore-h2">③ ✂️ 实时 3D 剖切（查是不是空壳假房子）</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              点左侧 <strong>✂️</strong> 拖动 X/Y/Z 滑块，可以把屋顶和外墙一层层“隐形切开”偷看室内有没有楼梯、家具和照明。放心拉，<strong>这是纯视觉透视，不会真的毁掉一块砖</strong>；看满意了还能直接在这里点一键导出乐高式逐层说明书网页。
+            </p>
+          </div>
+
+          <div class="ore-subcard">
+            <div class="ore-h2">④ 🎲 词块微扰滑块（嫌 AI 戏多就拉成 0%）</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              为了防止 AI 无论你说啥都默认给你盖“坐北朝南 + 北崖瀑布”，引擎默认开了 <code>45%</code> 均衡档微扰，随机挑点朝向和地形变化。如果你今天只想让 AI 当个毫无感情的精准执行机器，点左侧 <strong>🎲</strong> 一拉到 <strong>关闭 0%</strong>，设置会自动记住。
+            </p>
+          </div>
+
+          <div class="ore-subcard">
+            <div class="ore-h2">⑤ 🩺 3D 缺陷体检（一键抓浮空和屋顶漏天）</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              点左侧 <strong>🩺</strong> 跑一遍体检，悬空的残渣、屋顶漏风的针孔、上不去人的二楼都会在 3D 画面里框出红线/琥珀线，点一下列表就能瞬间飞到案发现场，常见漏缝还能点「🔧 一键补封」顺手焊死。
+            </p>
+          </div>
+
+          <div class="ore-subcard">
+            <div class="ore-h2">⑥ 🔀 方案分支对比 · 🧱 部件历史回滚 · 🖌️ 亲自手修</div>
+            <p class="ore-prose" style="font-size: 13px;">
+              纠结两种屋顶颜色时点「更多 → <strong>🔀 方案对比</strong>」左右拉分屏滑杆二选一；点左侧 <strong>部件与历史</strong>（图层图标）能按 <code>part_id</code> 单独高亮某栋楼或像时间机器一样退回历史快照；实在嫌 AI 磨蹭一两块砖，点「更多 → <strong>🖌️ 手修笔刷</strong>」自己拿球/盒/平滑/渐变刷上手改，你手修的砖 AI 立刻看得见而且都能 <code>Ctrl+Z</code> 撤回。
+            </p>
+          </div>
+        </div>
+
+        <div class="ore-well" style="margin-top: 12px;">
+          <div class="ore-h2">⑦ 还能往里“反向塞货”：导入老投影、做 3D 立体地图画、攒自己的资产库</div>
+          <p class="ore-prose" style="font-size: 13.5px; margin-bottom: 0;">
+            不止能让 AI 从零盖楼——点左侧「更多」里的 <strong>📥 导入投影</strong>，可以把你现有的 <code>.litematic / .schem / .schematic / .nbt</code> 直接拖进当前世界平移旋转拼装（还能点「填入图钉坐标」精准落点）；点 <strong>🎨 地图画</strong> 上传任意照片就能一键生成真 3D 阶梯地图画；看到满意的小凉亭或古树，用 <code>Alt+点击</code> 框选两个角点再进 <strong>📦 资产库 → + 存为资产</strong>，以后随时换木头皮肤一键复刻、甚至打包 <code>.zip</code> 发给朋友；地图太大迷路时点 <strong>🧭 卫星地图</strong> 点哪飞哪。
+          </p>
+        </div>
+
+        <div class="ore-alert ore-alert-ok" style="margin-top: 12px;">
+          <strong>⑧ 💾 怕断电白干？其实早就悄悄给你兜了底：</strong>
+          除了随时点右上角 <strong>💾 保存</strong>（存成 <code>projects/*.ouranix</code>），只要世界有改动且闲置满 15 秒，引擎每 30 秒会自动在后台静默落盘并留 <code>.bak</code> 备份。哪天不小心踢掉主机插头，重开黑框进网页时顶部会亮出黄色<strong>「检测到上次会话非正常退出 → 恢复上次会话」</strong>横幅，点一下就能把刚盖好的楼原样捞回来。
+        </div>
+
+        <label class="ore-check-row" data-step="s5">
+          <input type="checkbox" />
+          <span class="ore-check-box">✓</span>
+          <span><strong>打卡第 5 关：</strong>学会了 <code>Alt+点击</code> 插钉挑刺，也知道了 AI 申诉误报必须由我本人点批准</span>
+        </label>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p4" type="button">← 上一关</button>
+          <button class="ore-btn ore-btn-green" data-jump="p6" type="button">下一关：把房子搬进游戏 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 6 ==================== -->
+    <section class="ore-page" id="p6">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 6 关 · 盖爽了，怎么把这栋楼搬进真·《我的手艺》？</h1>
+          <span class="ore-tag ore-tag-gold">点一个你的真实玩法</span>
+        </div>
+
+        <p class="ore-prose">
+          右上角「导出」菜单里塞了八九种后缀名，初次见面堪比点开一家没有配图的粤菜酒楼菜单。别慌，直接点下面你最符合的那颗大按钮，手册直接告诉你点哪项、导出文件往电脑里哪个坑塞：
+        </p>
+
+        <div class="ore-tab-bar" id="export-tabs">
+          <button class="ore-btn ore-btn-dark ore-btn-active" data-exp="single" type="button">单人直接进去逛（最省事）</button>
+          <button class="ore-btn ore-btn-dark" data-exp="litematica" type="button">生存服装了 Litematica 投影</button>
+          <button class="ore-btn ore-btn-dark" data-exp="nomod" type="button">纯原版生存连 Mod 都懒得装</button>
+          <button class="ore-btn ore-btn-dark" data-exp="we" type="button">我是 WorldEdit / Axiom 党</button>
+          <button class="ore-btn ore-btn-dark" data-exp="patch" type="button">我想直接塞进我的老存档</button>
+          <button class="ore-btn ore-btn-dark" data-exp="media" type="button">我想拍大片 / 进 Blender</button>
+        </div>
+
+        <div class="ore-well" id="export-result" style="min-height: 150px;"></div>
+
+        <div class="ore-alert ore-alert-warn">
+          <strong>关于基岩版（手机 / 主机 / Win10 基岩版）：</strong><br/>
+          Ouranix 专心做 Java 版引擎，不直接吐原生 <code>.mcstructure</code>。基岩版玩家导完 <code>.mca</code> 存档或 <code>.litematic</code> 后，扔进免费工具 <strong>Chunker</strong> 转一下格式即可进图；另外这里也不写 Mod、不捏 YSM 人物模型、不画皮肤。
+        </div>
+
+        <label class="ore-check-row" data-step="s6">
+          <input type="checkbox" />
+          <span class="ore-check-box">✓</span>
+          <span><strong>打卡第 6 关：</strong>建筑已经成功导出并躺进我的游戏目录里，人类六关全部通关！</span>
+        </label>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p5" type="button">← 上一关</button>
+          <button class="ore-btn ore-btn-purple" data-jump="p7" type="button">进阶：局域网 / 云服务器远程连 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 7 ==================== -->
+    <section class="ore-page" id="p7">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 7 关 · 局域网 / 云服务器远程连（拒绝裸奔版）</h1>
+          <span class="ore-tag ore-tag-purple">远程 / NAS / 宿舍联机</span>
+        </div>
+
+        <p class="ore-prose">
+          很多人手里有一台显卡顶配的台式机、宿舍 NAS 或者租来的云算力主机，想把 Ouranix 丢在远程机器上狂算地形和光影，自己抱着轻薄本窝在床上看 3D 视口、顺手让本地的聊天狗屁通连过去干活。结果兴冲冲把远程地址往浏览器里一敲，当场收获一记干脆利落的 <code>403 Forbidden</code>——别急着骂网络，这是因为 Ouranix 默认把大门焊死在 <code>127.0.0.1</code>，专门防止你随便点开个野鸡网页就被跨站脚本把本地存档改得面目全非。真要远程用，人类只需要在下面两条正道里挑一条：
+        </p>
+
+        <div class="ore-well">
+          <div class="ore-h2">路线 A（强烈推荐 · 省掉 99% 脑细胞）：一条 SSH 隧道直接假装在本地</div>
+          <p class="ore-prose" style="font-size: 13.5px;">
+            如果你能 SSH 连上那台远程机器，<strong>压根不需要开什么 <code>--allow-remote</code>，也不用管 Token、Cookie 和防火墙端口</strong>。远程机器上老老实实只绑本机启动（没独显就补个 <code>--no-gpu</code>），然后在你自己手边的笔记本终端里敲一行 SSH 端口转发：
+          </p>
+          <div class="ore-code-wrap">
+            <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" data-copy="ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip" type="button">复制隧道</button>
+            <pre># 1. 远程服务器上启动（无头不弹窗，没显卡加 --no-gpu）：
+./ouranix serve --no-browser
+
+# 2. 你自己笔记本上打通加密隧道（把 user@your-server-ip 换成你的）：
+ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
+          </div>
+          <div class="ore-alert ore-alert-ok" style="margin-bottom: 0;">
+            隧道一通，你的笔记本就彻底进入“物理欺骗”状态：<strong>浏览器照常打开 <code>http://127.0.0.1:7860/</code>，AI 客户端照常填 <code>http://127.0.0.1:7860/mcp</code></strong>，全程走 SSH 加密通道，既不暴露公网端口也不用折腾登录口令，简直是人类懒政的巅峰发明。
+          </div>
+        </div>
+
+        <div class="ore-well">
+          <div class="ore-h2">路线 B（局域网多设备直连 / 挂 Nginx·Caddy 反代）：开启 <code>--allow-remote</code> + 强口令</div>
+          <p class="ore-prose" style="font-size: 13.5px;">
+            确实需要给局域网室友、平板浏览器或者 WireGuard / Tailscale 内网里的另一台电脑直连？那就必须显式带上 <code>--allow-remote</code> 与 <code>--auth-token</code>（或者环境变量 <code>OURANIX_AUTH_TOKEN</code>）。<strong>令人安心的是，就算你手滑忘了设口令，程序也坚决拒绝裸奔</strong>——它会在启动时现场随机吐出一串 32 位十六进制一次性口令印在黑框里，没带口令谁也别想碰你的世界。
+          </p>
+          <div class="ore-code-wrap">
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy="./ouranix serve --allow-remote --auth-token &quot;换一串你自己编的长随机口令&quot;" type="button">复制直连</button>
+            <pre># 1. 局域网 / Tailscale / WireGuard 直连（省略 --host 时自动监听 0.0.0.0）：
+./ouranix serve --allow-remote --auth-token "换一串你自己编的长随机口令"
+
+# 2. 挂在 Nginx / Caddy / Traefik 反代后面（只绑本机 + 信任反代转发的真实 IP）：
+./ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token "换一串你自己编的长随机口令"</pre>
+          </div>
+
+          <div class="grid-2" style="margin-top: 12px;">
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-purple">远程接 AI 客户端（请求头鉴权）</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
+                把客户端里的地址换成远程 URL，并在请求头里带上 <code>Authorization: Bearer 你的口令</code>（或 <code>X-Ouranix-Token: 你的口令</code>）。如果用远程 Pure-TCP <code>:7861</code>，它<strong>不自带 TLS 加密</strong>，请务必套在 Tailscale / WireGuard / SSH 隧道里并传 <code>--token</code>。
+              </p>
+              <div class="ore-code-wrap" style="margin-bottom:0;">
+                <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy='{
+  "mcpServers": {
+    "ouranix": {
+      "url": "https://你的域名或IP/mcp",
+      "headers": {
+        "Authorization": "Bearer 你的口令"
+      }
+    }
+  }
+}' type="button">复制</button>
+                <pre>{
+  "mcpServers": {
+    "ouranix": {
+      "url": "https://你的域名或IP/mcp",
+      "headers": {
+        "Authorization": "Bearer 你的口令"
+      }
+    }
+  }
+}</pre>
+              </div>
+            </div>
+
+            <div class="ore-subcard">
+              <span class="ore-tag ore-tag-gold">远程开浏览器 Studio（60 秒一次性登机牌）</span>
+              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
+                <strong>千万别往网址后面硬拼 <code>?token=你的口令</code>！</strong>那招会把长期口令写进浏览器历史和代理日志，早在 v1.6.6 就被砍掉，现在拼上去直接吃 <code>401 QUERY_TOKEN_REMOVED</code>。正经做法是用下面一行先换张 60 秒一次性 <code>code</code>，浏览器打开 <code>http://服务器IP:7860/?code=拿到的code</code>，程序自动写进 <code>HttpOnly</code> Cookie 并把地址栏抹干净：
+              </p>
+              <div class="ore-code-wrap" style="margin-bottom:0;">
+                <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy='curl -X POST http://服务器IP:7860/api/auth/exchange -H "Authorization: Bearer 你的口令"' type="button">复制</button>
+                <pre>curl -X POST http://服务器IP:7860/api/auth/exchange \
+  -H "Authorization: Bearer 你的口令"
+# 拿到返回里的 code 后，浏览器打开：
+# http://服务器IP:7860/?code=&lt;拿到的code&gt;</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ore-alert ore-alert-danger">
+          <strong>开启远程后的两条硬安全规矩（别跟物理规律较劲）：</strong><br/>
+          1. <strong>禁止明文 HTTP 直接裸挂公网：</strong>真要公网访问请一定套 HTTPS 反向代理（Nginx 建议顺手设 <code>client_max_body_size 64m;</code> 防大包打爆内存）或者走 WireGuard / Tailscale 私有组网。<br/>
+          2. <strong>远程模式会自动收紧路径沙箱与限流：</strong>开启 <code>--allow-remote</code> 后，所有参考图、导入导出和写回路径都会被锁死在工作区目录（<code>exports/</code>、<code>projects/</code>、<code>library/</code>）里面，拒绝越界读硬盘；HTTP 限流也会自动从本地 <code>240 req/s</code> 收紧到 <code>60 req/s</code>。
+        </div>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p6" type="button">← 上一关：导出进游戏</button>
+          <button class="ore-btn ore-btn-gold" data-jump="p8" type="button">下一关：翻车急救 &amp; 一键更新 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 8 ==================== -->
+    <section class="ore-page" id="p8">
+      <div class="ore-panel">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1">第 8 关 · 翻车急救箱 &amp; 以后怎么一键升级</h1>
+          <span class="ore-tag ore-tag-red">遇到报错先翻这里</span>
+        </div>
+
+        <p class="ore-prose">
+          软件跑在千奇百怪的个人电脑上，总会遇上端口打架、核显抽风或者不小心手滑把文件搞乱的神奇时刻。下面把群里问得最多、最容易在 1 分钟内自己修好的 7 个翻车现场全部列成手风琴卡片，点哪条展开哪条。
+        </p>
+
+        <div class="ore-faq-item open">
+          <button class="ore-faq-q" type="button">
+            <span>🚑 1. 黑框报错说 7860 或 7861 端口被占用，打不开网页？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            90% 的情况是你不小心双击了两次 <code>ouranix.exe</code>，任务栏或后台已经藏着一个老黑框在占着坑。先把重复的进程关干净；如果你确实要双开，或者本机别的软件（比如 Gradio 网页）正占着 7860，用命令行换一对不打架的端口启动就行（<strong>注意别把 HTTP 端口改成 7861</strong>，7861 是留给 Pure-TCP 用的，自己撞自己会很尴尬）：
+            <div class="ore-code-wrap">
+              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe serve --port 7870 --tcp-port 7871" type="button">复制</button>
+              <pre>.\ouranix.exe serve --port 7870 --tcp-port 7871</pre>
+            </div>
+            改完后记得把 AI 客户端里的地址同步改成 <code>http://127.0.0.1:7870/mcp</code>。
+          </div>
+        </div>
+
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🖥️ 2. 轻薄本核显 / 老显卡 / 云服务器一开就花屏或 GPU 初始化报错？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            不用砸电脑，也不用满世界找上古驱动。启动时多加一个 <code>--no-gpu</code>，引擎会乖乖切成多核纯 CPU 计算和渲染，除了拍 4K 光影大片稍微慢几秒之外，所有建模、审计、导出功能一个不少：
+            <div class="ore-code-wrap">
+              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe --no-gpu" type="button">复制</button>
+              <pre>.\ouranix.exe --no-gpu</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🧱 3. 导进 MC 1.20.1 提示缺少 <code>iron_chain</code>、<code>tuff_bricks</code> 或苍白橡木？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            因为 Ouranix 不说版本默认按 <code>MC 1.21.11</code> 造房子，新版本才有的方块老版本当然不认识。解法极其简单：开工前在 Studio 左上角把版本切到 <code>1.20.1</code>（或在给 AI 的第一句话就写「用 MC 1.20.1」），引擎会自动把不兼容的新方块替换成老版本方块，并吐出对应的 Litematica v6 投影。
+          </div>
+        </div>
+
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🎬 4. 在渲染工坊导出 60fps MP4 视频提示找不到 <code>ffmpeg</code>？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            拍静态图和 3D 预览不需要它，只有导出 MP4 环绕/生长视频才需要你本机装一个 <code>ffmpeg</code>。装完重启黑框即可：
+            <div class="ore-code-wrap">
+              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy="winget install Gyan.FFmpeg" type="button">复制 Win</button>
+              <pre>winget install Gyan.FFmpeg    # Windows
+brew install ffmpeg           # macOS
+sudo apt install ffmpeg       # Ubuntu / Debian</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🔄 5. 出新版本了怎么更新？国内网络慢或更新断电了咋办？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            <strong>不会删你的旧工程！</strong>先把正在跑的黑框关掉，在解压目录终端跑一行 <code>update</code>，它会自动查 GitHub 官方最新版、核对 SHA-256，而且必须你亲手敲 <code>Y</code> 回车才会下载替换（敲 <code>N</code> 直接取消）。如果直连 GitHub 慢，提前在终端设一行代理 <code>$env:HTTPS_PROXY="http://127.0.0.1:7890"</code>（macOS/Linux 用 <code>export HTTPS_PROXY=...</code>）再跑即可。万一更新到一半断电导致原程序名字不见了，别慌——把目录里留下的非空 <code>.ouranix-previous-*.exe</code> 改回 <code>ouranix.exe</code> 就能原地复活；想顺手更新最新 13 套 Skill 时，去 Release 下最新的 <code>Ouranix-vX.Y.Z-Skills-All.zip</code> 覆盖进 AI 的 <code>skills/</code> 目录就行：
+            <div class="ore-code-wrap">
+              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe update" type="button">复制 Win</button>
+              <pre>.\ouranix.exe update          # Windows PowerShell
+./ouranix update              # macOS / Linux</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🧩 6. 导入第三方模组 <code>.jar</code> 后，画面里出现紫黑缺失贴图方块？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            先确认模组 <code>.jar</code> 放进了正确的 <code>mods/</code> 文件夹并重启（或在左侧「更多 → 🧩 模组」里重新扫描）。有些模组里的技术方块本来就没有完整贴图，让 AI 拿陌生模组方块盖房前，叮嘱它先用 <code>render_block_states</code> 或 <code>palette_sheet</code> 实拍验一眼外观，避开纯逻辑/技术块就行。
+          </div>
+        </div>
+
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🆘 7. 彻底卡死了、或者某个坏工程拖垮了启动，怎么自救与摇人？</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            先试安全模式开机（自动跳过第三方 Mod 和异常旧会话）：<code>.\ouranix.exe serve --safe-mode</code>。<br/>
+            如果还是要进 <strong>QQ 交流群 <code>1134551346</code></strong> 或 GitHub Issues 摇人，请先跑下面这两条命令里的任意一条——<code>doctor</code> 会帮你把端口、显卡、贴图、<code>ffmpeg</code> 一次性体检完；<code>diag</code> 会吐出一个自动打码脱敏的 <code>diag.zip</code>（里面绝不带你的密钥和私人建筑方块），直接把压缩包往群里一丢，能把隔空猜谜的时间从五个地质年代压缩到两分钟：
+            <div class="ore-code-wrap">
+              <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-copy=".\ouranix.exe doctor" type="button">复制 doctor</button>
+              <pre>.\ouranix.exe doctor          # 一键环境体检
+.\ouranix.exe diag            # 导出脱敏诊断包 diag.zip 发群/提 Issue</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="ore-step-footer">
+          <button class="ore-btn ore-btn-dark" data-jump="p7" type="button">← 上一关：远程连指南</button>
+          <button class="ore-btn ore-btn-purple" data-jump="p0" type="button">回到首页总览 ↑</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="ore-toast" id="toast" role="status" aria-live="polite">已复制到剪贴板</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "ouranix_human_manual_xp_v180";
+
+  // 1. Toast helper
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+
+  function copyText(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => showToast(okMsg || "已复制到剪贴板"),
+        () => fallbackCopy(text, okMsg)
+      );
+    } else {
+      fallbackCopy(text, okMsg);
+    }
+  }
+  function fallbackCopy(text, okMsg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showToast(okMsg || "已复制到剪贴板");
+    } catch (_) {
+      showToast("浏览器拒绝剪贴板，请手动选中 Ctrl+C");
+    }
+    document.body.removeChild(ta);
+  }
+
+  // 2. Page switching & Read-All mode
+  const navBtns = Array.from(document.querySelectorAll(".ore-nav-btn[data-page]"));
+  const pages = Array.from(document.querySelectorAll(".ore-page"));
+
+  function activatePage(id) {
+    if (document.body.classList.contains("read-all")) {
+      const target = document.getElementById(id);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      navBtns.forEach(b => b.classList.toggle("active", b.dataset.page === id));
+      return;
+    }
+    pages.forEach(p => p.classList.toggle("active", p.id === id));
+    navBtns.forEach(b => b.classList.toggle("active", b.dataset.page === id));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  navBtns.forEach(btn => btn.addEventListener("click", () => activatePage(btn.dataset.page)));
+  document.querySelectorAll("[data-jump]").forEach(btn => {
+    btn.addEventListener("click", () => activatePage(btn.dataset.jump));
+  });
+
+  const btnReadMode = document.getElementById("btn-read-mode");
+  btnReadMode.addEventListener("click", () => {
+    const isAll = document.body.classList.toggle("read-all");
+    btnReadMode.textContent = isAll ? "切回分关分页" : "展开全页长文";
+    btnReadMode.classList.toggle("ore-btn-active", isAll);
+    showToast(isAll ? "已展开全页：像读专栏一样一口气滑到底" : "已切回分关模式：一关一关打勾");
+  });
+
+  // 3. Checklist XP Bar (persisted locally in localStorage, zero server calls)
+  const checkRows = Array.from(document.querySelectorAll(".ore-check-row[data-step]"));
+  let savedSteps = {};
+  try {
+    savedSteps = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+  } catch (_) {
+    savedSteps = {};
+  }
+
+  function refreshXp() {
+    const total = checkRows.length;
+    let done = 0;
+    checkRows.forEach(row => {
+      const key = row.dataset.step;
+      const checked = Boolean(savedSteps[key]);
+      const inp = row.querySelector("input");
+      if (inp) inp.checked = checked;
+      row.classList.toggle("done", checked);
+      if (checked) done += 1;
+    });
+    const pct = Math.round((done / total) * 100);
+    const lvl = done * 5;
+    document.getElementById("xp-fill").style.width = pct + "%";
+    document.getElementById("xp-lvl").textContent = "Lv." + lvl;
+    document.getElementById("xp-note").textContent =
+      done === total ? "满级附魔包工头！" : "人类进度 " + done + " / " + total;
+  }
+
+  checkRows.forEach(row => {
+    row.addEventListener("click", e => {
+      e.preventDefault();
+      const key = row.dataset.step;
+      savedSteps[key] = !savedSteps[key];
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedSteps)); } catch (_) {}
+      refreshXp();
+      if (savedSteps[key]) {
+        const done = Object.values(savedSteps).filter(Boolean).length;
+        showToast(done === checkRows.length ? "恭喜 Lv.30 满级！你已经正式出师当包工头了" : "经验 +5 级，离建大教堂又近了一步");
+      }
+    });
+  });
+
+  document.getElementById("btn-reset-xp").addEventListener("click", () => {
+    savedSteps = {};
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    refreshXp();
+    showToast("经验条已清零，重新做人");
+  });
+  refreshXp();
+
+  // 4. Static copy buttons
+  document.querySelectorAll("[data-copy]").forEach(btn => {
+    btn.addEventListener("click", () => copyText(btn.dataset.copy, "已复制！直接去粘贴即可"));
+  });
+
+  // 5. AI Client Config Picker
+  const CLIENTS = {
+    cursor: {
+      path: "配置文件：Antigravity (~/.gemini/config/mcp_config.json) · Cursor / Windsurf / Trae 的 MCP 设置",
+      code: `{\n  "mcpServers": {\n    "ouranix": {\n      "url": "http://127.0.0.1:7860/mcp"\n    }\n  }\n}`
+    },
+    claude: {
+      path: "直接粘贴到终端跑一行（不用自己改 JSON）：",
+      code: `claude mcp add --transport http ouranix http://127.0.0.1:7860/mcp`
+    },
+    codex: {
+      path: "配置文件：~/.codex/config.toml（或者直接跑 ouranix connect 选 1）",
+      code: `[mcp_servers.ouranix]\nurl = "http://127.0.0.1:7860/mcp"`
+    },
+    gemini: {
+      path: "配置文件：~/.gemini/settings.json（注意！Gemini CLI 认的是 httpUrl，别手滑写成 url）",
+      code: `{\n  "mcpServers": {\n    "ouranix": {\n      "httpUrl": "http://127.0.0.1:7860/mcp"\n    }\n  }\n}`
+    },
+    vscode: {
+      path: "配置文件：项目下的 .vscode/mcp.json",
+      code: `{\n  "servers": {\n    "ouranix": {\n      "type": "http",\n      "url": "http://127.0.0.1:7860/mcp"\n    }\n  }\n}`
+    },
+    cline: {
+      path: "Cline / Roo Code / Kilo Code 的 MCP JSON 配置：",
+      code: `{\n  "mcpServers": {\n    "ouranix": {\n      "type": "streamableHttp",\n      "url": "http://127.0.0.1:7860/mcp"\n    }\n  }\n}`
+    },
+    opencode: {
+      path: "配置文件：~/.config/opencode/opencode.json（或者直接跑 ouranix connect 选 3）",
+      code: `{\n  "mcp": {\n    "ouranix": {\n      "type": "remote",\n      "url": "http://127.0.0.1:7860/mcp"\n    }\n  }\n}`
+    },
+    desktop: {
+      path: "Claude Desktop / Zed / Continue（只认 Stdio 桥接；把下面路径换成你自己的解压位置）：",
+      code: `{\n  "mcpServers": {\n    "ouranix": {\n      "command": "D:\\\\Ouranix\\\\ouranix.exe",\n      "args": ["mcp-stdio", "--port", "7860"]\n    }\n  }\n}`
+    }
+  };
+
+  let curClient = "cursor";
+  function renderClient(key) {
+    curClient = key;
+    const item = CLIENTS[key];
+    document.getElementById("client-path").textContent = item.path;
+    document.getElementById("client-code").textContent = item.code;
+    document.querySelectorAll("#client-tabs button").forEach(b => {
+      b.classList.toggle("ore-btn-active", b.dataset.client === key);
+    });
+  }
+  document.querySelectorAll("#client-tabs button").forEach(b => {
+    b.addEventListener("click", () => renderClient(b.dataset.client));
+  });
+  document.getElementById("btn-copy-client").addEventListener("click", () => {
+    copyText(CLIENTS[curClient].code, "配置已复制！粘完记得重启 AI 客户端");
+  });
+  renderClient("cursor");
+
+  // 6. Export Decision Helper
+  const EXPORTS = {
+    single: {
+      tag: "最无脑 · 解压直接进游戏逛",
+      badge: "ore-tag-green",
+      what: "导出菜单选「可玩 Java 存档 (.mca .zip)」",
+      where: "把下载下来的 <code>.zip</code> 解压成一个文件夹，整包丢进 <code>.minecraft/saves/</code>，重启或刷新单人游戏列表就能直接飞进去看，连告示牌文字、旗帜图案和书架都原封不动带着。",
+      tip: "文件也会同时留一份在你解压目录的 <code>exports/</code> 文件夹里，不怕浏览器下载记录找不着。"
+    },
+    litematica: {
+      tag: "生存服手撸必备",
+      badge: "ore-tag-gold",
+      what: "导出菜单选「Litematica 投影 (.litematic)」+ 顺手勾一份「生存材料总账 BOM (.md)」",
+      where: "把 <code>.litematic</code> 丢进 <code>.minecraft/schematics/</code>，进游戏按 <span class='ore-kbd'>M</span> 加载投影；BOM 表会帮你算好每种方块需要几组、几潜影盒，省得盖到屋顶发现少三组深板岩瓦当场破防。",
+      tip: "在 1.20.1 服玩记得开工前把顶栏版本切到 1.20.1，这样吐出来的是兼容老版本的 Litematica v6。"
+    },
+    nomod: {
+      tag: "零 Mod 纯原版肝帝",
+      badge: "ore-tag-purple",
+      what: "方案 1：选「乐高式逐层建造说明书 (.html)」 ｜ 方案 2：选「游戏内生长动画数据包 (.zip)」",
+      where: "说明书就是一个单文件离线网页，双击打开按 Y 层高亮坐标、朝向箭头和每层材料打卡表，像拼乐高一样一层一层摆；如果你在自己的存档里有 OP 权限，直接把「生长动画数据包」丢进存档的 <code>datapacks/</code> 文件夹，进游戏敲 <code>/function ouranix:build_start</code> 就能看它逐帧自动长出来。",
+      tip: "说明书在左侧 <strong>✂️ 实时剖切</strong> 面板里也能一键吐出来。"
+    },
+    we: {
+      tag: "建筑服 / WorldEdit / FAWE / Axiom",
+      badge: "ore-tag-stone",
+      what: "现代版本选「Sponge (.schem)」，1.12.2 上古版本选「旧版 (.schematic)」",
+      where: "丢进服务器或客户端的 <code>config/worldedit/schematics/</code>（或 Axiom 对应导入目录），游戏里敲 <code>//schem load 文件名</code> 再 <code>//paste</code> 即可落地。",
+      tip: "粘贴前记得看一眼你站的位置朝向，贴歪了立刻 <code>//undo</code> 别慌。"
+    },
+    patch: {
+      tag: "往老存档里无损空降新建筑",
+      badge: "ore-tag-red",
+      what: "在聊天里明确授权 AI 调用 <code>patch_world_dir</code>（必须确认 <code>backup=true</code>）",
+      where: "安全红线默认锁死了原地改存档功能，防止 AI 手抖把你玩了三年的基地推平。需要往老存档里塞建筑时，先把老存档复制一份留底，或者直接给 AI 你的存档文件夹路径并叮嘱「开着 backup=true 原地补丁写回」。",
+      tip: "改老存档最稳的节奏是先导入局部区域预览，确认地基严丝合缝后再写回。"
+    },
+    media: {
+      tag: "发动态 / 做封面 / Blender 二创",
+      badge: "ore-tag-green",
+      what: "Studio 点右上角「🎬 渲染工坊」出大片，或导出菜单选「一键作品卡 .png」「带尺寸剖面图 .png」「.glb 模型」「离线 3D 展厅 .html」",
+      where: "渲染工坊支持原版验色图、4K 电影光影海报、透明底立绘和 60fps 环绕/生长延时 MP4（出视频需要先装 <code>ffmpeg</code>）；导出菜单里还能一键吐出带方块总数/尺寸的作品卡、带比例尺的水平平面图，或者保留最近邻锐边贴图的 <code>.glb</code> 拖进 Blender / UE5 二次打光。",
+      tip: "把「单文件交互 3D 展厅 .html」发给没装游戏的朋友，他们双击浏览器就能 360° 拖着昼夜切换看你盖的房子。"
+    }
+  };
+
+  function renderExport(key) {
+    const e = EXPORTS[key];
+    document.getElementById("export-result").innerHTML =
+      `<div style="margin-bottom:8px;"><span class="ore-tag ${e.badge}">${e.tag}</span></div>` +
+      `<div class="ore-h2" style="margin-bottom:8px;">👉 ${e.what}</div>` +
+      `<p class="ore-prose" style="font-size:13.5px; margin-bottom:8px;"><strong>塞去哪儿：</strong>${e.where}</p>` +
+      `<p class="ore-prose" style="font-size:12.5px; color:var(--ore-ink-muted); margin-bottom:0;"><strong>老包工头叮嘱：</strong>${e.tip}</p>`;
+    document.querySelectorAll("#export-tabs button").forEach(b => {
+      b.classList.toggle("ore-btn-active", b.dataset.exp === key);
+    });
+  }
+  document.querySelectorAll("#export-tabs button").forEach(b => {
+    b.addEventListener("click", () => renderExport(b.dataset.exp));
+  });
+  renderExport("single");
+
+  // 7. Accordion FAQ
+  document.querySelectorAll(".ore-faq-q").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const item = btn.closest(".ore-faq-item");
+      if (item) item.classList.toggle("open");
+    });
+  });
+})();
+</script>
+</body>
+</html>

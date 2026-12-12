@@ -1,14 +1,17 @@
-# 中式古建与东方园林 · Ouranix 弹性实战配方库
+# 中式古建与东方园林 · Ouranix 可选工具配方与 Rhai 脚本
 
-> 本手册提供**按建筑体量分级**的参数配方与灵活工艺路线。所有参数皆为推荐起点，请始终根据实际建筑跨度、柱高与 `vanilla` 审图比例自由微调，切忌生搬硬套！
+> 本手册提供**按体量分级的工具参数起点**与 Rhai 自由建模示例。`east_asian_roof` / `chinese_column_grid` 适合快速出规整骨架，但前沿模型同样可直接用 `ouranix_eval_sculpt`（Rhai 曲线/镜像/旋转体/SDF）或 `set_blocks` / `OuranixCanvas` 手写任意曲率屋顶、薄飞檐、卷棚游廊与八角亭，始终以实拍比例为准。
 
 ---
 
-## 一、按尺度分级选用屋顶方案（核心：薄檐 vs 厚檐！）
+## 一、按尺度分级选用屋顶方案（薄檐 vs 厚檐）
 
-### 方案 A · 小体量轻盈薄檐（凉亭 / 茶阁 / 廊桥 / 民居 / 游廊，短跨 `≤ 14`、柱高 `4~6`）
+### 方案 A · 小体量轻盈薄檐（凉亭 / 茶阁 / 廊桥 / 民居 / 游廊，短跨 `<= 14`、柱高 `4~6`）
 
-**路子 1：调用 `east_asian_roof` 轻薄参数版（快速出骨架，再手修檐尖）**
+**路子 1：用 `ouranix_eval_sculpt`（Rhai）或 `set_blocks` / `parametric_roof` 直接手雕极薄飞檐**
+- 对小亭、茶阁、水榭、马头墙民居、八角亭或弧形廊桥，直接用单层楼梯 + 半砖 + 活板门（`0.5~1.2` 格厚）按柔和凹曲方程自编薄屋顶，可控度最高、翼角最纤巧。
+
+**路子 2：调用 `east_asian_roof` 轻薄参数起点（快速出骨架，再局部修檐尖）**
 ```json
 {
   "tool": "ouranix_build_structure",
@@ -32,10 +35,7 @@
   }
 }
 ```
-> **薄檐精修建议**：生成后若檐口局部仍有 2 格偏厚，直接用 `ouranix_set_blocks` / Rhai 削掉外檐最底多余垫块，把四角翼角尖端收成**单层半砖 + 上翘楼梯 + 活板门锋刃**，檐下只保留纤细额枋、挂落与雀替，立显苏作“轻举如翼”！
-
-**路子 2：直接手雕 / OVOX / Rhai / `parametric_roof` 极薄飞檐（96×96 精品小建筑最推荐！）**
-- 对于小亭、茶阁、水榭、马头墙民居、八角亭或弧形廊桥，直接用 **单层楼梯 + 半砖 + 活板门（`0.5~1.2` 格厚）** 沿柔和凹曲方程自编薄屋顶（或先 `parametric_roof` 生成单壳曲顶，再沿 45° 角延伸半砖/楼梯翼角并贴薄活板门檐口），可控度最高、线条最纤巧精致！
+> 生成后若局部檐口仍偏厚，可直接用 `ouranix_set_blocks` / `eval_sculpt` 削掉外檐底垫块，把四角翼角尖端收成单层半砖 + 上翘楼梯 + 活板门锋刃。
 
 ---
 
@@ -64,11 +64,11 @@
   }
 }
 ```
-> **要点**：关闭 `double_rafter`、剪边缩至 `0~1` 格，即可在保留檐椽韵律与防漏望板的同时，避免檐口厚重压迫 7~10 格柱身。
+> 关闭 `double_rafter`、剪边缩至 `0~1` 格，可在保留檐椽韵律与防漏望板的同时避免压迫 7~10 格柱身。
 
 ---
 
-### 方案 C · 大体量宏伟殿宇五层重椽（5~9 开间正殿 / 大雄宝殿 / 摩尼殿 / 巨型鼓楼，短跨 `≥ 28`、柱高 `≥ 11`）
+### 方案 C · 大体量宏伟殿宇五层重椽（5~9 开间正殿 / 大雄宝殿 / 摩尼殿 / 巨型鼓楼，短跨 `>= 28`、柱高 `>= 11`）
 ```json
 {
   "tool": "ouranix_build_structure",
@@ -94,17 +94,17 @@
 }
 ```
 
-### 跨朝代 / 自定义风格快速参考（参数均可按体量自由覆写）
+### 跨朝代参数速查（均可自由覆写）
 - **唐辽**：`era_profile="tang_liao"`, `palette_preset="tang_charcoal"`, `trim_border_width=0`（大殿 `coffered_ceiling=false` 呈彻上露明造）；
 - **明清官式**：`era_profile="ming_qing_official"`, `palette_preset="ming_imperial_gold"`；
-- **江南苏式**：`era_profile="jiangnan_southern"`, `palette_preset="jiangnan_ink"`（纯净黛瓦暗木，零绿边零红柱）, `trim_border_width=0`, `double_rafter=false`；
-- **晋陕重楼**：`era_profile="vernacular_shanxi"`, `palette_preset="shanxi_jade"`（多檐重楼每层腰檐注意按层高减薄）；
+- **江南苏式**：`era_profile="jiangnan_southern"`, `palette_preset="jiangnan_ink"`, `trim_border_width=0`, `double_rafter=false`；
+- **晋陕重楼**：`era_profile="vernacular_shanxi"`, `palette_preset="shanxi_jade"`（多层腰檐按层高减薄）；
 - **徽派民居**：`era_profile="huizhou_minju"`, `roof_style="yingshan"`, `palette_preset="huizhou_slate"`, `double_rafter=false`, `wind_bells=false`；
-- **完全自由定制**：任意覆写 `purlin_ratios`、`wing_flare`、`wing_lift`、`shengqi`、`corner_zone`、`eave_depth` 与自定义瓦/木材质方块。
+- **完全自由定制**：可任意覆写 `purlin_ratios`、`wing_flare`、`wing_lift`、`shengqi`、`corner_zone`、`eave_depth` 与自定义瓦/木材质方块。
 
 ---
 
-## 二、规范柱网（适合规整中大型殿堂，小品与异形建筑可自由排布）
+## 二、可选柱网生成器（规整中大型殿堂）
 
 ```json
 {
@@ -127,11 +127,11 @@
   }
 }
 ```
-> 规整多开间建筑支持 `jianzhu_omit`（减柱造）与 `baosha_wings`（四出抱厦自动防重柱）；小型四方亭、八角亭、茶寮或折线游廊直接按实际平面清晰落细柱（1×1 柱身）即可，无需强套大柱网工具。
+> 支持 `jianzhu_omit`（减柱造）与 `baosha_wings`（四出抱厦自动防重柱）；小型亭阁或折线游廊直接用 `set_blocks` / `eval_sculpt` 落 `1×1` 细柱更灵活。
 
 ---
 
-## 三、务实构造体检（辅助查错，不唯分数论！）
+## 三、构造体检用法（辅助查错，不唯分数论）
 
 ```json
 {
@@ -143,17 +143,17 @@
   }
 }
 ```
-- **核心必修项**：`ROOF_COLOR_NOISE_ZEBRA`（平瓦斑马杂色）、`MESSY_COLUMN_GRID`（迭代残柱/无意义挤柱）、明显的室内漏风与折角硬弯；
-- **按尺度理性取舍**：对于有意做成**轻薄单檐**的小亭、民居、廊桥，若 `audit_chinese` 提示 `MISSING_EAVE_RAFTERS` 或偏低 `wangban_coverage`（因檐尖收薄成单层），属于正常尺度权衡——以 **`vanilla` 审图的轻盈比例与室内不穿帮** 为准，切勿为了刷高分往薄飞檐底下强塞厚木层！
-- 若封闭厅堂室内确有针孔漏风，可局部用 `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` 补封，但注意限定在室内投影范围、避免加厚外挑飞檐。
+- 重点关注真实缺陷：`ROOF_COLOR_NOISE_ZEBRA`（平瓦斑马杂色）、`MESSY_COLUMN_GRID`（迭代残柱/挤柱）以及明显室内漏风。
+- 对轻薄单檐小亭/民居，若 `audit_chinese` 提示 `MISSING_EAVE_RAFTERS` 或 `wangban_coverage` 偏低，属正常尺度权衡——以 `vanilla` 实拍比例与室内不漏风为准，不必为刷分增厚檐口。
+- 封闭厅堂局部针孔补封可用 `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)`（限定在室内投影范围避免加厚外挑飞檐）。
 
 ---
 
-## 四、斜向构筑、曲线游廊与克制粉墙/台基水渍
+## 四、斜向构筑、曲线游廊与粉墙/台基水渍
 
 - **45° 斜向角亭 / 小桥**：`ouranix_build_rotated(kind="rotate_bounds"|"bridge_span", yaw=45.0, watertight=true, anti_alias=true)`；
 - **蜿蜒游廊放样**：雕 1 截轻薄卷棚游廊 → `ouranix_sculpt_curve(curve_type="catmull_rom", points=[...], loft_bounds=[...], auto_resolve=true)`；
-- **粉墙/石台基自然风化（留给墙石，不乱刷大瓦面）**：
+- **粉墙/石台基自然风化**：
 ```json
 {
   "tool": "ouranix_replace_blocks",

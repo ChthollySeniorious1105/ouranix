@@ -4,114 +4,91 @@ description: >-
   Ouranix Building-Complex & Urban-District Skill for Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7, default 1.21.11).
   Covers multi-building masterplanning (palaces & courtyards, medieval castle-towns, Victorian/Steampunk canal & industrial quarters,
   Jiangnan water-towns & mountain temples, terraced hillside citadels, campuses/abbeys, and Cyberpunk vertical megablocks).
-  Enforces 55%-75% built/landscape figure-ground ratio (<=14x14 open plaza bays), 3-tier massing (Hero 100% / Secondary 65% / Modular L3 Infill 40%),
-  street sections (curbs, sidewalks, drainage/canals, 8-10 block lamp spacing), district 60/30/10 palette cohesion,
-  mod-block safety (`shape="full_cube"`, `render_block_states`, `resolve_world`), grouped streetscape props, and 1.62m eye-level vanilla checks.
+  Provides figure-ground ratios, 3-tier massing, street cross-sections, district palette cohesion, programmable Rhai (`ouranix_eval_sculpt`)
+  and Python (`OuranixCanvas`) batch workflows, mod-block preview/resolve checks, grouped streetscape vignettes, and 1.62m street-level visual review.
   Use for towns, cities, quarters, compounds, palaces, campuses, fortresses, ports, industrial districts, or multi-building clusters via Ouranix MCP
-  (建筑群、城镇、城邦、街区、宫殿群、城堡城镇、教堂院落、维多利亚街区、蒸汽工业区、江南水乡、山寺群、悬崖堡垒、校园院落、科幻巨构群、反摊大饼、反火柴盒、街道断面、模块化配楼、多建筑协同、城市规划).
+  (建筑群、城镇、城邦、街区、宫殿群、城堡城镇、教堂院落、维多利亚街区、蒸汽工业区、江南水乡、山寺群、悬崖堡垒、校园院落、科幻巨构群、街道断面、模块化配楼、多建筑协同、城市规划).
 ---
 
-# Ouranix Architect · Complex & District Edition — 建筑群总体规划 · 反摊大饼 · 街景质感专精指南
+# Ouranix Architect · Complex & District Edition — 建筑群总体规划与街景质感指南
 
-面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，51 原生工具 + Python `OuranixCanvas`）的**多建筑群、城邦、街区、院落、工业区与复合地标群专精工作流**。
+面向 **Ouranix MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，51 原生工具 + Rhai `ouranix_eval_sculpt` + Python `OuranixCanvas`）的**多建筑群、城邦、街区、院落、工业区与复合地标群工作流**。
 
-> 单栋建筑可只盯“单体造型”，但**建筑群的成败 70% 决定于图底密度、街道断面、体量分级与次级配楼完成度**——只要出现大片光板石砖广场、远处 2012 式火柴盒配楼、满地随机方块垃圾或未检模组断开件，再精致的主地标也会被整体拖垮。本技能从规划源头根除建筑群十大通病。
+> 建筑群的观感往往不只取决于单体地标，更取决于**图底疏密、街道断面、体量层次与次级配楼完成度**。本技能整理建筑群规划参考、街景组合与常见工程排坑要点。
 
 ---
 
-## 建筑群规划指南（默认风格启发式 · 按题材弹性覆盖）
+## 硬性底线 vs 可选规划参考
 
-> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、图底占比、风格建议、比例参考、配色习惯或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的默认启发式否决或擅自篡改用户的明确指令（仅物理安全与模组方块校验边界除外）。
+> **最高优先级（用户意图优先）**：当本 Skill 中的任何默认密度、比例、配色或流程建议与**用户明确要求**冲突时，以用户要求为准（仅物理结构合法性、模组方块渲染预检与按需扩展开关除外）。
 >
-> **可编程几何与纯物理门禁**：预制 `build_structure` / `macro_massing` 用于快速铺底，核心地标与异形建筑可直接用 `ouranix_eval_sculpt`（`mirror_x/z/xz`、`radial_set`、`bezier3`/`bezier_tube`、`polygon_fill`、`hollow_revolve`、`loft_y`、`sd_*`、`smin`、`part_id`）自由编写几何；验收时可传 `inspect_region(mode="audit_craft", physical_only=true)` 只查物理红线，避免为迎合百分比数字扭曲设计。
-
-0. **主动上网查真实案例格局 + 精确契约**：
-   - 规划古镇、宫殿群、中世纪城镇、维多利亚街区、校园或特定地域建筑群前，**只要环境具备联网搜索/浏览能力，应主动多上网查阅对应历史/地域的真实总平面图、街巷断面、水系高差与建筑群实景照片**，以真实格局与比例为准、按题材弹性调整，不死套硬编码数字（离线环境按常识推进）。
-   - 不确定结构参数先调 `ouranix_discover_tools(tool=..., kind|action=...)`（≤2KB 精确 schema + 示例）；每栋核心建筑、桥梁与配楼组必传清晰 `part_id`，写工具支持 `op_id` / `dry_run: true` / `expected_revision`。
-
-1. **防空旷图底密度参考（可选默认值）**：
-   - 一般密集城镇/街区推荐让建筑、围合庭院、水系与绿地占全区约 **`55% ~ 75%`**，硬质铺装广场控制在 **`≤ 22%`**、单块无遮挡硬质空地尽量不超过 `14×14` 格（可按需置入喷泉、钟塔、花坛、集市棚等锚点）；若题材本身要求礼制大广场、检阅场、停机坪或开阔水域，按题材比例留白即可。
-   - 地面建议做肌理分区（车行道、人行道、台阶、河岸区分材质），避免整片纯灰同块平铺。
-
-2. **三阶体量分级与配楼完成度建议**：
-   - 一般复合街区建议按 **Tier 1 核心地标（100% 高） / Tier 2 次级锚点（60%~75%） / Tier 3 肌理配楼（35%~50%）** 组织层次（若题材是等高联排町家或对称院落则按真实比例走）。
-   - 背景配楼建议复用带勒脚、凹窗、挑檐、屋顶小品与脊高/退线微差的模块化立面套件，避免糊成“纯平单色方墙 + 挖两排黑洞”的简陋火柴盒。
-
-3. **街道断面与地形高差建议**：
-   - 主街建议区分路面、路缘、人行道、踏步与路灯节奏；山地/丘陵街区建议利用 **2~3 层自然台地（`ΔY ≈ 3~8` 格）** 与挡土墙/石阶/拱桥衔接（平原水乡或礼制平川按真实地貌保持平缓即可），避免用大块光滑实心墩强行填平坡地。
-
-4. **全区统一色谱参考（默认 60/30/10）**：
-   - 开工前为整个建筑群定一套母色板 `PAL`（主墙基调 / 屋顶骨架 / 暖点缀），配楼优先在同色温带内做材质微调（若题材本身是彩色港镇或赛博霓虹街区则按实景色彩自由展开）。
-
-5. **有节制的朝向熵与「斜向载具/微缩物」红线**：
-   - 除非明确要求故宫式严整礼制中轴，否则应借曲线水系、街角转折、`macro_massing(yaw=...)`、`urban_parcel_fabric` 或 `build_rotated(yaw=±15°/22.5°/30°/45°)` 制造建筑群错落朝向与空间收放，告别死板棋盘格。
-   - **斜向载具严禁手砌锯齿**：有轨电车、蒸汽火车、马车、船只等含车窗与机械细节的载具，**严禁用整块方块手撸 45° 阶梯锯齿**！必须沿正交轨道/航道轴线精细建造（配真路基、轨枕、转向架车轮、通透玻璃窗、车顶弓架/烟囱），如需斜置仅允许正交精建后经 `build_rotated` 旋转并强制近景验收。
-
-6. **禁止“地面垃圾堆式”伪细节（Zero Street-Clutter Vomit）**：
-   - 严禁在广场或路中央随机散放粗铜矿块、煤炭块、孤立单根铁栅栏柱、两格高土块/木头方块充当“街景装饰”！
-   - 所有街景道具按 `3~7` 格成组布置并贴靠路缘、墙脚或码头：遮阳棚货摊（棚顶+木箱+桶+告示牌）、砌体花池与灌木、成对铸铁灯柱、码头吊机与货垛、车站长椅与站牌。
-
-7. **模组方块「三步防翻车协议」（Mod-Block Safety Protocol）**：
-   - 建筑群启用 Create / Yuushya / Macaw 等模组时，必须遵守：
-     1. **先过滤实心块**：墙体/地面只从 `list_mod_blocks(shape="full_cube")` 挑选实心砌体方块；`solve_gradient` / `replace_blocks` 刷大墙保持 `full_cubes_only=true`，避免椅子、凳子、音响、细柱子混入墙面。
-     2. **先看贴图再施工**：凡拟大面积使用的模组方块与连接件，开工前必调 `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 逐个验明几何体与材质，见 `MISSING` 或异常矮小模型立即剔除。
-     3. **连贯件必解算 + 近拍核验**：铺设管道（`create:fluid_pipe`）、桁架（`create:metal_girder`）、栏杆（`create:brass_bars`）、Yuushya 栅栏/幕墙（`pos=left/middle/right` / `xpos+zpos`）后，必调 `ouranix_resolve_world` 并以 10~18 格近景图核验无缝衔接。
-
-8. **强制「四尺度 + 1.62m 街景近拍」分阶段看图门控（Mandatory Street-Level Gate）**：
-   - 远景鸟瞰图会掩盖 90% 的立面平庸、断栏杆、火柴盒配楼与地面垃圾！
-   - 每完成一个大阶段，必须同时看：
-     - `capture_camera(preset="multiscale", quality="vanilla", time_of_day="day")`（宏观轮廓 + 第五立面 + 中观立面 + 1.62m 人视）；
-     - **至少 2 张 `y = 地面 + 2..4`、距离 `10~22` 格的街道/广场/桥面近景原版图**（`quality="vanilla", time_of_day="day"`）。
-   - 发现任意一处：平墙光板、火柴盒配楼、大于 `14×14` 的死灰空地、断开栏杆/管道、丑陋锯齿载具或随机地面杂物——**必须立刻就地返工清零，绝不带着瑕疵进入下一阶段！**
+> **可编程几何与纯物理门禁**：预制 `build_structure` / `macro_massing` / `urban_parcel_fabric` 可用于快速铺底，但核心地标、异形结构与自定义街区同样适合直接用 `ouranix_eval_sculpt`（Rhai 镜像/曲线/旋转体/SDF）或 Python `OuranixCanvas` 自由编写；验收时可传 `inspect_region(mode="audit_craft", physical_only=true)` 只校验物理底线，无需为凑比例数字扭曲设计。
 
 ---
 
-## 生存 / 艺术双模式兼容与三大按需红线
+## 规划与工程要点
 
-- **默认模式（生存写实建筑群）**：重力落地、室内可步行（`0.6×1.8` 净空）或完整水密外立面、支持 BOM 潜影盒总账 + 乐高说明书 + Litematica v7；**默认禁止**调用 `spawn_display_entities`、自定义 `player_head` 及 `paint_resource_pack`（除非用户明确许可）。
-- **艺术色彩模式（当用户明确要求渐变涂装或展示实体时）**：可叠加 CIELAB 宏观三段上色（`macro_tripartite` / `baked_ao` / `directional_light`）与展示实体点缀，但上述**图底密度、街道断面、三阶体量、零火柴盒配楼与街景近拍门控**同样生效。
-- **默认单 Agent 顺序施工**：未经用户明确要求多代理并行，不擅自拆分多子代理；用户要求停止或直接导出时，立刻收口保存并导出。
+0. **真实案例调研与工具参数查询**：
+   - 规划古镇、宫殿群、中世纪城镇、维多利亚街区、校园或特定地域建筑群时，如环境支持联网搜索，开工前查阅对应实景平面与街巷照片往往最准确。
+   - 不确定参数时先调 `ouranix_discover_tools(tool=..., kind|action=...)`；核心建筑、桥梁与配楼组建议携带清晰 `part_id` 方便隔离与局部替换（写操作支持 `op_id` / `dry_run: true` / `expected_revision`）。
+
+1. **图底密度参考（按题材弹性取舍）**：
+   - 密集城镇与街区常见让建筑、围合庭院、水系与绿地占全区约 **`55% ~ 75%`**，开阔硬地广场可按需用喷泉、钟塔、花坛、集市棚等锚点切分尺度（若题材本身是礼制广场、检阅场、停机坪或开阔水面，直接按真实比例留白）。
+   - 路面区分车行道、人行道、台阶与河岸材质，通常比整片单色铺装更有质感。
+
+2. **体量层次与配楼完成度**：
+   - 复合街区常按 **Hero 核心地标 / Secondary 次级锚点 / Infill 肌理配楼** 拉开高度与细度层次（若是等高联排町家或对称院落则按实际比例走）。
+   - 背景配楼可写成带勒脚、窗框、挑檐、屋顶小品与脊高/退线变化的模块化套件（Python `OuranixCanvas`、Rhai 或 `cga_facade` 均可），避免背景沦为纯平单色方盒。
+
+3. **街道断面、地形高差与统一色板**：
+   - 主街常见由下沉车道、路缘、人行道、路灯节奏组成；山地街区可利用多级台地配合挡土墙、石阶与拱桥衔接（平原水乡按地貌保持平缓即可）。
+   - 开工前为全区定一套母色板 `PAL`（如 60/30/10 主墙/骨架/点缀），配楼在邻近色温带内做微调（彩色港镇、赛博霓虹等按题材自由展开）。
+
+4. **朝向变化与轨道载具建议**：
+   - 非对称/有机街区可借水系折转、`macro_massing(yaw=...)`、`urban_parcel_fabric` 或 `build_rotated` 制造错落朝向；礼制中轴或现代正交规划区按题材保持正交秩序即可。
+   - 有轨电车、火车、马车、船只等带窗与机械细节的载具，沿正交轨道/航道轴线精建通常比手砌 45° 锯齿更精致（如需斜置，可先正交建好再经 `build_rotated` 旋转并近拍确认）。
+
+5. **街景小品成组布置**：
+   - 街景装饰推荐按 `3~7` 格成组贴靠路缘、墙脚或码头落位（如布棚货摊、砌体花池、灯柱、码头吊机与货垛、车站长椅），比在路中央散放孤立单块更有生活感。
+
+6. **模组方块工程检查（Mod-Block Safety）**：
+   - 使用 Create / Yuushya / Macaw 等模组时，三步实用检查能避免大部分贴图与连接问题：
+     1. 墙体/地面优先从 `list_mod_blocks(shape="full_cube")` 挑选实心块，`solve_gradient` / `replace_blocks` 刷大墙传 `full_cubes_only=true` 防误选家具小件；
+     2. 大面积使用前调 `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 确认贴图外观，避开 `MISSING` 项；
+     3. 铺设管道（`create:fluid_pipe`）、桁架（`create:metal_girder`）、栏杆、幕墙等连接件后，调用 `ouranix_resolve_world` 并近景确认衔接。
+
+7. **多尺度与 1.62m 街景近拍复核**：
+   - 高空鸟瞰容易忽略街面细节，建议在关键阶段结合 `capture_camera(preset="multiscale", quality="vanilla", time_of_day="day")` 与 1~2 张 `y = 地面 + 2..4` 的人视近景图检查立面、桥栏杆与街面衔接，发现问题及时用 `undo` 或局部返修。
 
 ---
 
-## 参考手册路由（按阶段按需读取）
+## 模式兼容与按需开关
 
-| 阶段 | 何时阅读 | 手册路径 |
+- **生存建筑群（默认）**：重力落地、可步行或水密外立面，支持 BOM / 逐层说明书 / Litematica v7；展示实体（`spawn_display_entities`）、自定义 `player_head` 与 `paint_resource_pack` 默认关闭，仅获用户明确许可时启用。
+- **创意/色彩建筑群**：用户明确需要渐变涂装或展示实体时，可叠加 CIELAB 宏观涂装（`macro_tripartite` / `baked_ao` / `directional_light`）与克制展示实体点缀。
+- **单 Agent 与停止规则**：默认单 Agent 顺序施工（多 Agent 分区按需用 `claim_region`）；用户要求停止或直接导出时立即保存并导出。
+
+---
+
+## 参考手册路由（按需查阅）
+
+| 主题 | 适用情境 | 手册路径 |
 | :--- | :--- | :--- |
-| **七大建筑群原型图谱** | 规划宫殿群、中世纪城、维多利亚蒸汽街区、江南水乡、山城堡垒、校园院落或科幻巨构前（**必读**） | [references/complex-archetypes-atlas.md](./references/complex-archetypes-atlas.md) |
-| **街道断面、L3 配楼套件与排雷清单** | 设计道路/运河/广场断面、编写模块化配楼生成器、排布成组街景道具与排查八类问题前（**必读**） | [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md) |
-| **立面进深与反光板平墙** | 做厚墙浮雕、屋顶破形、退台接地与消除 `FLAT_BLANK_WALL_PANEL` 时 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
-| **主地标构图与视廊规则** | 规划主焦点、视廊净宽、发光源占比与按需展示实体时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
-| **双引擎 51 工具选型** | 查 `macro_massing` / `urban_parcel_fabric` / `cga_facade` / `build_rotated` / `resolve_world` 详细参数时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
-| **参考图并排校核** | 用户提供城市/街区参考图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
-| **Python 批量编排库** | 编写模块化建筑群 Python 脚本时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
+| **七大建筑群原型图谱** | 查宫殿群、中世纪城、维多利亚蒸汽街区、江南水乡、山城堡垒、校园院落或科幻巨构规划参考时 | [references/complex-archetypes-atlas.md](./references/complex-archetypes-atlas.md) |
+| **街道断面与 L3 配楼参考** | 查道路/运河/广场断面、模块化配楼思路、成组街景道具与常见缺陷排查时 | [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md) |
+| **空间布局与立面进深** | 查立体进深分层、地形接坡与屋顶变化参考时 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
+| **大型场景构图与视廊** | 查主焦点、视廊净宽、发光源占比与按需展示实体用法时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
+| **51 工具与版本对照** | 查 Rhai / Python / `macro_massing` / `urban_parcel_fabric` / `resolve_world` 用法时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
+| **参考图校核指南** | 用户提供城市/街区参考图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
+| **Python 批量编排库** | 用 Python 批量生成模块化建筑群时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
 
 ---
 
-## 建筑群标准 6 步建造工作流
+## 推荐 6 步建筑群工作流
 
-1. **Step 0 · 选型、色谱与图底规划（Masterplan & Budget）**：
-   - 建独立 `world_id` 与目标 `mc_version`（默认 `1.21.11`）；先按目标风格读 [references/complex-archetypes-atlas.md](./references/complex-archetypes-atlas.md)。
-   - 先用 `ouranix_template(action="study_cluster", ...)`（除非 `perturb_prompt=false`）抽取共性与变化轴；若启用模组，先执行**模组三步安全预检**（`list_mod_blocks(shape="full_cube")` + `render_block_states`）。
-   - 明确总体规划草图：地块边界、按地貌设定的高差/水系与道路骨架、体量主次清单（Hero / Secondary / Infill）以及统一母色板 `PAL`（数值比例按题材弹性取舍，不僵化硬凑）。
-
-2. **Step 1 · 地形台地、水系驳岸与街道断面骨架 + 第一眼验收**：
-   - `sculpt_terrain` / `erode_terrain` / `site_grounding` 塑造高差台地与河道/运河；随后立即落**完整街道断面**（下沉路面 + 石路缘 + 纹理人行道 + 驳岸 + 拱桥骨架 + 挡土墙与大台阶）。
-   - `capture_camera` 验地形落差与街道尺度，确认没有无边无际的灰色平地。
-
-3. **Step 2 · 全区体量灰模（Greybox Massing）+ 天际线门控**：
-   - 用 `macro_massing(phase="greybox", wings=[...])`（配合非正交 `yaw` 偏转）落全区 Hero + Secondary + Infill 体块，检查三阶高度梯度、街道围合度（高宽比 `H:W ≈ 1:1 ~ 2:1`）与对景焦点。
-   - 调 `capture_camera(preset="multiscale", quality="vanilla")`：若广场太宽、楼距太散或天际线扁平，在灰模阶段立即收紧布局，**切勿等到精修后才发现摊大饼！**
-
-4. **Step 3 · 核心地标（Hero）与次级锚点（Secondary）精建 + 默认分支拍板**：
-   - 优先完成 1~2 栋 Hero 地标与跨河拱桥/门楼/拱廊：深进深柱廊、多层屋顶/穹顶/塔尖、可步行主大厅或门厅。**除非用户明确要求「全自动一次性完成」，在地标屋顶、立面材质或天际线取舍点默认调用 `ouranix_design_choice`（引擎侧 `draft` → `ask` → `await`，Studio 离线时降级聊天选项 + `answer`），让人选定方向后再批量展开配楼，轮次由用户决定。**
-   - 立刻拍 **2 张近景原版图**（主立面 + 桥面/入口）+ `audit_enclosure` / `audit_macro`，核验零光板墙、零漏风、零断杆。
-
-5. **Step 4 · L3 模块化肌理配楼（Infill）与成组街景道具（Vignettes）**：
-   - 读 [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md)，用 Python `OuranixCanvas` 或 `cga_facade` / `urban_parcel_fabric` 批量生成 **4~6 种母板变体**的 Tier-3 配楼（全部带石勒脚、凹窗框、腰线、挑檐、屋顶烟囱/老虎窗、同色系微调），严禁出现火柴盒。
-   - 按街区功能布置成组街景道具（集市棚摊、路灯、花池、乔木/行道树、货栈码头、正交对齐的轨道载具），清除孤立散乱方块。
-
-6. **Step 5 · 统一风化、自动解算、1.62m 街景终审与交付**：
-   - 用 `replace_blocks(macro_painting=true, exclude_gravity=true, full_cubes_only=true)` 对石墙/砖墙/屋顶做大笔触自然风化与底脚 AO 压暗；调用 `ouranix_resolve_world` 一次性对齐全部楼梯、栏杆、桁架、管道、墙体与模组连接件。
-   - **终审四连检**：① `quality="vanilla"` 鸟瞰四联图；② **2~3 张 1.62m 街道人视近拍**（专查背景配楼、桥栏杆、广场锚点、地面小品）；③ `inspect_region(mode="audit_macro"|"text_audit"|"audit_floating")`；④ `quality="cinematic"`（日间/黄昏）验氛围灯火。
-   - 全部清零缺陷后 `ouranix_save_world`，按需导出 `.litematic` / `.schem` / 存档 `.zip` / BOM / 乐高说明书 / Studio 延时轨道视频。
+1. **Step 0 · 选型与总图规划**：创建 `world_id` 与目标 `mc_version`（默认 `1.21.11`）；按题材查阅原型图谱；启用模组时先做实心过滤与 `render_block_states` 预览；规划水系、道路、主次体量与母色板 `PAL`。
+2. **Step 1 · 地形台地、水系与街道骨架**：塑出高差台地、河道驳岸与主街/桥址骨架，拍图确认整体尺度。
+3. **Step 2 · 全区体量草模（可选）**：对大尺度街区可先用 `macro_massing(phase="greybox")` 或轻量块体占位，配 `preset="multiscale"` 调整街道宽窄与天际线。
+4. **Step 3 · 核心地标（Hero）与次级锚点精建**：精雕主地标、桥梁与关键节点（`eval_sculpt` / `build_structure` / `set_blocks` 自由选用）；除非用户要求全自动直出，在关键方向取舍点可用 `ouranix_design_choice` 让用户拍板后再大面积展开配楼。
+5. **Step 4 · 模块化配楼（Infill）与街景道具**：用 Python `OuranixCanvas`、Rhai 或 `cga_facade` / `urban_parcel_fabric` 展开多变体配楼，布置成组街景道具、乔木与轨道载具。
+6. **Step 5 · 风化、解算、人视复核与交付**：按需刷大笔触风化（`replace_blocks`），调 `ouranix_resolve_world` 对齐全部连接件；用 `quality="vanilla"` 鸟瞰 + 1.62m 街景近拍 + `audit_craft(physical_only=true)` / `audit_floating` 清零物理缺陷，最后 `save_world` 并导出所需格式。

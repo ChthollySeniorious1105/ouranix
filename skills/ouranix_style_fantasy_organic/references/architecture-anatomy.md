@@ -35,7 +35,7 @@ Y+00      | 弧拱木门  |  ← 底部厚圆石/苔石弧形护脚 + 垂藤灌�
 ```
 - **歪斜翘檐实操法**：
   - 屋脊中段下沉 `1–2` 格形成柔和马鞍弧（Swayback Ridge），山墙两端再挑出 `2–3` 格并上翘 `2–4` 格，檐底贴倒置 `dark_oak_stairs[half=top]` + `spruce_fence` 仿弯木卷须。
-  - 瓦面拒绝单色：混拼 `warped_stairs` + `dark_prismarine_stairs`（魔法蓝绿瓦）或 `brick_stairs` + `resin_brick_stairs` + `moss_block` + `moss_carpet`（生苔森林暖瓦）。
+  - 瓦面增加混色层次：混拼 `warped_stairs` + `dark_prismarine_stairs`（魔法蓝绿瓦）或 `brick_stairs` + `resin_brick_stairs` + `moss_block` + `moss_carpet`（生苔森林暖瓦）。
 - **弧形歪扭烟囱（Curved Chimney）**：
   - 从屋坡偏心位置破出 `2×2` `cobblestone` + `mud_bricks` 底座，向上每升 `2–3` 格按 S 形偏移 `1` 格（用 `brick_stairs` / `mud_brick_stairs` 正倒咬合顺滑拐弯），顶部收成略微歪斜的 `brick_wall` 烟口 + `campfire[lit=true]`（四周用 `spruce_trapdoor[open=true]` 隐蔽围挡）。
 
@@ -100,7 +100,7 @@ Y+00     v   v      |    ← pointed_dripstone 岩尖 + mangrove_roots 垂根
 ```
 
 ### 奇幻有机建筑体量与细部速查表
-| 建筑原型 | 推荐占地 `W × D` | 推荐总高 `H` | 标志性吸睛构件（每栋必含 ≥ 2 项） |
+| 建筑原型 | 参考占地 `W × D` | 参考总高 `H` | 常见标志性构件参考 |
 | :--- | :--- | :--- | :--- |
 | **精灵流线亭/长廊** | `11×23` | `18–26` | 纤细白石叶脉拱、Ogee 翘角顶、紫晶与发光浆果垂帘 |
 | **活巨树主树屋** | 根盘 `25×25` | `38–60` | 5 条抓地板根、盘树螺旋栈道、多层花叶树冠露台、树间索桥 |
@@ -117,7 +117,7 @@ Y+00     v   v      |    ← pointed_dripstone 岩尖 + mangrove_roots 垂根
   - **轻盈索桥**：桥面用微下垂悬链线铺 `pale_oak_slab` + `spruce_slab`，两侧每隔 `3` 格立 `pale_oak_fence` 护柱并以 `iron_chain` / `copper_chain` 牵拉吊灯 `lantern[hanging=true]`，桥底垂挂 `cave_vines[berries=true]` 与 `pale_hanging_moss`；
   - **精灵叠水泉池**：借地形高差做 `2–3` 级弧形白石池壁（`calcite` + `smooth_quartz_stairs` + `diorite_wall`），池底铺 `prismarine_bricks` 混 `sea_lantern`，池缘点缀 `big_dripleaf`、`lily_pad`、`azalea` 与 `flowering_azalea`；
   - **林间路标与小品**：用 `stripped_pale_oak_log` + `pale_oak_hanging_sign` + `copper_lantern` 立弯臂路灯，树根旁点缀 `red_mushroom`、`brown_mushroom`、`firefly_bush` 与 `leaf_litter`。
-- **混色蓬松树冠画法（拒绝单一树叶圆球！）**：
+- **混色蓬松树冠画法（比单一树叶圆球更通透）**：
   - **底暗层**：`spruce_leaves[persistent=true]`、`dark_oak_leaves[persistent=true]`、`green_terracotta`（或月光树配 `purple_terracotta`）；
   - **中主层**：`azalea_leaves[persistent=true]`、`flowering_azalea_leaves[persistent=true]`、`cherry_leaves[persistent=true]`、`moss_block`；
   - **顶受光层**：`birch_leaves[persistent=true]`、`lime_wool` / `pink_wool`、内藏 `ochre_froglight` / `pearlescent_froglight` 透出柔光。

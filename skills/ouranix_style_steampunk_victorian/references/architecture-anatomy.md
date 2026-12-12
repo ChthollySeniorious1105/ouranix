@@ -7,7 +7,7 @@
 ## 一、维多利亚孟莎屋顶、红砖钟楼与铸铁玻璃温室穹顶
 
 ### 1. 维多利亚双折孟莎顶（Mansard Roof）逐层解剖
-维多利亚车站、市政厅与大型工坊标志性的**下陡上缓双折孟莎顶**须按 4 段逐层收口：
+维多利亚车站、市政厅与大型工坊标志性的**下陡上缓双折孟莎顶**通常按 4 段逐层收口：
 - **第 1 段 · 深挑齿饰檐口（Cornice，厚 2 格）**：
   - 下层用倒置 `polished_deepslate_stairs` 挑出 1 格，每隔 1 格穿插 `deepslate_brick_wall` 作铸铁托梁；
   - 上层通铺 `polished_deepslate_slab` 压顶，在红砖主墙与铜顶之间切出犀利的深暗水平阴影带。
@@ -78,7 +78,7 @@ D T T T T T D (外挑格栅栈道) D D D D D D D             . . . . . . .
   - 罐顶装 `cauldron` 蒸汽穹包、`anvil` 安全阀与双 `lightning_rod` 蒸汽鸣笛。
 - **顺风渐消蒸汽羽流（Steam Plume）**：
   - 砖石大烟囱口内缩 `1` 格藏 `campfire[lit=true]`（下垫 `hay_block` 拉高游戏内动态烟柱）；
-  - 体素云团沿同一风向（如 `+X, +Y, +Z` `45°`）斜升拓展：近口 `3` 格浓密 `white_wool` + `white_stained_glass` → 中段膨胀混合 `light_gray_stained_glass` + `cobweb` → 尾端拉散为飘浮 `cobweb` 与 `white_stained_glass_pane`，切忌笔直堆圆柱！
+  - 体素云团沿同一风向（如 `+X, +Y, +Z` `45°`）斜升拓展：近口 `3` 格浓密 `white_wool` + `white_stained_glass` → 中段膨胀混合 `light_gray_stained_glass` + `cobweb` → 尾端拉散为飘浮 `cobweb` 与 `white_stained_glass_pane`，比笔直圆柱更自然。
 
 ```text
 卧式铆钉锅炉前端断面（宽 7 × 高 7；P=polished_deepslate, C=copper_block, B=iron_bars, F=campfire+shroomlight, R=lightning_rod）：
@@ -93,11 +93,11 @@ Y+0   . D D . D D .      <- deepslate_tiles 承重墩 + 排灰管沟
 
 ---
 
-## 三、巨型机械齿轮立面与双轮啮合法则
+## 三、巨型机械齿轮立面与双轮啮合参考
 
-绝不把齿轮拍成贴墙 1 格薄片！立面外挂大齿轮必须具备 **3 层纵深**：
+立面外挂大齿轮用 **3 层纵深** 表现会比贴墙 1 格薄片立体得多：
 1. **凸出中心轴毂（Hub，厚 `3~5` 格）**：`polished_deepslate` + `chiseled_tuff_bricks` 围绕中央 `iron_block` 轴芯，后端延伸一根粗铜/玄武岩传动轴深深插入砖墙孔洞。
-2. **凹陷镂空辐条（Spokes，厚 `1` 格居中）**：半径 `R >= 7` 的大齿轮轮芯务必镂空！以 `4` 或 `6` 根 `exposed_copper` / `dark_oak_fence` 放射辐条连接轮缘，让背后红砖墙与暖窗若隐若现。
+2. **凹陷镂空辐条（Spokes，厚 `1` 格居中）**：半径 `R >= 7` 的大齿轮镂空轮芯，以 `4` 或 `6` 根 `exposed_copper` / `dark_oak_fence` 放射辐条连接轮缘，让背后红砖墙与暖窗若隐若现。
 3. **厚重铆钉齿圈（Rim & Teeth，厚 `2~3` 格）**：轮缘用 `copper_block` + `chiseled_copper` 混拼，外圈每隔等角步长凸出 `2` 格 `honeycomb_block` / `gold_block` 轮齿（辅以 `cut_copper_stairs` 削出梯形齿角），正面点缀 `polished_blackstone_button` 铆钉。
 
 | 齿轮级别 | 外半径 `R` | 推荐齿数 `N` | 辐条数 | 轮缘厚 | 双轮啮合中心距与相位法则 |
@@ -110,7 +110,7 @@ Y+0   . D D . D D .      <- deepslate_tiles 承重墩 + 排灰管沟
 
 ## 四、高空飞艇船坞、硬式齐柏林飞艇与停泊塔
 
-### 1. 硬式齐柏林飞艇（Dirigible，严格 `3 : 1` 流线长径比）
+### 1. 硬式齐柏林飞艇（Dirigible，约 `3 : 1` 流线长径比参考）
 - **流线气囊（例：`L = 48, W = 16, H = 16`）**：头端微钝、尾端略尖收；蒙皮按垂直受光渐变——顶脊 `calcite` → 侧腹 `white_wool` → 背光下腹 `light_gray_terracotta`；每 `7~8` 格环绕一圈 `copper_block` 金属龙骨箍带，两侧中腰设外挑 `1` 格 `dark_oak_slab` 检修走道。
 - **十字安定尾翼与侧挂引擎**：尾端十字安装 `red_terracotta` + `yellow_terracotta` 帆布尾舵（骨架配 `spruce_fence`）；气囊左右两侧由 `stripped_spruce_log` 悬臂吊挂 `3×5` 铜铁推进短舱，尾端以 `dark_oak_trapdoor` + `oak_slab` 拼出四叶旋转螺旋桨。
 - **下悬木铜吊舱（Gondola）**：以 `copper_chain` / `iron_chain` 及斜拉 `spruce_fence` 从艇腹下吊 `3~4` 格；艇舱长 `18` 格、宽 `5~7` 格，底龙骨包 `copper_block`，前部做 `yellow_stained_glass` 弧形舰桥驾驶室，船首伸出 `gold_block` + `lightning_rod` 破风撞针。
@@ -123,7 +123,7 @@ Y+0   . D D . D D .      <- deepslate_tiles 承重墩 + 排灰管沟
 
 ## 五、立体工业港区、高架蒸汽桥与运河规划
 
-拒绝把维多利亚工业城摊平在一张大草坪上！强制规划 **3 层立体标高**：
+维多利亚工业城按 **3 层立体标高** 组织高差，空间纵深会远胜平地平铺：
 1. **下层运河与货轮码头（`Y = 62~66`）**：深切 `6~10` 格的 `cobbled_deepslate` + `mud_bricks` 驳岸（近水 `2` 格混入 `mossy_stone_bricks` 潮湿带），泊蒸汽明轮驳船，岸设 `dark_oak_log` + `iron_chain` 旋转港口起重机。
 2. **中层砖石厂街与煤渣广场（`Y = 70~76`）**：沿微坡铺 `tuff` + `andesite` + `cobbled_deepslate` 鹅卵石路，立铸铁煤气路灯（`deepslate_brick_wall` 柱 + `iron_bars` 弯钩 + `lantern[hanging=true]`），堆放煤块、木桶与铸铁货箱。
 - **高层砖拱蒸汽高架桥（`Y = 82~92`）**：

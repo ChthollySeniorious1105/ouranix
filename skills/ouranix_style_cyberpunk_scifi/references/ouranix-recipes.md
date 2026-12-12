@@ -1,6 +1,6 @@
-# 赛博朋克与科幻巨构 Ouranix v1.0.0 实战工具配方手册
+# 赛博朋克与科幻巨构 Ouranix 可选工具配方与 Rhai 脚本
 
-本手册所有参数均严格对齐 **Ouranix v1.0.0 Pro MCP** 原生接口，方块 ID 100% 合法兼容 **Minecraft Java `1.21.11`**（低版本按 `SKILL.md` 替换）。
+以下工具参数起点与 Rhai 脚本均使用合法 **Minecraft Java `1.21.11`** 方块 ID（低版本按 `SKILL.md` 替换）。前沿模型既可调用以下预设组合，也可直接用 `ouranix_eval_sculpt`（Rhai）或 `OuranixCanvas` 自由塑形。
 
 ---
 
@@ -151,23 +151,23 @@ for dx in -r..=r {
 
 ## 六、全息霓虹灯牌与星环微雕（`ouranix_spawn_display_entities`）
 
-> **生存模式提示**：生存可手撸模式**默认禁用**本节；仅在艺术表现模式或用户明确授权时调用！同组共用 `tag` 方便随时清理重排。
+> **按需开关**：生存可手撸模式默认关闭；仅在艺术表现模式或用户明确授权时调用，同组共用 `tag` 便于清理重排。
 
 ```json
 {
   "world_id": "neo_kowloon_01",
-  "entities": [
+  "entries": [
     { "kind": "text_display", "tag": "cyber_neon_signs", "pos": [15.6, 94.0, -6.0],
-      "text": "九龙重工 · KOWLOON CORP", "text_color": "#00F0FF", "background": "#CC09121E",
+      "text": "九龙重工 · KOWLOON CORP", "text_color": "#00F0FF", "background": 1610612736,
       "scale": [3.2, 3.2, 3.2], "yaw": 90.0, "pitch": 0.0, "roll": 0.0, "billboard": "fixed", "bright": true },
     { "kind": "text_display", "tag": "cyber_neon_signs", "pos": [-15.6, 82.0, 8.0],
-      "text": "夜城拉面 · CYBER NOODLES", "text_color": "#FF2A85", "background": "#CC1A0614",
+      "text": "夜城拉面 · CYBER NOODLES", "text_color": "#FF2A85", "background": 1610612736,
       "scale": [2.4, 2.4, 2.4], "yaw": -90.0, "pitch": 0.0, "roll": 0.0, "billboard": "fixed", "bright": true },
     { "kind": "block_display", "tag": "cyber_holo_ring", "pos": [0.0, 136.0, 0.0],
       "block": "minecraft:cyan_stained_glass", "scale": [14.0, 0.25, 0.45],
       "yaw": 35.0, "pitch": 18.0, "roll": 0.0, "bright": true },
     { "kind": "block_display", "tag": "cyber_neon_signs", "pos": [15.4, 91.5, -10.5],
-      "block": "minecraft:magenta_stained_glass", "scale": [0.14, 9.5, 0.28],
+      "block": "minecraft:magenta_stained_glass", "scale": [0.25, 9.5, 0.28],
       "yaw": 0.0, "pitch": 0.0, "roll": 12.0, "bright": true },
     { "kind": "item_display", "tag": "cyber_holo_ring", "pos": [0.0, 139.0, 0.0],
       "item": "minecraft:nether_star", "display_transform": "fixed",

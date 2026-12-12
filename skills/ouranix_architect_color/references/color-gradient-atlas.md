@@ -1,6 +1,6 @@
 # 色彩优先取色与多段渐变图谱（Color-First Gradient Atlas）
 
-> **核心原则**：本表仅作为 **Hex / 明度 / 色相跨材质取色速查表**，**绝不是限制清单**！Minecraft 的全部 1,000+ 方块（含陶瓦、带釉陶瓦、混凝土、混凝土粉末、羊毛、去皮原木、珊瑚块、铜块各氧化态、海晶石、凝灰岩、深板岩、方解石、紫珀、紫水晶、菌岩、蛙明灯、矿石、制图台/锻造台/高炉/木桶肌理、海绵、幽匿块、树脂砖、苍白橡木等）皆可按**真实视觉 RGB 色值与颗粒感**自由混编。
+> **核心原则**：本表仅作为 **Hex / 明度 / 色相跨材质取色速查表**，不是限制清单。Minecraft 的全部 1,000+ 方块（含陶瓦、带釉陶瓦、混凝土、混凝土粉末、羊毛、去皮原木、珊瑚块、铜块各氧化态、海晶石、凝灰岩、深板岩、方解石、紫珀、紫水晶、菌岩、蛙明灯、矿石、制图台/锻造台/高炉/木桶肌理、海绵、幽匿块、树脂砖、苍白橡木等）皆可按**真实视觉 RGB 色值与颗粒感**自由混编。
 
 ---
 
@@ -48,7 +48,7 @@
   - **深褐泥砖 → 莫兰迪红陶 → 奶杏砂岩（暖阳/丝路/赤陶现代馆）**：`mud_bricks` → `brown_terracotta` → `terracotta` → `packed_mud` → `white_terracotta` → `smooth_sandstone`（Hex: `#4A342E → #8D5B4C → #C59B82 → #EDE1CE`）
   - **暮紫灰 → 柔薰衣草陶 → 樱粉奶白（奇幻精灵/暮樱神社）**：`blue_terracotta` → `purple_terracotta` → `magenta_terracotta` → `pink_terracotta` → `white_terracotta` → `calcite`（Hex: `#39324B → #78556E → #C99AA4 → #F0E6E4`）
   - **古旧深木 → 暖焦糖 → 蜂蜜原木（和风/童话/蒸汽工业木构）**：`dark_oak_planks` → `spruce_planks` → `stripped_spruce_log` → `stripped_oak_log` → `oak_planks` → `stripped_birch_log`
-  - **暗岩蓝灰 → 幽冷暗青（赛博雨夜深色巨构主立面，霓虹仅占 ≤10%！）**：`blackstone` → `deepslate_bricks` → `polished_basalt` → `cyan_terracotta` → `gray_terracotta`（霓虹仅用细嵌 `sea_lantern` / `pearlescent_froglight` / 窄玻璃条点缀，绝不把整栋楼刷成荧光紫红！）
+  - **暗岩蓝灰 → 幽冷暗青（赛博雨夜深色巨构主立面，霓虹点缀控制较低占比更耐看）**：`blackstone` → `deepslate_bricks` → `polished_basalt` → `cyan_terracotta` → `gray_terracotta`（霓虹用细嵌 `sea_lantern` / `pearlescent_froglight` / 窄玻璃条提神，避免整栋楼过曝成荧光紫红）
 
 ---
 

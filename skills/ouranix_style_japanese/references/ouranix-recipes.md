@@ -1,23 +1,25 @@
-# 日式和风古建 · Ouranix v1.0.0 实战配方与 Rhai 脚本库
+# 日式和风古建 · Ouranix 可选工具配方与 Rhai 脚本库
 
-> 全部参数与方块 ID 严格对齐 **Ouranix v1.0.0 Pro MCP** 与 **MC Java `1.21.11`**（默认版本）。每执行 1~2 条工具调用立刻调 `ouranix_capture_camera(quality="vanilla")` 审图纠偏！
+> 参数与方块 ID 均对齐 **Ouranix MCP** 与 **MC Java `1.21.11`**（默认版本）。以下 `build_structure` / `sculpt_curve` 调用为可选快速起点——前沿模型同样可直接用 `ouranix_eval_sculpt`（Rhai 曲线/镜像/旋转体/SDF）或 `set_blocks` / `OuranixCanvas` 自由塑形，分阶段用 `capture_camera(quality="vanilla")` 核验比例。
 
 ---
 
-## 一、参数化入母屋/唐破风与室内木构（`ouranix_build_structure`）
+## 一、可选参数化入母屋/唐破风与柱网起点（`ouranix_build_structure`）
 
 ### 1. 天守阁入母屋主顶（低平微翘）+ 玄关弓形唐破风（`profile="ogee"`）
 ```json
 // 天守阁主顶 (入母屋 hip_and_gable + 柔和凹曲 concave)
 { "tool": "ouranix_build_structure", "args": {
-  "world_id": "shirasagi_castle", "kind": "parametric_roof", "cx": 0, "y": 86, "cz": 0, "w": 21, "d": 15, "h": 7, "overhang": 3,
+  "world_id": "shirasagi_castle", "part_id": "main_roof", "kind": "parametric_roof",
+  "cx": 0, "y": 86, "cz": 0, "w": 21, "d": 15, "h": 7, "overhang": 3,
   "footprint": "rect", "roof_type": "hip_and_gable", "profile": "concave", "curvature": 0.30, "inflection": 0.30,
   "corner_lift": 1.2, "ridge_ratio": 0.54, "ridge_axis": "x", "roof": "minecraft:deepslate_tiles", "trim": "minecraft:calcite",
   "ridge": "minecraft:polished_blackstone", "gable_wall": "minecraft:calcite", "soffit": "minecraft:stripped_spruce_log", "auto_subblocks": true
 }}
 // 玄关弓形唐破风 (gable + 反曲波浪 ogee) — 町家切妻改 profile="concave", curvature=0.22, corner_lift=0.4
 { "tool": "ouranix_build_structure", "args": {
-  "world_id": "shirasagi_castle", "kind": "parametric_roof", "cx": 0, "y": 76, "cz": 10, "w": 9, "d": 5, "h": 4, "overhang": 2,
+  "world_id": "shirasagi_castle", "part_id": "karahafu_porch", "kind": "parametric_roof",
+  "cx": 0, "y": 76, "cz": 10, "w": 9, "d": 5, "h": 4, "overhang": 2,
   "footprint": "rect", "roof_type": "gable", "profile": "ogee", "curvature": 0.55, "inflection": 0.50,
   "corner_lift": 0.5, "ridge_ratio": 1.0, "ridge_axis": "z", "roof": "minecraft:deepslate_tiles", "trim": "minecraft:calcite",
   "ridge": "minecraft:gold_block", "gable_wall": "minecraft:stripped_dark_oak_log", "soffit": "minecraft:spruce_planks", "auto_subblocks": true
@@ -27,11 +29,13 @@
 ### 2. 朱红太鼓桥拱跨（`parametric_vault`）与天守/町家多层柱网（`interior_structure`）
 ```json
 { "tool": "ouranix_build_structure", "args": {
-  "world_id": "shirasagi_castle", "kind": "parametric_vault", "cx": 0, "y": 64, "cz": 26, "w": 11, "d": 5, "h": 5,
+  "world_id": "shirasagi_castle", "part_id": "taiko_bridge", "kind": "parametric_vault",
+  "cx": 0, "y": 64, "cz": 26, "w": 11, "d": 5, "h": 5,
   "vault_type": "barrel", "material": "minecraft:spruce_planks", "rib_material": "minecraft:mangrove_planks"
 }}
 { "tool": "ouranix_build_structure", "args": {
-  "world_id": "shirasagi_castle", "kind": "interior_structure", "cx": 0, "y": 74, "cz": 0, "w": 19, "d": 13, "h": 12,
+  "world_id": "shirasagi_castle", "part_id": "castle_interior", "kind": "interior_structure",
+  "cx": 0, "y": 74, "cz": 0, "w": 19, "d": 13, "h": 12,
   "floor_height": 5, "bay_size": 4, "stair_type": "straight", "floor": "minecraft:bamboo_mosaic",
   "beam": "minecraft:stripped_dark_oak_log", "column": "minecraft:stripped_spruce_log",
   "column_base": "minecraft:polished_andesite", "light": "minecraft:lantern[hanging=true]"
@@ -50,10 +54,10 @@
   "deck": "minecraft:spruce_slab[type=top]", "arch": "minecraft:red_nether_bricks", "railing": "minecraft:mangrove_fence"
 }}
 ```
-> 斜向千本鸟居或斜街町家：先在正交区精雕单体，再多次调用 `ouranix_build_rotated(kind="rotate_bounds", bounds=[...], cx=..., y=..., cz=..., yaw=..., watertight=true, anti_alias=true)` 或 `kind="pitched_hall"` 落位。
+> 斜向千本鸟居或斜街町家：先在正交区雕好单体，再调用 `ouranix_build_rotated(kind="rotate_bounds", bounds=[...], yaw=..., watertight=true, anti_alias=true)`，或直接在 `eval_sculpt` 中按旋转矩阵铺设。
 
 ### 2. 山腰蛇行石阶参道 / 鸟居弧形笠木放样（`loft_bounds`）
-先在空地 `[90,64,90, 96,71,91]` 雕 1 截石阶参道或鸟居截面，再沿 `catmull_rom` / `bezier` 曲线自动放样：
+先雕 1 截石阶参道或鸟居截面，再沿 `catmull_rom` / `bezier` 曲线放样：
 ```json
 { "tool": "ouranix_sculpt_curve", "args": {
   "world_id": "shirasagi_castle", "curve_type": "catmull_rom",
@@ -66,7 +70,7 @@
 
 ## 三、CIELAB 色号求解与白漆喰/石垣烘培 AO（`ouranix_replace_blocks`）
 
-### 1. 先按 Hex 自动求解平滑石垣/丹枫色带（生存模式必传 `exclude_gravity=true`）
+### 1. 按 Hex 自动求解平滑石垣/丹枫色带（生存向传 `exclude_gravity=true`）
 ```json
 { "tool": "ouranix_replace_blocks", "args": {
   "world_id": "shirasagi_castle", "solve_palette_only": true,
@@ -75,7 +79,7 @@
 }}
 ```
 
-### 2. 一键给白漆喰墙面扫出檐下阴影 AO & 给石垣根部刷青苔渐变
+### 2. 给白漆喰墙面扫檐下阴影 AO & 石垣根部青苔渐变
 ```json
 { "tool": "ouranix_replace_blocks", "args": {
   "world_id": "shirasagi_castle", "bounds": [-22, 62, -18, 22, 95, 18],
@@ -84,7 +88,7 @@
   "mask": { "surface_filter": "sides_only", "include_blocks": ["minecraft:calcite", "minecraft:white_concrete"], "exclude_blocks": ["minecraft:deepslate_tiles"] }
 }}
 ```
-> 石垣底部青苔渐变：改 `"gradient_mode": "vertical"`, `"gradient_stops": ["#3D4D33","#5E635A","#8B8D84"]`；红枫树冠受光：改 `"gradient_mode": "directional_light"`, `"gradient_stops": ["#7C1E1B","#C24322","#E8832A","#F3BE48"]`。
+> 石垣底部青苔渐变改 `"gradient_mode": "vertical"`, `"gradient_stops": ["#3D4D33","#5E635A","#8B8D84"]`；红枫树冠受光改 `"gradient_mode": "directional_light"`, `"gradient_stops": ["#7C1E1B","#C24322","#E8832A","#F3BE48"]`。
 
 ---
 
@@ -144,15 +148,15 @@ for r in rocks {
 
 ---
 
-## 五、按需展示实体微雕（仅创意/授权）与生存交付秘籍
+## 五、按需展示实体（仅创意/授权）与生存交付
 
-- **仅在创意模式或用户明确授权时**调用 `ouranix_spawn_display_entities` 雕神社神额、暖帘与拜殿纸垂（生存模式禁用）：
+- **仅在创意模式或用户明确授权时**调用 `ouranix_spawn_display_entities` 雕神社神额、暖帘与纸垂（生存模式默认关闭）：
 ```json
 { "tool": "ouranix_spawn_display_entities", "args": {
-  "world_id": "shirasagi_castle", "entities": [
+  "world_id": "shirasagi_castle", "entries": [
     { "kind": "text_display", "tag": "shrine_plaque", "pos": [0.5, 71.2, 34.0], "text": "稲荷大社", "text_color": "#F3D37A", "background": 1610612736, "scale": [1.5, 1.5, 1.5], "billboard": "fixed", "yaw": 0.0 },
     { "kind": "block_display", "tag": "shide_paper", "pos": [0.5, 70.1, 33.8], "block": "minecraft:white_concrete", "scale": [0.18, 0.55, 0.05], "yaw": 0.0, "pitch": 0.0, "roll": 18.0 }
   ]
 }}
 ```
-- **生存交付三件套**：终审跑 `ouranix_inspect_region(mode="audit_interior")` 与 `audit_floating` → `ouranix_resolve_world` → `ouranix_save_world` → 导出 **Litematica v7 `.litematic`** + **生存材料总账 BOM（潜影盒折算）** + **乐高式单文件逐层建造说明书 `.html`**。
+- **生存交付**：终审跑 `audit_craft(physical_only=true)` / `audit_interior` / `audit_floating` → `ouranix_resolve_world` → `ouranix_save_world` → 按需导出 `.litematic` + 生存材料总账 BOM + 逐层建造说明书 `.html`。

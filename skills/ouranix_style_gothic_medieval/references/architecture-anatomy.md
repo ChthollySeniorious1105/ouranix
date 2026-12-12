@@ -54,10 +54,10 @@ tinted_glass   wall/iron_bars tuff_bricks  正倒楼梯尖券框   墩顶 7 格�
 ```
 
 - **双层飞扶壁（Double-Tier Flying Buttress）力学构造**：
-  - 外墩宽 `3×3` 且按教堂开间（每隔 `7–9` 格）排列；下层飞拱撑住侧廊屋架，上层飞拱凌空跨过侧廊斜坡屋顶，直抵中殿高侧窗墙肩（真实抵消高肋架拱顶的水平侧推力）。
-  - 飞拱下方保持镂空透光负空间（或沿拱腹插 `stone_brick_wall` 细石小券列），墩顶必须压一座小尖饰稳定重心。
+  - 外墩宽 `3×3` 且按教堂开间（每隔 `7–9` 格）排列；下层飞拱撑住侧廊屋架，上层飞拱凌空跨过侧廊斜坡屋顶，直抵中殿高侧窗墙肩（抵消高肋架拱顶的水平侧推力）。
+  - 飞拱下方保留镂空透光负空间（或沿拱腹插 `stone_brick_wall` 细石小券列），墩顶压一座小尖饰收尾。
 - **西立面深凹玫瑰窗（Rose Window）**：
-  - 直径必取奇数（`9 / 11 / 13 / 15` 格）；整面窗盘**后退 `2` 格**置于厚壁尖拱阴影内。
+  - 直径取奇数（`9 / 11 / 13 / 15` 格）便于居中对称；整面窗盘**后退 `2` 格**置于厚壁尖拱阴影内。
   - 外圈筑厚重石圆框与顶部高耸三角尖山花（Wimperg），内部用 `stone_brick_wall` + `stone_brick_stairs` 编织放射辐条，核心嵌暖色 `yellow_stained_glass` + `orange_stained_glass`，外环渐变过渡蓝、红、紫彩玻。
 
 ### 哥特尖券窗（Lancet Arch，宽 5 格 × 高 11 格）逐格立面蓝图
@@ -71,7 +71,7 @@ Y+05     |   G   T   G   |     T = chiseled_stone_bricks 横梁石饰
 Y+02..4  |   G   M   G   |     下段窄长采光柱槽，保持 2:1 以上高宽比
 Y+01     =   =   =   =   =     = = tuff_brick_stairs 倾斜排水窗台
 ```
-- **高侧窗与玫瑰窗布光诀窍**：严禁在彩玻外侧直接贴露馅的发光块！在彩玻后方室内深处 `2–3` 格隐藏 `ochre_froglight` / `lantern` 或垂吊轮形大吊灯，令夜晚彩玻由内向外透出温暖教堂圣光。
+- **高侧窗与玫瑰窗布光诀窍**：在彩玻后方室内深处 `2–3` 格隐藏 `ochre_froglight` / `lantern` 或垂吊轮形大吊灯，夜晚彩玻由内向外透出温暖光晕，比外贴裸发光块自然得多。
 
 ### 2. 中世纪半木结构与 1 格悬挑二楼（Half-Timbered Jettying）
 ```text
@@ -109,7 +109,7 @@ Y+00  [墙芯]  [墙芯]  [墙芯]  [斜护脚]  ← cobblestone_stairs + mossy_
 ```
 
 ### 中世纪城镇单体建筑尺度速查表
-| 建筑类型 | 推荐占地 `W × D` | 层数与檐高 | 特色破形组件（每栋至少选 2 项） |
+| 建筑类型 | 参考占地 `W × D` | 层数与檐高 | 常见特色破形组件参考 |
 | :--- | :--- | :--- | :--- |
 | **联排半木工坊/商铺** | `7×9` ~ `9×13` | `2–3` 层（`H=14–20`） | 二楼 `1` 格悬挑、底层木雨棚货摊、山墙老虎窗、斜挂铁招牌 |
 | **角楼酒馆/旅驿** | `13×15`（L 形） | `3` 层（`H=20–26`） | 双方向交叉陡坡顶、突出石壁炉大烟囱、转角悬挑木阳台 |
@@ -121,7 +121,7 @@ Y+00  [墙芯]  [墙芯]  [墙芯]  [斜护脚]  ← cobblestone_stairs + mossy_
 ## 三、中世纪街景、庭院与氛围植被（Streetscape & Gardens）
 
 - **蜿蜒碎石主道与石板暗巷**：
-  - 绝不铺单一圆石直路！按 `3:3:2:1:1` 斑块混拼 `cobblestone`、`andesite`、`gravel`、`stone_bricks`、`mossy_cobblestone`，零星点缀 `stone_button` 模拟凸起卵石，路边下沉半格 `cobblestone_slab` 做排水明沟。
+  - 按 `3:3:2:1:1` 斑块混拼 `cobblestone`、`andesite`、`gravel`、`stone_bricks`、`mossy_cobblestone`（比单一圆石直路更有质感），零星点缀 `stone_button` 模拟凸起卵石，路边下沉半格 `cobblestone_slab` 做排水明沟。
 - **市集广场与生活小品**：
   - **彩条布棚摊位**：`oak_fence` 四柱 + 交替 `red_wool` / `white_wool`（或 `blue_wool` / `yellow_wool`）斜坡地毯棚顶 + `barrel`、`hay_block`、`chest`、`composter` 堆叠货柜；
   - **广场石水井**：八角 `cobblestone_wall` 井栏 + `iron_chain` 垂吊 `cauldron` + 人字 `spruce_stairs` 小瓦亭；

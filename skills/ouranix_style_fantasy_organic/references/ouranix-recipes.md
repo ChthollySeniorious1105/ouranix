@@ -1,6 +1,6 @@
-# Ouranix v1.0.0 奇幻精灵与童话有机建筑实战配方库（Ouranix Recipes）
+# Ouranix 奇幻精灵与童话有机建筑可选工具配方库（Ouranix Recipes）
 
-全部工具与参数严格对齐 **Ouranix v1.0.0 Pro MCP** 引擎规范与 **MC 1.21.11** 合法方块 ID，按阶段组合调用即可精准雕刻精灵尖顶、歪斜童话屋、巨树树屋与浮空魔法塔岛。
+以下工具参数与 Rhai 脚本均使用合法 **MC `1.21.11`** 方块 ID。`parametric_roof` / `parametric_vault` 适合快速起型，前沿模型同样可直接用 `ouranix_eval_sculpt`（Rhai 曲线/放样/旋转体/SDF）或 `set_blocks` / `OuranixCanvas` 自由塑形并混搭组合。
 
 ---
 
@@ -125,7 +125,7 @@ for dy in -6..=8 {
         }
     }
 }
-// 环绕浮空混色花叶云与悬垂荧光浆果（树叶必设 persistent=true）
+// 环绕浮空混色花叶云与悬垂荧光浆果（树叶带 persistent=true 防自然凋落）
 for k in 0..=5 {
     let ang = k * 1.047;
     let cx = ox + to_int(cos(ang) * 5.5); let cy = oy + (k % 3) - 1; let cz = oz + to_int(sin(ang) * 5.5);
@@ -142,16 +142,16 @@ for k in 0..=5 {
 
 ---
 
-## 六、创意展示实体点缀 vs 生存交付守则
+## 六、按需展示实体点缀与生存交付
 
 - **创意色彩模式（按需调用 `ouranix_spawn_display_entities`，统一打语义 `tag`）**：
   ```json
   {
     "world_id": "fantasy_realm",
-    "entities": [
-      {"kind": "block_display", "tag": "arcane_halo", "pos": [0.0, 129.5, 0.0], "block": "minecraft:amethyst_block", "scale": [0.16, 7.5, 0.16], "yaw": 25.0, "pitch": 32.0, "roll": 0.0, "bright": true},
+    "entries": [
+      {"kind": "block_display", "tag": "arcane_halo", "pos": [0.0, 129.5, 0.0], "block": "minecraft:amethyst_block", "scale": [0.25, 7.5, 0.25], "yaw": 25.0, "pitch": 32.0, "roll": 0.0, "bright": true},
       {"kind": "text_display", "tag": "elven_runes", "pos": [0.0, 114.2, 16.0], "text": "✦ AELORIA ✦", "text_color": "#E2B8FF", "background": 0, "billboard": "vertical", "scale": [1.4, 1.4, 1.4]}
     ]
   }
   ```
-- **写实生存模式**：**严禁调用 `ouranix_spawn_display_entities`**，浮空花云改以 `copper_chain` / 弯枝与实体岩桥拉结，确保 `exclude_gravity=true`；终审运行 `audit_interior` 与 `audit_floating` 后执行 `ouranix_resolve_world` → `ouranix_save_world`，按需导出 `.litematic`、潜影盒 BOM 与乐高逐层建造说明书 `.html`。
+- **写实生存模式**：默认不调用 `ouranix_spawn_display_entities`，浮空花云改以 `copper_chain` / 弯枝与实体岩桥拉结，保持 `exclude_gravity=true`；终审运行 `audit_craft(physical_only=true)` / `audit_interior` / `audit_floating` 后执行 `ouranix_resolve_world` → `ouranix_save_world`，按需导出 `.litematic`、潜影盒 BOM 与逐层建造说明书 `.html`。

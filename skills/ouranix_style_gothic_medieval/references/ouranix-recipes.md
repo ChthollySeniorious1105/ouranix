@@ -1,6 +1,6 @@
-# Ouranix v1.0.0 中世纪欧式与哥特建筑实战配方库（Ouranix Recipes）
+# Ouranix 中世纪欧式与哥特建筑可选工具配方库（Ouranix Recipes）
 
-全部工具与参数严格对齐 **Ouranix v1.0.0 Pro MCP** 规范与 **MC 1.21.11** 合法方块 ID，按模块顺序组合调用即可建出高哥特大教堂、半木城镇与石砌城堡。
+以下工具参数与 Rhai 脚本均使用合法 **MC `1.21.11`** 方块 ID。`parametric_roof` / `parametric_vault` 适合快速出主体骨架，前沿模型同样可直接用 `ouranix_eval_sculpt`（Rhai 镜像/曲线/旋转体/SDF）或 `set_blocks` / `OuranixCanvas` 自由塑形并混搭组合。
 
 ---
 
@@ -136,16 +136,16 @@ for gx in -2..=2 {
 
 ---
 
-## 六、创意展示实体点缀 vs 生存交付守则
+## 六、按需展示实体点缀与生存交付
 
 - **创意色彩模式（按需调用 `ouranix_spawn_display_entities`，统一打语义 `tag`）**：
   ```json
   {
     "world_id": "gothic_realm",
-    "entities": [
-      {"kind": "block_display", "tag": "cathedral_halo", "pos": [0.0, 84.5, -23.4], "block": "minecraft:gold_block", "scale": [0.14, 11.0, 0.14], "yaw": 0.0, "pitch": 0.0, "roll": 45.0, "bright": true},
+    "entries": [
+      {"kind": "block_display", "tag": "cathedral_halo", "pos": [0.0, 84.5, -23.4], "block": "minecraft:gold_block", "scale": [0.25, 11.0, 0.25], "yaw": 0.0, "pitch": 0.0, "roll": 45.0, "bright": true},
       {"kind": "item_display", "tag": "tavern_sign", "pos": [36.2, 70.6, 14.5], "item": "minecraft:honey_bottle", "display_transform": "fixed", "scale": [0.85, 0.85, 0.85], "yaw": 30.0, "pitch": 0.0, "roll": -6.0}
     ]
   }
   ```
-- **写实生存模式**：**严禁调用 `ouranix_spawn_display_entities`**，改用 `iron_chain` + `oak_hanging_sign` 与 `lantern[hanging=true]`；所有梯度替换保持 `exclude_gravity=true`；终审运行 `audit_interior` 与 `audit_floating` 后执行 `ouranix_resolve_world` → `ouranix_save_world`，并按需导出 `.litematic`、潜影盒 BOM 总账与乐高逐层说明书 `.html`。
+- **写实生存模式**：默认不调用 `ouranix_spawn_display_entities`，改用 `iron_chain` + `oak_hanging_sign` 与 `lantern[hanging=true]`；渐变替换保持 `exclude_gravity=true`；终审运行 `audit_craft(physical_only=true)` / `audit_interior` / `audit_floating` 后执行 `ouranix_resolve_world` → `ouranix_save_world`，按需导出 `.litematic`、潜影盒 BOM 总账与逐层说明书 `.html`。

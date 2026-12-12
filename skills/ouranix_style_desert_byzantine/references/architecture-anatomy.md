@@ -92,7 +92,7 @@ S S . . . S S      <- 宽阔进门净空
 
 ## 三、镂空几何花窗（*Mashrabiya*）与彩色釉面拼花（Zellige）
 
-- **遮阳滤光花窗构法（杜绝现代大玻璃幕墙）**：
+- **遮阳滤光花窗构法（区别于现代大玻璃幕墙）**：
   - **小型木格花窗（`3×4`）**：窗洞内缩 `1` 格，以 `bamboo_trapdoor`、`oak_trapdoor` 或 `acacia_trapdoor` 拼透光花格，或用 `4` 块 `sandstone_stairs` 背靠背拼出镂空十字星洞，内衬暖色 `orange_stained_glass_pane` / `yellow_stained_glass_pane`；
   - **大型几何星窗（`>= 5×5`）**：外围 `sandstone_stairs` 切出八角窗框，内填 `copper_grate` / `bamboo_fence` 格网并点缀 `cyan_stained_glass` + `blue_stained_glass`。
 - **彩色釉面马赛克拼花（`2×2` 旋转四向八角星法）**：
@@ -124,7 +124,7 @@ C C C C C [礼拜大殿/水亭] C C C C C
 ```
 
 ### 2. 弯曲椰枣棕榈、丝路巴扎与阶梯崖城（*Casbah*）
-- **绿洲椰枣棕榈（Date Palm，严禁种成圆球橡树！）**：
+- **绿洲椰枣棕榈（Date Palm）**：
   - **微弧细干**：`jungle_log` / `stripped_jungle_log` 总高 `8~13` 格，每上升 `2~3` 格沿单一方向侧移 `1` 格（底部加 `jungle_fence` 或 `jungle_stairs` 树根过渡）；
   - **枣串与放射羽冠**：树干最顶 1 格四周贴 `2~3` 颗 `cocoa[age=2]`（成熟红棕椰枣），正上方朝 `6~8` 个方向各伸出长 `3~5` 格、先上扬 1 格再弧形下垂 2 格的 `jungle_leaves[persistent=true]` + `azalea_leaves[persistent=true]` 羽状叶。
 - **丝路巴扎遮阳布棚**：宽 `5~7` 格窄巷上方距地 `5~6` 格斜拉条纹帆布棚——用 `red_wool`/`orange_wool`/`white_wool` + 对应 `*_carpet` 搭在 `spruce_trapdoor` 或 `string` 上，下垂 `red_banner`/`cyan_banner` 与 `copper_lantern[hanging=true]`。

@@ -1,6 +1,6 @@
-# 现代极简与野兽派建筑 Ouranix v1.0.0 实战工具配方手册
+# 现代极简与野兽派建筑 Ouranix 可选工具配方与 Rhai 脚本
 
-本手册所有参数均严格对齐 **Ouranix v1.0.0 Pro MCP** 原生接口，方块 ID 100% 合法兼容 **Minecraft Java `1.21.11`**（低版本按 `SKILL.md` 替换）。
+以下工具参数起点与 Rhai 脚本均使用合法 **Minecraft Java `1.21.11`** 方块 ID（低版本按 `SKILL.md` 替换）。前沿模型既可调用以下预设组合，也可直接用 `ouranix_eval_sculpt`（Rhai）或 `OuranixCanvas` 自由塑形。
 
 ---
 
@@ -150,12 +150,12 @@ for x in -16..=16 {
 
 ## 六、超薄无框玻栏与线性悬浮灯带（`ouranix_spawn_display_entities`）
 
-> **生存模式提示**：生存可手撸模式**默认禁用**本节；仅在艺术表现模式或用户明确授权时调用！同组共用 `tag` 方便随时清理微调。
+> **按需开关**：生存可手撸模式默认关闭；仅在艺术表现模式或用户明确授权时调用，同组共用 `tag` 便于清理微调。
 
 ```json
 {
   "world_id": "cliff_villa_01",
-  "entities": [
+  "entries": [
     { "kind": "block_display", "tag": "modern_glass_rail", "pos": [4.0, 78.0, 6.45],
       "block": "minecraft:light_gray_stained_glass", "scale": [12.0, 1.05, 0.05],
       "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "bright": false },
@@ -166,7 +166,7 @@ for x in -16..=16 {
       "block": "minecraft:black_concrete", "scale": [0.10, 5.2, 0.10],
       "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "bright": false },
     { "kind": "text_display", "tag": "modern_plaque", "pos": [-15.8, 68.2, 10.1],
-      "text": "GALLERY 01 · 光影清水馆", "text_color": "#EAE8E3", "background": "#AA1C1E22",
+      "text": "GALLERY 01 · 光影清水馆", "text_color": "#EAE8E3", "background": 1610612736,
       "scale": [1.1, 1.1, 1.1], "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "billboard": "fixed", "bright": true }
   ]
 }

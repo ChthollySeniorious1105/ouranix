@@ -1,48 +1,49 @@
 ---
 name: ouranix_style_fantasy_organic
 description: >-
-  Standalone Ouranix Pro architectural specialization for Fantasy Elven & Fairy-Tale Organic Minecraft Java builds (1.20.1–26.3):
+  Standalone Ouranix architectural specialization for Fantasy Elven & Fairy-Tale Organic Minecraft Java builds (1.20.1–26.3):
   Elven flowing Ogee spires, vine-leaf & crystal galleries, living giant tree root-fused treehouses, fairy-tale crooked upturned-eave cottages,
-  curved chimneys, asymmetric oval portals, giant mushroom houses, and floating arcane tower islands
+  curved chimneys, asymmetric oval portals, giant mushroom houses, floating arcane tower islands,
+  and programmable Rhai (`ouranix_eval_sculpt`) + `parametric_roof`/`parametric_vault` recipes
   (奇幻建筑、精灵城邦、流动曲线尖顶、巨树树屋、童话小镇、歪斜翘檐、弧形烟囱、蘑菇屋、浮空魔法塔岛、有机奇幻).
 ---
 
-# Ouranix Style · 奇幻精灵与童话有机建筑专精
+# Ouranix Style · 奇幻精灵与童话有机建筑专精参考
 
-100% 独立的 **Ouranix Pro MCP** 风格专精技能，覆盖 **精灵族流线建筑**（Ogee 尖顶、悬垂藤晶长廊、活巨树板根树屋、凌空拱桥）与 **童话奥术秘境**（歪斜翘檐小屋、弧形歪扭烟囱、不对称椭圆门窗、巨型蘑菇屋、多瓣浮空魔法塔岛）。
+面向 **Ouranix MCP** 的独立风格专精参考，覆盖 **精灵族流线建筑**（Ogee 尖顶、悬垂藤晶长廊、活巨树板根树屋、凌空拱桥）与 **童话奥术秘境**（歪斜翘檐小屋、弧形歪扭烟囱、不对称椭圆门窗、巨型蘑菇屋、多瓣浮空魔法塔岛）。
 
 ---
 
-## 一、独立运行铁律与双模式自适应
+## 一、边界与双模式说明
 
-> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、风格比例、配色习惯或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的建议否决或擅自改写用户的明确指令（仅系统安全与合法合规边界除外）。
+> **用户意图优先**：本 Skill 提供的是奇幻有机建筑的比例、曲线构件词典与可选工具起点，不是硬性审美禁令。任何默认比例、配色或工具路径与用户明确要求冲突时，以用户要求为准（仅合法方块 ID、物理落地与按需扩展开关除外）。有机板根、扭曲巨树、多瓣浮空岛、螺旋塔身与流体曲面非常适合直接用 `ouranix_eval_sculpt`（Rhai 曲线/放样/SDF/`smin`）自由编写。
 
-0. **主动上网查真实自然/奇幻参考（不死套数值）**：动工前只要环境具备联网搜索/浏览能力，先多上网查阅精灵流线建筑、古树板根生态、童话村落与有机曲线构筑的实景/概念参考、曲线比例与材质渐变；下方尺寸与配方作为 MC 体素翻译参考而非死教条，应随题材与体量弹性调整；不确定参数先调 `ouranix_discover_tools(tool, kind)`，建筑写入必传 `part_id`。
-1. **双模式自动切换**：
-   - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权特效）：实体重力方块、`replace_blocks` 强制 `exclude_gravity=true`、**禁用 `ouranix_spawn_display_entities`**、藤叶吊灯物理挂接、室内 `0.6×1.8` 可达 + `audit_floating`，按需交付 BOM + 逐层说明书 `.html` + `.litematic`。
-   - **色彩流艺术模式**（提色彩流/渐变/浮空植被/展示微雕）：启用 CIELAB + `baked_ao`/`directional_light`、允许混色分层树冠/浮空花草紫晶簇与发光垂藤，按 `tag` 添置 `ouranix_spawn_display_entities`（符文/光环/悬浮法器）。
-   - **按需红线**：未获明确许可严禁放自定义头颅（`player_head`）或自绘材质包（`paint_resource_pack`）。
-2. **渐进审图与版本纪律**：每完成浮岛/板根/Ogee 顶/植被即拍 `capture_camera(quality="vanilla"|"cinematic")` 用 `read_file` 验图。默认 **`1.21.11`**（兼容 `1.20.1/1.21.1/26.3`），树叶必加 `[persistent=true]`；**严禁臆造非法 ID**（无 `polished_andesite_wall`/`smooth_stone_stairs`/`oak_wall`/`marble_block`/`stained_glass_stairs`/`amethyst_stairs`/`calcite_stairs`）：
-   - `1.21.11/26.3`：`iron_chain`/`copper_chain`、`pale_oak_*`/`pale_hanging_moss`/`resin_bricks`、`short_grass`；
+0. **参考调研与参数查询**：动工前如环境支持联网搜索，查阅精灵流线建筑、古树板根生态、童话村落与有机曲线构筑的参考图往往能快速锁定体态；不确定参数先调 `ouranix_discover_tools(tool, kind)`，主体建筑写入建议携带 `part_id`。
+1. **双模式与按需扩展开关**：
+   - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权特效）：实体重力方块、`replace_blocks` 设 `exclude_gravity=true`、默认不调用 `ouranix_spawn_display_entities`、藤叶吊灯物理挂接、室内 `0.6×1.8` 可达 + `audit_floating`。
+   - **色彩流艺术模式**（提色彩流/渐变/浮空植被/展示微雕）：启用 CIELAB + `baked_ao`/`directional_light`、分层树冠/浮空花草紫晶簇与发光垂藤，按 `tag` 点缀 `ouranix_spawn_display_entities`（符文/光环/悬浮法器）。
+   - **按需开关**：未获用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `paint_resource_pack`。
+2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `[persistent=true]`，不臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `oak_wall` / `marble_block` / `stained_glass_stairs` / `amethyst_stairs` / `calcite_stairs`）：
+   - `1.21.11 / 26.3`：`iron_chain`/`copper_chain`、`pale_oak_*`/`pale_hanging_moss`/`resin_bricks`、`short_grass`；
    - `1.21.1`：`chain`、`birch_*`/`white_terracotta`/`bricks`、`short_grass`；
    - `1.20.1`：`chain`、`birch_*`/`diorite`/`terracotta`、`grass`（三版均有 `spore_blossom`/`cave_vines[berries=true]`/`amethyst_cluster`/`cherry_leaves[persistent=true]`）。
-3. **收口与停止规则**：终审后 `ouranix_resolve_world` → `ouranix_save_world`；用户要求停止或直接导出时立刻保存/导出。
+   - 分阶段拍 `capture_camera(quality="vanilla"|"cinematic")` 验剪影与曲线；用户要求停止或直接导出时立即 `resolve_world` → `save_world` 导出。
 
 ---
 
-## 二、正统有机奇幻解剖与尺度比例（1 格 = 1 米）
+## 二、有机奇幻原型与尺度比例参考（1 格 = 1 米）
 
-| 原型 | 核心体量比例 | 不可缺失的有机骨架特征 |
+| 原型 | 常见体量比例 | 核心有机骨架特征 |
 | :--- | :--- | :--- |
 | **精灵流线尖塔** | `H:W = 1.6–2.4:1`，六/八角或椭圆底座 | `profile="ogee"`（`inflection=0.45–0.62`）+ 檐角反翘 `2–4` 格 + 纤细叶脉柱（径 `1–2` 格、高径比 `6–8:1`）配垂藤/紫晶 |
-| **活巨树根干树屋** | 板根半径 `R_base ≈ 2.2 × R_trunk`，树高 `32–65` 格 | `4–6` 条盘曲抓地板根 + S 形扭曲主干（禁直圆柱）+ 穿房斜枝与悬索树冠桥 |
-| **童话歪斜小屋** | `W×D = 9×13`，门窗高宽比 `≈ 1.4:1`（宽 `3–5`×高 `5–7`） | 马鞍凹脊 + 山墙偏歪 `1–2` 格 + `corner_lift=3–5` 翘檐 + S 形弧烟囱 + 不对称椭圆/尖弧门窗 |
+| **活巨树根干树屋** | 板根半径 `R_base ≈ 2.2 × R_trunk`，树高 `32–65` 格 | `4–6` 条盘曲抓地板根 + S 形扭曲主干 + 穿房斜枝与悬索树冠桥 |
+| **童话歪斜小屋** | `W×D = 9×13`，门窗高宽比 `≈ 1.4:1`（宽 `3–5`×高 `5–7`） | 马鞍凹脊 + 山墙微偏 + `corner_lift=3–5` 翘檐 + S 形弧烟囱 + 不对称椭圆/尖弧门窗 |
 | **巨型蘑菇屋** | 伞盖:菌柄直径 `= 2.5–3.2:1` | 下膨上细花瓶菌柄 + 伞底放射浅色菌褶（`birch_slab`/`end_stone_brick_stairs`）+ 白斑与嵌窗凸肚 |
 | **浮空魔法塔岛** | 岩底高宽比 `1.2–1.6:1` | 多瓣裂隙钟乳垂岩 + 悬垂枯根 + 铁/铜链牵引 `2–4` 块卫星碎浮石 + 直泻云海瀑布 |
 
 ---
 
-## 三、四大奇幻色板（CIELAB Hex × MC 1.21.11）
+## 三、四大奇幻色板参考（CIELAB Hex × MC 1.21.11）
 
 | 主题 | CIELAB Hex（暗 → 中 → 亮） | MC 1.21.11 合法实材 |
 | :--- | :--- | :--- |
@@ -53,33 +54,25 @@ description: >-
 
 ---
 
-## 四、Ouranix 工具速查与 6 大反模式
+## 四、可选工具路径与常见走形提醒
 
-**核心工具配方**：
-- Ogee 尖顶/歪翘顶：`build_structure(kind="parametric_roof", footprint="polygon"|"ellipse"|"rect", roof_type="pyramid"|"hip_and_gable", profile="ogee"|"concave", curvature=0.42, inflection=0.52, corner_lift=4, auto_subblocks=true)`；
-- 花窗穹顶/尖弧拱：`parametric_vault(vault_type="dome"|"ribbed"|"rose_tracery", arch_profile="ogee"|"elliptical", oculus_radius=3)`；旋梯楼板：`interior_structure(floor_height=5, bay_size=4, stair_type="spiral")`；
-- 偏轴小屋/树冠桥：`build_rotated(yaw=22.5, watertight=true, anti_alias=true)`；螺旋树枝/弧烟囱/藤桥：`sculpt_curve(curve_type="catmull_rom"|"bezier"|"helix", loft_bounds=[...])`；
-- CIELAB 受光涂装：`replace_blocks(solve_palette_only=true)` → `gradient_mode="directional_light"|"baked_ao", only_exposed=true`；活树根塔与晶簇用 `eval_sculpt`（Rhai）或 `scripts/ouranix_canvas.py`。
+**可选工具路径**（`eval_sculpt` Rhai 自由脚本与 `build_structure` 预设可自由组合）：
+- **可编程雕刻（Rhai）**：活树板根螺旋塔、多瓣浮空岛岩底、巨型菌伞与紫晶花云非常适合用 `ouranix_eval_sculpt`（`smin`/`bezier_tube`/`revolve`/`loft_y`）生成；精灵树冠城邦可配合 `scripts/ouranix_canvas.py`。
+- **可选预设起点**：Ogee 尖顶/歪翘顶 `parametric_roof(footprint="polygon"|"ellipse"|"rect", profile="ogee"|"concave", corner_lift=4, auto_subblocks=true)`；星穹花窗穹顶 `parametric_vault(vault_type="dome"|"ribbed"|"rose_tracery", arch_profile="ogee"|"elliptical", oculus_radius=3)`；旋梯 `interior_structure(stair_type="spiral")`；偏轴小屋 `build_rotated`；弧烟囱/螺旋步道 `sculpt_curve(curve_type="catmull_rom"|"bezier"|"helix")`；受光涂装 `replace_blocks(gradient_mode="directional_light"|"baked_ao", only_exposed=true)`。
 
-**6 大致命反模式**：
-1. ❌ 正交方盒与笔直三角板顶充当精灵/童话屋（须用 `ogee` S 曲线、反曲翘檐与偏轴穿插）；
-2. ❌ 直柱树干 + 扁圆饼棒棒糖树冠（必雕扭曲板根、弯干与 4–7 团错落透光叶云）；
-3. ❌ 对称网格方窗（童话窗须错位、大小不一、不对称椭圆/尖弧）；
-4. ❌ 倒圆锥甜筒浮空岛（必雕多瓣裂隙岩体、参差钟乳、垂根与瀑布水帘）；
-5. ❌ 发光块裸露齐平贴满墙（改彩玻后置微光、发光浆果、紫晶簇与内藏光源）；
-6. ❌ 树屋或浮岛下塞实心水泥方墩（树屋盘根包岩落地，浮岛靠晶束锁链与负空间悬浮）。
+**常见走形自查点**：用正交方盒+直三角顶做奇幻精灵屋 ｜ 直棍树干顶扁圆盘树冠 ｜ 倒圆锥甜筒浮空岛缺裂瓣钟乳与垂根 ｜ 发光块裸露齐平贴外墙 ｜ 树屋下塞实心方石墩而非盘根抱岩。
 
 ---
 
-## 五、4 步建造流与参考手册路由
+## 五、推荐 4 步建造流与参考手册路由
 
-1. **Step 1 · 有机地貌/浮岛与活木骨架**：建独立 `world_id`（浮岛/巨树设 `max_y >= 511`）→ `sky_island`/`sculpt_terrain` + Rhai 雕浮岛或板根巨干 → 拍 `vanilla` 验剪影动势。
-2. **Step 2 · Ogee 尖顶、翘檐与曲线长廊**：组合 `parametric_roof/vault`、`build_rotated` 与 `sculpt_curve` → 拍全景与 `preset="underside"` 查垂岩与檐底。
-3. **Step 3 · 受光涂装、晶簇花藤与奇幻室内**：`replace_blocks(gradient_mode="directional_light"|"baked_ao")` 涂油画屋面与菌伞 → 铺混色叶云、垂藤紫晶与室内精装。
-4. **Step 4 · 终审交付**：生存跑 `audit_interior`+`audit_floating`，色彩按需加反重力花簇与展示实体 → `vanilla`+`cinematic` → `resolve_world` → `save_world`。
+1. **Step 1 · 有机地貌/浮岛与活木骨架**：建独立 `world_id`（浮岛/巨树设 `max_y >= 511`）→ `sky_island`/`sculpt_terrain` + `eval_sculpt` 雕浮岛或板根巨干 → 拍 `vanilla` 验动势。
+2. **Step 2 · Ogee 尖顶、翘檐与曲线长廊**：组合 `eval_sculpt` / `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve` → 拍全景与 `preset="underside"` 查垂岩与檐底。
+3. **Step 3 · 受光涂装、晶簇花藤与奇幻室内**：`replace_blocks(gradient_mode="directional_light"|"baked_ao")` 涂屋面与菌伞 → 铺分层叶云、垂藤紫晶与室内精装。
+4. **Step 4 · 终审交付**：生存跑 `audit_craft(physical_only=true)` / `audit_interior` / `audit_floating`，色彩按需加浮空花簇与展示实体 → `vanilla` + `cinematic` → `resolve_world` → `save_world`。
 
-| 阶段 | 何时阅读 | 路径 |
+| 主题 | 查阅时机 | 路径 |
 | :--- | :--- | :--- |
-| **奇幻有机解剖与室内精雕** | 拆解 Ogee 尖顶、活巨树、歪斜翘檐、弧烟囱、蘑菇屋、浮岛与家具前（**必读**） | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
-| **Ouranix 工具与 Rhai 配方** | 调用参数化工具、受光涂装与活树根塔/晶簇脚本前（**必读**） | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
+| **奇幻有机解剖与室内精雕** | 查 Ogee 尖顶、活巨树、歪斜翘檐、弧烟囱、蘑菇屋、浮岛与家具配方时 | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
+| **Ouranix 可选配方与 Rhai 脚本** | 查参数起点、受光涂装与活树根塔/晶簇脚本时 | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
 | **Python 高速体素流** | 程序化生成精灵树冠城邦或多岛星群时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

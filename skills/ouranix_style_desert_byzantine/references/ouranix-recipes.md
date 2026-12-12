@@ -1,6 +1,6 @@
-# 荒漠 / 丝路 / 伊斯兰与拜占庭 · Ouranix v1.0.0 实战工具配方集（Recipes）
+# 荒漠 / 丝路 / 伊斯兰与拜占庭 · Ouranix 可选工具配方与 Rhai 脚本（Recipes）
 
-以下 JSON 参数与 Rhai 脚本均严格核验自 Ouranix v1.0.0 源码，100% 使用合法 MC `1.21.11` 方块 ID，可直接替换坐标与 `world_id` 调用。
+以下参数起点与 Rhai 脚本均使用合法 MC `1.21.11` 方块 ID。`parametric_roof` / `parametric_vault` 适合快速出主体骨架，前沿模型同样可直接用 `ouranix_eval_sculpt`（Rhai 旋转体/曲线/镜像/SDF）或 `set_blocks` / `OuranixCanvas` 自由塑形并混搭组合。
 
 ---
 
@@ -161,7 +161,7 @@ set(cx, yt + 3, cz, "gold_block"); set(cx, yt + 4, cz, "end_rod[facing=up]");
 
 ## 五、按需创意展示实体微雕（`ouranix_spawn_display_entities`）
 
-> **生存模式红线**：仅在**色彩流/创意模式**或用户**明确授权启用展示实体**时调用，并按语义 `tag` 统一分组。
+> **按需开关**：仅在色彩流/创意模式或用户明确授权启用展示实体时调用（生存模式默认关闭），按语义 `tag` 分组管理。
 
 ```json
 {

@@ -23,8 +23,8 @@ Y+0  ──  +----------------------------------+-----------------+-----+-------
   - 底层体块沿主轴退进或旋转 `90°` 承托，上层长条盒体横向悬挑 `6–12` 格（长宽比 `2.5:1 ~ 3.5:1`）；
   - 用深浅材质拉开体块穿插关系：例如底层暗灰 `polished_deepslate` / `gray_concrete` 压沉贴地，上层明净 `white_concrete` / `smooth_quartz` 水平飘浮，局部再竖插一座清水混凝土楼梯核心筒。
 - **显性承重剪力墙与雕塑核心筒（Structural Honesty）**：
-  - 绝不凭空悬浮！在悬挑的反方向或 `1/3` 黄金分割位落下一堵厚 `2–3` 格的实心清水混凝土剪力墙（`tuff_bricks` / `polished_andesite` / `light_gray_concrete`）；
-  - 或设置一对带斜切倒角（`polished_andesite_stairs`）的野兽派巨柱，让视觉重量稳如磐石；遇到陡峭山崖，严禁糊出光板水泥大墩，改用**深嵌岩体的退台挡土墙 + 斜撑混凝土巨梁**自然咬地。
+  - 在悬挑的反方向或 `1/3` 黄金分割位落下一堵厚 `2–3` 格的实心清水混凝土剪力墙（`tuff_bricks` / `polished_andesite` / `light_gray_concrete`）；
+  - 或设置一对带斜切倒角（`polished_andesite_stairs`）的野兽派巨柱，让视觉重量稳如磐石；遇到陡峭山崖，改用**深嵌岩体的退台挡土墙 + 斜撑混凝土巨梁**自然咬地，比光板水泥大墩轻盈挺拔。
 - **野兽派体量减法切削（Brutalist Boolean Carving）**：
   - 先立出厚重纯几何混凝土巨块，再在立面大刀阔斧**挖出深 `3–5` 格的几何阴影腔室**（双层通高入口凹廊、斜切采光天井、阶梯倒悬看台与窄缝条形天窗）；
   - 用大片粗犷实墙与锐利黑影的极端对比取代繁琐装饰线脚，形成强烈纪念碑式静谧感。
@@ -109,17 +109,17 @@ Y-1 : [white_concrete / polished_andesite 悬挑底板 (外缘削成 smooth_quar
   - 中央切出 `3×1` 格长条线性火炉槽（内放 `campfire` 覆 `iron_bars` 或 `tinted_glass` 防风玻璃挡板）。
 - **滨海/山崖阶梯挡土墙与室外隐光台阶（Cliffside Terracing）**：
   - 缓坡（高差 `<= 4` 格）将底层基座直接微嵌山体；中陡坡（`5–10` 格）采用错层退台式清水挡土墙（`polished_andesite` + `tuff_bricks` 水平分层），沿墙脚切出外挑踏步；
-  - 绝壁悬崖（`> 10` 格）严禁向下糊光板大墩，须用**退进深暗混凝土核心筒 + 斜向承重混凝土剪力翼墙**抓紧崖壁，令上层玻璃盒体与无边泳池如刀锋般探出虚空；
+  - 绝壁悬崖（`> 10` 格）优先用**退进深暗混凝土核心筒 + 斜向承重混凝土剪力翼墙**抓紧崖壁，令上层玻璃盒体与无边泳池探出虚空；
   - 室外大阶梯用宽 `3–5` 格的 `smooth_stone_slab` 慢坡踏步，每 2 级踏步踢面暗藏 1 格 `ochre_froglight` 覆 `light_gray_stained_glass` 做极简防滑引导光。
 - **雕塑感极简造景**：
-  - 拒绝乱栽杂乱丛林！庭院留大片 `gravel` / `sand` 砾石带或齐整 `moss_block` 草坪，仅在视觉焦点孤植 **1–2 棵盆景式雕塑树**（`stripped_oak_log`/`stripped_pale_oak_log` 弯曲枝干 + 蓬松分层 `azalea_leaves[persistent=true]` + `oak_leaves[persistent=true]`）；
+  - 庭院留大片 `gravel` / `sand` 砾石带或齐整 `moss_block` 草坪，在视觉焦点孤植 **1–2 棵盆景式雕塑树**（`stripped_oak_log`/`stripped_pale_oak_log` 弯曲枝干 + 蓬松分层 `azalea_leaves[persistent=true]` + `oak_leaves[persistent=true]`）；
   - 沿挡土墙脚间隔嵌 `end_rod` 或隐藏 `ochre_froglight` 洗墙地灯，勾勒建筑底缘悬浮感。
 
 ---
 
 ## 四、极简室内开放动线、悬浮楼梯与隐形灯带家具配方
 
-现代豪宅室内严忌堆砌杂物！坚持 **“大留白 + 轴线通透 + 隐形间接光 + 冷石暖木温差”**（验收必跑 `ouranix_inspect_region(mode="audit_interior")`）：
+现代豪宅室内讲究 **“大留白 + 轴线通透 + 隐形间接光 + 冷石暖木温差”**（验收可跑 `ouranix_inspect_region(mode="audit_interior")`）：
 
 ### 1. 无立柱悬浮折板楼梯剖面（Floating Cantilevered Stairs）
 ```text
@@ -146,8 +146,8 @@ Y-1 : [white_concrete / polished_andesite 悬挑底板 (外缘削成 smooth_quar
 5. **极简家庭书房与玻璃酒窖（Minimalist Study & Wine Wall）**：
    - 书桌用悬挑 `spruce_slab[type=top]` 贴墙拉通，配 `chiseled_bookshelf` 整面嵌入式暗藏灯槽书墙；酒窖墙以 `tinted_glass` 封隔，内部用 `dark_oak_trapdoor` 与 `barrel` 整齐列阵并藏暖黄 `ochre_froglight` 背光。
 
-### 3. 现代极简隐形照明三原则（Concealed Lighting Patterns）
-拒绝在纯白天花正中乱糊荧光块！现代建筑室内的光感全部来自**见光不见灯（Indirect Lighting）**：
+### 3. 现代极简隐形照明三手法（Concealed Lighting Patterns）
+现代建筑室内的氛围光多采用**见光不见灯（Indirect Lighting）**，比天花板裸贴发光块更克制高级：
 - **洗墙窗帘盒（Wall-Wash Cove）**：紧贴落地玻璃或清水护墙板顶缘内凹 `1` 格，顶部嵌 `ochre_froglight` / `sea_lantern`，外侧用 `oak_slab[type=top]` 或 `smooth_quartz_slab[type=top]` 遮挡灯体，让光线如水般洗亮整面墙。
 - **地脚与踏步悬浮光（Floating Toe-Kick Glow）**：在中岛台底、地台床底、悬浮楼梯内侧或镜面水池汀步石下暗藏 `sea_lantern` / `ochre_froglight`（覆 `white_carpet` / `light_gray_carpet` 或半砖透光），令沉重石材呈现出不可思议的轻盈悬浮感。
 - **克制线性点缀（Minimalist Pendant Accent）**：仅在餐桌、中岛或高耸展厅上方用 `iron_chain[axis=y]` 垂吊单排水平或竖直 `end_rod`（配合 `iron_trapdoor` 极简灯罩），作为空间唯一的精致视觉焦点。

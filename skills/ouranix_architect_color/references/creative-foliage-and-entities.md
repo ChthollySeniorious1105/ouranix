@@ -1,53 +1,48 @@
 # 分层植被、细部构件与展示实体 / 展示框 / 盔甲架参考
 
-本手册服务于 **`ouranix_architect_color`**（允许悬空装饰植被、非整块表面细件与展示实体）。
+本手册服务于 **`ouranix_architect_color`**（允许浮空装饰植被、非整块表面细件与展示实体）。
 
 ---
 
 ## 一、分层植被与悬垂植物（Creative Foliage）
 
-### 1. 受光分层树冠（禁止杂色羊毛实心球）
-每棵树只选 **1 套同色系**，按底部背光暗 → 中层主叶 → 顶部向阳亮分层，叶子占 `≥ 70%`，同色陶瓦/苔藓仅用于内部暗部体积，避免把 4~5 种高饱和羊毛/混凝土随机混成一个实心方块球：
-  - **春樱 / 绯樱系**：背光底 `mangrove_leaves[persistent=true]` / `pink_terracotta` → 中层主叶 `cherry_leaves[persistent=true]` → 向阳顶 `cherry_leaves[persistent=true]` + 少量 `white_terracotta` / `pink_petals` 柔光点缀；
-  - **苍翠 / 森系**：背光底 `spruce_leaves[persistent=true]` / `dark_oak_leaves[persistent=true]` → 中层 `azalea_leaves[persistent=true]` + `moss_block` → 向阳顶 `oak_leaves[persistent=true]` / `flowering_azalea_leaves[persistent=true]`；
-  - **秋枫 / 琥珀系**：背光底 `red_terracotta` / `mangrove_leaves[persistent=true]` → 中层 `orange_terracotta` / `acacia_leaves[persistent=true]` → 向阳顶 `yellow_terracotta` / `ochre_froglight` 隐藏暖芯；
-  - **青玉 / 奇幻仙树系**：背光底 `dark_prismarine` / `warped_wart_block` → 中层 `azalea_leaves[persistent=true]` / `pale_oak_leaves[persistent=true]` → 向阳顶 `pale_oak_leaves[persistent=true]` / `calcite` 雾白微光。
-- **空气感与反重力飘叶**：树冠外缘做 40% 镂空破形，在主冠外围 1~2 格点缀少量轻盈飘落叶片与下垂 `weeping_vines` / `cave_vines[berries=true]` / `spore_blossom`，轻盈通透而非实心实块！
+### 1. 受光分层树冠参考
+单棵树选用 **1 套同色系** 按底暗 → 中层主叶 → 顶阳亮分层（树叶占主、同色陶瓦/苔藓作内部暗部体积），通常比杂色实心方块球更通透自然：
+- **春樱 / 绯樱系**：底 `mangrove_leaves[persistent=true]` / `pink_terracotta` → 中 `cherry_leaves[persistent=true]` → 顶 `cherry_leaves[persistent=true]` + 少量 `white_terracotta` / `pink_petals`；
+- **苍翠 / 森系**：底 `spruce_leaves[persistent=true]` / `dark_oak_leaves[persistent=true]` → 中 `azalea_leaves[persistent=true]` + `moss_block` → 顶 `oak_leaves[persistent=true]` / `flowering_azalea_leaves[persistent=true]`；
+- **秋枫 / 琥珀系**：底 `red_terracotta` / `mangrove_leaves[persistent=true]` → 中 `orange_terracotta` / `acacia_leaves[persistent=true]` → 顶 `yellow_terracotta` + 内藏 `ochre_froglight`；
+- **青玉 / 奇幻仙树系**：底 `dark_prismarine` / `warped_wart_block` → 中 `azalea_leaves[persistent=true]` / `pale_oak_leaves[persistent=true]` → 顶 `pale_oak_leaves[persistent=true]` / `calcite`。
+- **空气感与飘叶**：树冠外缘适当镂空，在外围 1~2 格点缀少量飘落叶簇与下垂 `weeping_vines` / `cave_vines[berries=true]` / `spore_blossom`。
 
 ### 2. 混杂原木与弯曲枝干
-- 混合 `stripped_*_log` + 带皮 `*_wood` + `mangrove_roots` + `muddy_mangrove_roots` + 对应色系 `*_fence` / `*_wall` / `*_stairs` / `*_trapdoor`，用 `ouranix_sculpt_curve` 或 Rhai 曲线拉出扭曲、盘绕立面或从悬崖横探而出的主干与枝丫。
+混合 `stripped_*_log` + 带皮 `*_wood` + `mangrove_roots` + `muddy_mangrove_roots` + 同色 `*_fence` / `*_wall` / `*_stairs` / `*_trapdoor`，可用 `ouranix_sculpt_curve` 或 Rhai `bezier_tube` 塑出盘绕或探崖的曲折枝干。
 
 ### 3. 浮空草花与悬垂植物清单
-以下装饰植物可直接点缀在屋顶、树冠下、石缝、拱廊与半空中（创意存档/投影均保留方块态，切勿用 `audit_floating` 误删）：
-- **浮空花草与灌木**：`short_grass`、`tall_grass`、`fern`、`azalea`、`flowering_azalea`、`poppy`、`dandelion`、`cornflower`、`allium`、`blue_orchid`、`lily_of_the_valley`、`pink_petals`、`sweet_berry_bush[age=3]`、`moss_carpet`、`big_dripleaf`。
-- **垂吊藤蔓与发光点缀**：`vine`、`cave_vines[berries=true]`（暖黄发光浆果）、`cave_vines_plant[berries=true]`、`weeping_vines`、`twisting_vines`、`hanging_roots`、`spore_blossom`（向下飘绿粉粒子）、`glow_lichen`（贴墙微光苔藓）。
+创意模式存档与投影均保留以下装饰植物方块态（若使用 `audit_floating` 清理误留砌体时留意勿误删装饰植物）：
+- **草花与灌木**：`short_grass`、`tall_grass`、`fern`、`azalea`、`flowering_azalea`、`poppy`、`dandelion`、`cornflower`、`allium`、`blue_orchid`、`lily_of_the_valley`、`pink_petals`、`sweet_berry_bush[age=3]`、`moss_carpet`、`big_dripleaf`。
+- **垂藤与微光**：`vine`、`cave_vines[berries=true]`、`cave_vines_plant[berries=true]`、`weeping_vines`、`twisting_vines`、`hanging_roots`、`spore_blossom`、`glow_lichen`。
 
 ---
 
 ## 二、非整块表面细件（Micro-Details）
 
-使用小体积非完整方块补足表面凹凸与结构收口：
-- **木/石按钮作为铆钉、榫头与碎石**：`oak_button`、`spruce_button`、`dark_oak_button`、`cherry_button`、`mangrove_button`、`crimson_button`、`warped_button`、`stone_button`、`polished_blackstone_button`（`face=floor|wall|ceiling, facing=north|east|south|west`）——贴柱头当钉头、贴石墙当凸石、贴梁底当暗榫、撒路面当碎石、贴柜门当拉手。
-- **锁链与悬吊灯具（Ouranix v1.0.8 完整 Mojang 3D 渲染）**：
-  - `iron_chain[axis=y|x|z]`、`copper_chain` / `exposed_copper_chain` / `weathered_copper_chain` / `oxidized_copper_chain` 做吊灯铁链、悬桥拉索、船桅索具与横向栏杆；
-  - `lantern[hanging=true]`、`soul_lantern[hanging=true]`、`copper_lantern[hanging=true]` 配铁链/栅栏组成多层宏伟吊灯；
-  - `end_rod[facing=...]`、`lightning_rod[facing=...]` 做纤细柱饰、天线、剑尖与灯柱。
-- **木作与镂空细件**：`*_fence`、`*_fence_gate[open=true]`（打开的栅栏门做拱券顶饰与细横梁）、`*_trapdoor[open=true]`（百叶窗、花箱、木柱包边、挑檐托架）、`*_wall`、`iron_bars`、`*_sign` / `*_hanging_sign`、`campfire[lit=false]`（熄灭篝火搭中式/欧式花架与屋顶格栅）、`candle[candles=1..4,lit=true]`、`flower_pot` / `potted_*`、`bell`、`lever`、`tripwire_hook`（水龙头/壁灯架/挂钩）、`grindstone`、`lectern`、`barrel`、`loom`。
+- **木/石按钮作为铆钉、榫头与碎石**：各色 `*_button`（`face=floor|wall|ceiling, facing=north|east|south|west`）贴柱头、石墙、梁底、路面或柜门。
+- **锁链与吊灯**：`iron_chain[axis=y|x|z]`、`copper_chain`（各氧化态）配 `lantern[hanging=true]` / `soul_lantern` / `copper_lantern` / `end_rod` / `lightning_rod`。
+- **木作与镂空细件**：`*_fence`、`*_fence_gate[open=true]`、`*_trapdoor[open=true]`、`*_wall`、`iron_bars`、`*_sign` / `*_hanging_sign`、`campfire[lit=false]`（熄灭篝火搭花架/格栅）、`candle[candles=1..4,lit=true]`、`flower_pot` / `potted_*`、`bell`、`lever`、`tripwire_hook`、`grindstone`、`lectern`、`barrel`、`loom`。
 
 ---
 
-## 三、展示实体高阶操作（Ouranix 原生 `ouranix_spawn_display_entities`）
+## 三、展示实体高阶用法（`ouranix_spawn_display_entities`）
 
-Ouranix 原生支持在 **Ouranix Studio 3D 视口实时预览**，并将展示实体无损写入 **MC `1.20.1` / `1.21.1` / `1.21.11` / `26.3` `.mca` 存档与 `.litematic` 投影**，且完整纳入 `ouranix_undo` 原子撤销！
+Ouranix 原生支持在 **Ouranix Studio 3D 视口实时预览**，并无损写入 **MC `1.20.1` / `1.21.1` / `1.21.11` / `26.3` `.mca` 存档与 `.litematic` 投影**，完整纳入 `ouranix_undo` 原子撤销。
 
-### 1. `block_display` — 比例考究、克制精雕的亚格体素构件（严禁乱插细长针刺棍！）
-只用于原版方块无法实现的精致斜向与微缩建筑部件，**单场景控制在 4~18 个精品构件内，保持扎实建筑体量感（截面 ≥ 0.25 格），严禁在立面/玫瑰窗/齿轮上乱插细长刺眼的亮黄/亮青针刺线条！**
-- **比例扎实的斜木撑/拱肋/宝顶**：`scale: [0.32, 2.2, 0.32]`，材质与建筑主木/主石/氧化铜统一（如 `stripped_spruce_log`、`deepslate_bricks`、`weathered_copper`），绝不随意用刺眼 `gold_block` 细棍！
-- **克制半透明彩玻/旗幡饰片**：`scale: [1.2, 1.8, 0.14]`，配和谐低饱和玻璃或陶瓦。
-- **精致微缩模型与桌面道具**：`scale: [0.35, 0.35, 0.35]` 拼出花瓶、罗盘、拱心纹章。
+### 1. `block_display` — 斜向与亚格体素构件
+适合表现原版网格难以完成的斜木撑、拱肋、宝顶、纹章与彩玻饰片；截面保持约 `>= 0.25` 格并与主体木石材质协调，通常比极细高饱和针棍更耐看：
+- **斜木撑/拱肋/宝顶**：`scale: [0.32, 2.2, 0.32]`，配 `stripped_spruce_log`、`deepslate_bricks`、`weathered_copper` 等协调材质；
+- **彩玻/旗幡饰片**：`scale: [1.2, 1.8, 0.14]`；
+- **微缩桌面摆件**：`scale: [0.35, 0.35, 0.35]`。
 
 ```json
-// 示例：通过 ouranix_spawn_display_entities 添置与主建筑材质协调的斜木撑（克制、扎实、不刺眼）
 {
   "world_id": "my_color_realm",
   "entries": [
@@ -67,53 +62,41 @@ Ouranix 原生支持在 **Ouranix Studio 3D 视口实时预览**，并将展示�
 ```
 
 ### 2. `item_display` — 悬浮器物、墙壁挂件与招牌图标
-- 用 `item` + `display_transform`（`"fixed"` 贴墙 / `"ground"` / `"none"`）+ `scale` + `yaw/pitch/roll` 制作墙挂古剑、悬浮水晶球、酒馆啤酒杯招牌、时钟表盘、星盘罗盘与空中光晕器物。
+用 `item` + `display_transform`（`"fixed"` / `"ground"` / `"none"`）+ `scale` + `yaw/pitch/roll` 制作墙挂古剑、悬浮器物、店招与罗盘。
 
 ### 3. `text_display` — 匾额题字与路牌
-- 用 `text` + `text_color` + `background`（支持半透明或 `0` 透明底）+ `billboard`（`"fixed"` 固定贴匾额 / `"vertical"` 随玩家水平转动）制作建筑匾额、店招与路牌。
+用 `text` + `text_color` + `background`（支持半透明或 `0` 透明底）+ `billboard`（`"fixed"` / `"vertical"`）制作匾额、店招与路牌。
 
-> **管理技巧**：所有同组特效共用一个语义 `tag`（如 `tag="gate_banners"`），调整或重做时先 `ouranix_clear_display_entities(tag="gate_banners")` 再重新生成，永不残留脏实体！
+> **分组管理技巧**：同组构件共用语义 `tag`（如 `tag="gate_banners"`），调整时先 `ouranix_clear_display_entities(tag="gate_banners")` 再重新生成，避免残留。
 
 ---
 
-## 四、隐形展示框 & 盔甲架高阶微雕（游戏内命令 / 伴生 `.mcfunction`）
+## 四、隐形展示框 & 盔甲架命令参考（伴生 `.mcfunction`）
 
-当用户希望在游戏内存档中进一步使用经典的 **隐形展示框（Invisible Item Frame）** 或 **造型盔甲架（Poseable Armor Stand）** 做极致生活细节时：
-- **优先方案**：凡是纯视觉摆件（墙挂物品、悬浮道具、斜置方块），**优先直接用 `ouranix_spawn_display_entities`（`item_display` / `block_display`）**——因为 Ouranix Studio 视口可实时看见、GPU 渲染工坊也能直接拍出来，而且单实体零性能开销！
-- **游戏内原生交互/经典命令方案**（当用户明确需要可交互隐形展示框或经典盔甲架摆件时，可附带一份即跑即用的 `.mcfunction` 命令清单）：
+纯视觉摆件直接用 `ouranix_spawn_display_entities` 即可实时预览和渲染；若用户需要游戏内可交互隐形展示框或传统盔甲架命令，可附带 `.mcfunction`：
 
-### 1. 隐形固定展示框（墙面挂件 / 桌面餐盘 / 门环 / 地图画框）
-- **MC `1.21.1` / `1.21.11` / `26.3` 语法**（`count` 取代旧 `Count`）：
+### 1. 隐形固定展示框（`1.21+` 用 `count:1`，`1.20.1` 写作 `Count:1b`）
 ```mcfunction
-# 桌面水平平放的隐形展示框（Facing:1b=朝上, 0b=朝下, 2b=北, 3b=南, 4b=西, 5b=东）
+# 桌面水平平放（Facing: 1b上 0b下 2b北 3b南 4b西 5b东）
 summon minecraft:item_frame 10.5 65.03 12.5 {Facing:1b,Invisible:1b,Fixed:1b,Invulnerable:1b,Item:{id:"minecraft:sweet_berries",count:1}}
-# 发光隐形展示框（墙面时钟/古剑/星图，夜晚自带微光！）
+# 发光隐形展示框
 summon minecraft:glow_item_frame 10.5 67.5 9.03 {Facing:3b,Invisible:1b,Fixed:1b,Item:{id:"minecraft:clock",count:1},ItemRotation:2b}
 ```
-- **MC `1.20.1` 语法**：将 `count:1` 写作 `Count:1b`。
 
-### 2. 隐形 / 迷你可摆姿盔甲架（斜插灯笼 / 坐姿雕像 / 倾斜武器与细道具）
+### 2. 隐形 / 迷你可摆姿盔甲架
 ```mcfunction
-# 隐形悬浮迷你盔甲架手持发光物品（Marker:1b 无碰撞箱，NoGravity:1b 悬空固定）
+# 悬浮迷你盔甲架手持发光物品
 summon minecraft:armor_stand 10.5 66.2 12.5 {NoGravity:1b,Invisible:1b,Small:1b,ShowArms:1b,Marker:1b,Invulnerable:1b,Rotation:[35f,0f],Pose:{RightArm:[-75f,15f,20f]},HandItems:[{id:"minecraft:lantern",count:1},{}]}
-# 隐形盔甲架头戴方块做任意偏航角 45°/30° 精细小摆件（花盆/晶簇/微雕底座）
+# 头戴方块斜角小摆件
 summon minecraft:armor_stand 12.5 64.6 12.5 {NoGravity:1b,Invisible:1b,Small:1b,Marker:1b,Rotation:[22.5f,0f],ArmorItems:[{},{},{},{id:"minecraft:amethyst_cluster",count:1}]}
 ```
 
-> 交付时可将上述指令直接保存为伴生 `details_entities.mcfunction` 或告诉用户进游戏后复制执行，同时确保建筑主体与 `ouranix_spawn_display_entities` 已经 100% 完整导出。
-
 ---
 
-## 五、严格按需的 AI 自绘 3D 立体分层自定义头颅（v1.0.8 · 零预设）
+## 五、按需启用：自绘 3D 立体分层自定义头颅（零预设）
 
-> **硬性红线**：**只要用户没有明确强调可以使用头颅作为装饰（例如用户未明说“可以用头颅装饰/画几个自定义头颅摆件/接入 HeadDB 头颅”），就严禁调用 `ouranix_set_block_entity` 绘制或放置任何 `player_head` / `player_wall_head`！**
+> **按需开关**：未获用户明确要求或允许使用头颅装饰时，默认不调用 `ouranix_set_block_entity` 放置 `player_head` / `player_wall_head`。
 
-仅在用户明确允许或主动要求使用自定义头颅摆件时，方可启用双层立体头颅（服务端已移除 `preset` 预设，全部现场绘制或导入外部 64×64 皮肤/HeadDB）：
-1. **必须双层立体绘制**：
-   - 底壳 `faces`（`top`/`bottom`/`front`/`back`/`left`/`right`/`side`/`all` 各 8×8 字符画，每种材质用 3~5 阶色相偏移明暗色标）；
-   - **真实凸起 3D 实体浮雕外层 `hat_faces`**（`0.5625³` 外层通过贪心合并自动生成带厚实侧壁倒角的 3D 微棱柱，用 `.` 留透明镂空，专门雕刻耳朵、灯笼框、铜箍、表圈、瓦檐、花瓣、护角铆钉等立体结构，**严禁只画平面底壳！**）；
-   - 选配 **`material`**（`auto`/`fur`/`wood`/`metal`/`ceramic`/`stone`/`glass`/`fabric`/`emissive`）与默认 **`shading="craft"`**，引擎自动叠加外层对底壳的接触投影（Contact Drop-Shadow）、像素级色相偏移顶光立体明暗与材质微颗粒；
-   - 也可直接导入外部 64×64 皮肤 PNG（`skin_png_path` / `skin_png_base64`，默认 `shading="raw"`）或 HeadDB / Mojang 贴图（`texture_hash` / `texture_url` / `texture_value`）。
-2. **即时 3D 验质与纯原版导出**：
-   - 传 **`preview: true`** 返回 **320×320** 实时 3D GPU 预览图，确认立体层次与配色后再用 `positions` 批量摆放；支持 `rotation: 0..15`（22.5° 精细旋转）落地与 `wall: true, facing: "north|south|east|west"` 贴墙挂件；
-   - 持久化保存至 `<root>/library/custom_heads/<head_id>.png`（标准 64×64 官方皮肤格式）与 `.json`（可用 `action="list_heads"` 查询并凭 `head_id` 复用），导出 `.mca` / `.litematic` / `.schem` 时自动写入纯原版 MC `1.20.1 SkullOwner` / `1.21+ profile` NBT。
+用户明确需要自定义头颅摆件时，可现场绘制或导入外部 64×64 皮肤 / HeadDB（服务端无内置预设）：
+1. **双层立体绘制**：底壳 `faces`（各面 8×8 字符画）搭配凸起 3D 浮雕外层 `hat_faces`（`.` 留透明镂空，用于雕刻耳朵、灯笼框、铜箍、表圈、瓦檐等立体层次），可选 `material` 与默认 `shading="craft"`；也可直接导入外部 64×64 PNG（`skin_png_path` / `skin_png_base64`，默认 `shading="raw"`）或 HeadDB / Mojang 贴图（`texture_hash` / `texture_url` / `texture_value`）。
+2. **即时 3D 验质与纯原版导出**：传 `preview: true` 返回 320×320 3D 预览，支持 `rotation: 0..15` 落地与 `wall: true, facing` 贴墙；持久化保存至 `<root>/library/custom_heads/<head_id>.png`（`action="list_heads"` 查询复用），导出 `.mca` / `.litematic` / `.schem` 时自动写入标准 `SkullOwner` / `profile` NBT。

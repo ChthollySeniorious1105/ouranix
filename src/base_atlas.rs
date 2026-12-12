@@ -28,6 +28,25 @@ type ProceduralCacheMap = HashMap<ProceduralCacheKey, ProceduralCacheVal>;
 static OVERRIDE_MC_JAR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 static AUTO_MC_JAR_CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
 static PROCEDURAL_ATLAS_CACHE: OnceLock<RwLock<ProceduralCacheMap>> = OnceLock::new();
+static EXTRA_VANILLA_TILES: OnceLock<HashMap<String, u16>> = OnceLock::new();
+
+/// Auxiliary vanilla block texture stems mapped to dedicated base-atlas tile indices
+/// (for multi-texture blocks needing >3 textures, such as `lectern_sides`).
+pub fn vanilla_extra_tiles() -> &'static HashMap<String, u16> {
+    EXTRA_VANILLA_TILES.get_or_init(|| {
+        let mut out = HashMap::new();
+        if let Ok(val) = serde_json::from_str::<Value>(EMBEDDED_CLEANROOM_ATLAS_META_JSON)
+            && let Some(obj) = val.get("extra_tiles").and_then(|v| v.as_object())
+        {
+            for (k, v) in obj {
+                if let Some(t) = v.as_u64() {
+                    out.insert(k.clone(), t as u16);
+                }
+            }
+        }
+        out
+    })
+}
 
 fn jar_override_lock() -> &'static RwLock<Option<PathBuf>> {
     OVERRIDE_MC_JAR.get_or_init(|| RwLock::new(None))
@@ -345,14 +364,18 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
 
     let is_water = blk == "water";
     let is_lava = blk == "lava";
+    let is_honey = blk == "honey_block";
+    let is_door = blk.ends_with("_door");
+    let is_azalea_bush = blk == "azalea" || blk == "flowering_azalea";
+    let is_lectern = blk == "lectern" || blk == "lectern_sides";
+    let is_flower_pot = blk == "flower_pot";
     let is_glass = blk.contains("glass") || blk == "ice" || blk == "frosted_ice";
-    let is_leaves = blk.contains("leaves") || blk.contains("vine") || blk.contains("azalea");
+    let is_leaves = blk.contains("leaves") || blk.contains("vine");
     let is_grass_side = blk == "grass_block" && h.role == FaceRole::Side;
     let is_grass_top = blk == "grass_block" && h.role == FaceRole::Top;
     let is_bricks = blk.contains("brick") || blk.contains("tiles");
     let is_planks = blk.contains("planks")
         || blk.contains("shelf")
-        || blk.contains("door")
         || blk.contains("trapdoor")
         || blk.contains("gate")
         || blk.contains("sign");
@@ -409,6 +432,172 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     ((tau_x + tau_y).sin() * 0.5 + (tau_x * 2.0 - tau_y).cos() * 0.25 + 0.5) * 0.11;
                 let ripple = (n_patch4 - 0.5) * 0.04 + (n_coarse - 0.5) * 0.03;
                 (scale_rgb(h.rgb, 0.94 + wave + ripple), 172u8)
+            } else if is_honey {
+                // Translucent golden amber honey block (`honey_block_top`/`side`/`bottom`, distinct from opaque honeycomb!)
+                let rim = x == 0 || x == 15 || y == 0 || y == 15;
+                let highlight = (x <= 3 && y <= 3) || ((x == 2 || x == 3) && (y == 4 || y == 5));
+                let drip = h.role == FaceRole::Side && y >= 11 && ((x + 1) % 5 <= 1);
+                let col = if highlight {
+                    blend_rgb(h.rgb, [255, 240, 148], 0.48)
+                } else if rim || drip {
+                    scale_rgb(h.rgb, 0.90 + (n_coarse - 0.5) * 0.08)
+                } else {
+                    scale_rgb(h.rgb, 1.00 + (n_patch4 - 0.5) * 0.10 + (n - 0.5) * 0.04)
+                };
+                let a = if h.role == FaceRole::Bottom {
+                    168u8
+                } else if rim {
+                    210u8
+                } else {
+                    188u8
+                };
+                (col, a)
+            } else if is_door {
+                let is_upper = h.role != FaceRole::Bottom;
+                let is_iron = blk == "iron_door";
+                let is_copper = blk.contains("copper");
+                let has_window = is_upper
+                    && (is_iron
+                        || is_copper
+                        || matches!(
+                            blk,
+                            "oak_door"
+                                | "birch_door"
+                                | "acacia_door"
+                                | "jungle_door"
+                                | "cherry_door"
+                                | "bamboo_door"
+                        ));
+                let in_window = has_window
+                    && (3..=12).contains(&x)
+                    && (2..=9).contains(&y)
+                    && x != 7
+                    && x != 8
+                    && y != 5
+                    && y != 6;
+                let is_handle = (is_upper && x == 12 && (11..=13).contains(&y))
+                    || (!is_upper && x == 12 && y <= 1);
+                let is_hinge = x <= 1 && (y == 3 || y == 4 || y == 11 || y == 12);
+                let frame = x <= 1 || x >= 14 || y <= 1 || y >= 14;
+                if in_window {
+                    ([0, 0, 0], 0u8)
+                } else if is_handle || is_hinge {
+                    let metal = if is_iron { [68, 72, 78] } else { [54, 48, 44] };
+                    (scale_rgb(metal, 0.95 + (n - 0.5) * 0.08), 255u8)
+                } else if frame {
+                    (scale_rgb(h.rgb, 0.92 + (n_coarse - 0.5) * 0.08), 255u8)
+                } else {
+                    let panel_edge = x == 3 || x == 12 || y == 3 || y == 12 || x == 7 || x == 8;
+                    let f = if panel_edge {
+                        0.82
+                    } else {
+                        1.02 + (n_coarse - 0.5) * 0.08
+                    };
+                    (scale_rgb(h.rgb, f), 255u8)
+                }
+            } else if is_azalea_bush {
+                let is_flowering = blk == "flowering_azalea";
+                let blossom = is_flowering
+                    && ((x % 5 == 1 && y % 5 == 2)
+                        || (x % 6 == 4 && y % 4 == 1)
+                        || (x == 7 && y == 6));
+                let flower_col = if (x + y) % 2 == 0 {
+                    [220, 118, 206]
+                } else {
+                    [184, 82, 178]
+                };
+                if h.role == FaceRole::Bottom {
+                    // `azalea_plant` crossed woody stem with small lower leaves
+                    let stem = (7..=8).contains(&x) && y >= 6;
+                    let branch = ((x == 5 || x == 6) && (y == 9 || y == 10))
+                        || ((x == 9 || x == 10) && (y == 8 || y == 9));
+                    let leaf_sprig = (4..=11).contains(&x) && (4..=8).contains(&y) && n > 0.42;
+                    if stem || branch {
+                        (scale_rgb([102, 78, 48], 0.92 + (n - 0.5) * 0.14), 255u8)
+                    } else if leaf_sprig {
+                        (scale_rgb(h.rgb, 0.94 + (n_coarse - 0.5) * 0.14), 255u8)
+                    } else {
+                        ([0, 0, 0], 0u8)
+                    }
+                } else if h.role == FaceRole::Side {
+                    // `azalea_side`: foliage skirt occupies top 11 rows (y=0..11), ragged hem around y=9..10
+                    let hem_cut = y >= 11 || (y == 10 && (x % 3 == 0)) || (y == 9 && (x % 5 == 2));
+                    if hem_cut {
+                        ([0, 0, 0], 0u8)
+                    } else if blossom {
+                        (flower_col, 255u8)
+                    } else {
+                        let f = 0.90 + (n_patch4 - 0.5) * 0.16 + (n_coarse - 0.5) * 0.10;
+                        (scale_rgb(h.rgb, f), 255u8)
+                    }
+                } else if blossom {
+                    (flower_col, 255u8)
+                } else {
+                    let f = 0.92 + (n_patch4 - 0.5) * 0.18 + (n_coarse - 0.5) * 0.10;
+                    (scale_rgb(h.rgb, f), 255u8)
+                }
+            } else if is_lectern {
+                if blk == "lectern" && h.role == FaceRole::Side {
+                    // `lectern_front`: oak pedestal with red cloth accent & miniature colorful book spines
+                    let red_cloth = (2..=5).contains(&x) && (10..=12).contains(&y);
+                    let books = (1..=6).contains(&x) && (3..=8).contains(&y);
+                    if red_cloth {
+                        (scale_rgb([168, 36, 36], 0.96 + (n - 0.5) * 0.08), 255u8)
+                    } else if books {
+                        let bc = match x % 4 {
+                            0 => [164, 58, 52],
+                            1 => [64, 132, 74],
+                            2 => [64, 108, 158],
+                            _ => [186, 146, 68],
+                        };
+                        (scale_rgb(bc, 0.94 + (n - 0.5) * 0.10), 255u8)
+                    } else {
+                        let seam = y % 4 == 0;
+                        (
+                            scale_rgb(
+                                h.rgb,
+                                if seam {
+                                    0.80
+                                } else {
+                                    0.98 + (n_coarse - 0.5) * 0.08
+                                },
+                            ),
+                            255u8,
+                        )
+                    }
+                } else {
+                    let border = x == 0 || x == 15 || y == 0 || y == 15;
+                    let seam = y % 4 == 0;
+                    let f = if border {
+                        0.82
+                    } else if seam {
+                        0.88
+                    } else {
+                        1.00 + (n_coarse - 0.5) * 0.08
+                    };
+                    (scale_rgb(h.rgb, f), 255u8)
+                }
+            } else if is_flower_pot {
+                // Exact Mojang flower_pot UV map: rim at [5..11, 5..11] with hollow [6..10, 6..10], exterior at [5..11, 10..16]
+                let in_rim = (5..=10).contains(&x) && (5..=10).contains(&y);
+                let in_hole = (6..=9).contains(&x) && (6..=9).contains(&y);
+                let in_body = (5..=10).contains(&x) && (10..=15).contains(&y);
+                if (in_rim && !in_hole) || in_body {
+                    let lip = y == 10 || y == 5 || x == 5 || x == 10;
+                    (
+                        scale_rgb(
+                            h.rgb,
+                            if lip {
+                                1.06
+                            } else {
+                                0.94 + (n_coarse - 0.5) * 0.10
+                            },
+                        ),
+                        255u8,
+                    )
+                } else {
+                    ([0, 0, 0], 0u8)
+                }
             } else if is_lava {
                 let tau_x = (x as f32) * std::f32::consts::TAU / 16.0;
                 let tau_y = (y as f32) * std::f32::consts::TAU / 16.0;
@@ -642,7 +831,16 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
 
     // Calibrate mean luminance of opaque procedural tiles back to `h.rgb` so mortar/seams
     // add tactile depth without systematically darkening or desaturating the palette!
-    if !h.transparent && !is_grass_side && !is_grass_top && !is_bookshelf && !is_lava && !h.emissive
+    if !h.transparent
+        && !is_grass_side
+        && !is_grass_top
+        && !is_bookshelf
+        && !is_lava
+        && !is_honey
+        && !is_door
+        && !is_azalea_bush
+        && !is_flower_pot
+        && !h.emissive
     {
         let mut sr = 0.0f32;
         let mut sg = 0.0f32;
@@ -713,6 +911,22 @@ fn build_tile_hints(base_meta_json: &Value) -> HashMap<u16, TileHint> {
                     rgb,
                     transparent,
                     emissive,
+                });
+            }
+        }
+    }
+    if let Some(extras) = base_meta_json
+        .get("extra_tiles")
+        .and_then(|v| v.as_object())
+    {
+        for (stem, tidx_val) in extras {
+            if let Some(tidx) = tidx_val.as_u64().map(|n| n as u16) {
+                hints.entry(tidx).or_insert_with(|| TileHint {
+                    block: stem.clone(),
+                    role: FaceRole::Side,
+                    rgb: [173, 137, 83],
+                    transparent: false,
+                    emissive: false,
                 });
             }
         }
@@ -849,7 +1063,7 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
         .find(|cand| jar_contains_vanilla_block_textures(cand))
 }
 
-const ATLAS_EXTRACTOR_VERSION: &str = "v2";
+const ATLAS_EXTRACTOR_VERSION: &str = "v3";
 
 fn jar_stamp_with_sha(path: &Path, sha256_hex: &str) -> String {
     let meta = fs::metadata(path).ok();
@@ -1601,8 +1815,8 @@ mod tests {
         assert!(
             fs::read_to_string(tmp_assets.join(".atlas_jar_stamp"))
                 .unwrap()
-                .starts_with("v2|"),
-            "written .atlas_jar_stamp must include v2 extractor version"
+                .starts_with("v3|"),
+            "written .atlas_jar_stamp must include v3 extractor version"
         );
 
         // Stale v1 stamp (without `v2|` prefix) must invalidate cached atlas.png and re-extract!

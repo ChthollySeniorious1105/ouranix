@@ -543,6 +543,24 @@ fn test_subblock(shape_bits: u32, ix: i32, iy: i32, iz: i32, lo: vec3<f32>, rd: 
     if (sh == 19u) { // PressurePlate
         return intersect_box(lo, rd, vec3<f32>(0.06, 0.0, 0.06), vec3<f32>(0.94, 0.125, 0.94), tmin_b, tmax_b);
     }
+    if (sh == 33u) { // Button (6x2x4 unpowered / 6x1x4 powered, floor/wall/ceiling!)
+        let bface = (shape_bits >> 10u) & 3u;
+        let bpow = ((shape_bits >> 12u) & 1u) != 0u;
+        let bh = select(0.125, 0.0625, bpow);
+        let wide_x = (facing == 0u || facing == 1u);
+        if (bface == 1u) {
+            if (facing == 0u) { return intersect_box(lo, rd, vec3<f32>(0.3125, 0.375, 1.0 - bh), vec3<f32>(0.6875, 0.625, 1.0), tmin_b, tmax_b); }
+            if (facing == 1u) { return intersect_box(lo, rd, vec3<f32>(0.3125, 0.375, 0.0), vec3<f32>(0.6875, 0.625, bh), tmin_b, tmax_b); }
+            if (facing == 2u) { return intersect_box(lo, rd, vec3<f32>(1.0 - bh, 0.375, 0.3125), vec3<f32>(1.0, 0.625, 0.6875), tmin_b, tmax_b); }
+            return intersect_box(lo, rd, vec3<f32>(0.0, 0.375, 0.3125), vec3<f32>(bh, 0.625, 0.6875), tmin_b, tmax_b);
+        }
+        let y0 = select(0.0, 1.0 - bh, bface == 2u);
+        let y1 = select(bh, 1.0, bface == 2u);
+        if (wide_x) {
+            return intersect_box(lo, rd, vec3<f32>(0.3125, y0, 0.375), vec3<f32>(0.6875, y1, 0.625), tmin_b, tmax_b);
+        }
+        return intersect_box(lo, rd, vec3<f32>(0.375, y0, 0.3125), vec3<f32>(0.625, y1, 0.6875), tmin_b, tmax_b);
+    }
     if (sh == 20u) { // FenceGate
         if (facing == 0u || facing == 1u) {
             return intersect_box(lo, rd, vec3<f32>(0.0, 0.31, 0.43), vec3<f32>(1.0, 1.0, 0.57), tmin_b, tmax_b);
@@ -867,24 +885,39 @@ fn cm_get_face_uv(bi: u32, fidx: u32) -> vec4<f32> {
     }
 }
 
+fn cm_safe_frac(num: f32, den: f32) -> f32 {
+    if (abs(den) < 1e-4) { return 0.5; }
+    return clamp(num / den, 0.0, 1.0);
+}
+
 fn cm_local_st(fidx: u32, hp: vec3<f32>, b0: vec3<f32>, b1: vec3<f32>) -> vec2<f32> {
-    let d = max(b1 - b0, vec3<f32>(1e-4));
+    let d = b1 - b0;
     var s = 0.0;
     var t = 0.0;
     if (fidx == 0u) {
-        s = (hp.x - b0.x) / d.x; t = (hp.z - b0.z) / d.z;
+        s = cm_safe_frac(hp.x - b0.x, d.x); t = cm_safe_frac(hp.z - b0.z, d.z);
     } else if (fidx == 1u) {
-        s = (hp.x - b0.x) / d.x; t = (b1.z - hp.z) / d.z;
+        s = cm_safe_frac(hp.x - b0.x, d.x); t = cm_safe_frac(b1.z - hp.z, d.z);
     } else if (fidx == 2u) {
-        s = (b1.z - hp.z) / d.z; t = (b1.y - hp.y) / d.y;
+        s = cm_safe_frac(b1.z - hp.z, d.z); t = cm_safe_frac(b1.y - hp.y, d.y);
     } else if (fidx == 3u) {
-        s = (hp.z - b0.z) / d.z; t = (b1.y - hp.y) / d.y;
+        s = cm_safe_frac(hp.z - b0.z, d.z); t = cm_safe_frac(b1.y - hp.y, d.y);
     } else if (fidx == 4u) {
-        s = (hp.x - b0.x) / d.x; t = (b1.y - hp.y) / d.y;
+        s = cm_safe_frac(hp.x - b0.x, d.x); t = cm_safe_frac(b1.y - hp.y, d.y);
     } else {
-        s = (b1.x - hp.x) / d.x; t = (b1.y - hp.y) / d.y;
+        s = cm_safe_frac(b1.x - hp.x, d.x); t = cm_safe_frac(b1.y - hp.y, d.y);
     }
     return clamp(vec2<f32>(s, t), vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn cm_box_face_normal(fidx: u32, b0: vec3<f32>, b1: vec3<f32>) -> vec3<f32> {
+    let sx = select(1.0, -1.0, b1.x < b0.x);
+    let sy = select(1.0, -1.0, b1.y < b0.y);
+    let sz = select(1.0, -1.0, b1.z < b0.z);
+    var flip = sx * sy;
+    if (fidx == 0u || fidx == 1u) { flip = sx * sz; }
+    else if (fidx == 2u || fidx == 3u) { flip = sy * sz; }
+    return cm_face_normal(fidx) * flip;
 }
 
 fn cm_map_uv(uv_rect: vec4<f32>, uv_rot: u32, st: vec2<f32>) -> vec2<f32> {
@@ -930,9 +963,17 @@ fn test_custom_model(offset: u32, count: u32, lo: vec3<f32>, rd: vec3<f32>, tmin
             rd_l = r0.xyz * rd.x + r1.xyz * rd.y + r2.xyz * rd.z;
         }
 
-        let thin = (b1 - b0) < vec3<f32>(0.004);
-        let p0 = select(b0, b0 - vec3<f32>(0.002), thin);
-        let p1 = select(b1, b1 + vec3<f32>(0.002), thin);
+        let lo_b = min(b0, b1);
+        let hi_b = max(b0, b1);
+        let axis_flip = vec3<f32>(
+            select(1.0, -1.0, b0.x > b1.x),
+            select(1.0, -1.0, b0.y > b1.y),
+            select(1.0, -1.0, b0.z > b1.z),
+        );
+        let inverted = (axis_flip.x * axis_flip.y * axis_flip.z) < 0.0;
+        let thin = (hi_b - lo_b) < vec3<f32>(0.004);
+        let p0 = select(lo_b, lo_b - vec3<f32>(0.002), thin);
+        let p1 = select(hi_b, hi_b + vec3<f32>(0.002), thin);
 
         var t_en = -1e30;
         var t_ex = 1e30;
@@ -967,12 +1008,14 @@ fn test_custom_model(offset: u32, count: u32, lo: vec3<f32>, rd: vec3<f32>, tmin
         let min_en = max(tmin_b - 0.5, 0.0);
         let min_ex = max(tmin_b - 1e-3, 0.0);
         for (var side_pass = 0u; side_pass < 2u; side_pass = side_pass + 1u) {
+            if (inverted && side_pass == 0u) { continue; }
             let tc = select(t_ex, t_en, side_pass == 0u);
             let min_ok = select(min_ex, min_en, side_pass == 0u);
             if (tc < min_ok || tc >= best.t) { continue; }
             let ax = select(ex_ax, en_ax, side_pass == 0u);
             let sg = select(ex_sg, en_sg, side_pass == 0u);
-            let fidx = cm_face_from_axis_sign(ax, sg);
+            let fsg = sg * axis_flip[ax];
+            let fidx = cm_face_from_axis_sign(ax, fsg);
             let fm = cm_get_face_meta(bi, fidx);
             if (((fm >> 18u) & 1u) == 0u) { continue; }
             let tile = fm & 0xFFFFu;
@@ -985,8 +1028,8 @@ fn test_custom_model(offset: u32, count: u32, lo: vec3<f32>, rd: vec3<f32>, tmin
             let tex = sample_atlas(tile, uv.x, uv.y);
             if (tex.a < 0.08) { continue; }
 
-            var n_l = cm_face_normal(fidx);
-            if (side_pass == 1u) { n_l = -n_l; }
+            var n_l = cm_box_face_normal(fidx, b0, b1);
+            if (side_pass == 1u && !inverted) { n_l = -n_l; }
             var n_w = n_l;
             if (has_rot) {
                 n_w = vec3<f32>(dot(r0.xyz, n_l), dot(r1.xyz, n_l), dot(r2.xyz, n_l));

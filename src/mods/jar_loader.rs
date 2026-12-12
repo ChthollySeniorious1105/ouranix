@@ -449,11 +449,15 @@ impl ModRegistry {
                                 }
                             }
                         }
+                    } else if ldr.eq_ignore_ascii_case("minecraft:elements")
+                        || ldr.eq_ignore_ascii_case("framework:open_model")
+                        || mval.get("elements").and_then(|v| v.as_array()).is_some()
+                        || mval.get("components").and_then(|v| v.as_array()).is_some()
+                    {
+                        // Supported JSON element/component loaders (`minecraft:elements`, MrCrayfish `framework:open_model`, etc.)
                     } else {
                         custom_loader = true;
-                        if !ldr.eq_ignore_ascii_case("minecraft:elements")
-                            && unsupported_loader.is_none()
-                        {
+                        if unsupported_loader.is_none() {
                             unsupported_loader = Some(ldr.to_string());
                         }
                     }
@@ -845,9 +849,10 @@ impl ModRegistry {
             None
         };
 
-        // Deduplicated high-res (>=32px) UV sprite-sheet sub-tile crop cache (capped safely to avoid atlas bloat!)
-        type SubtileCropKey = (String, u16, u16, u16, u16);
+        // Deduplicated high-res (>=32px) UV sprite-sheet sub-tile crop cache (pixel-exact + content-addressed dedup!)
+        type SubtileCropKey = (String, u32, u32, u32, u32);
         let mut subtile_cache: HashMap<SubtileCropKey, (u16, bool, bool)> = HashMap::new();
+        let mut subtile_content_cache: HashMap<[u8; 1024], (u16, bool, bool)> = HashMap::new();
         let mut subtile_crops_added = 0usize;
 
         // Phase D: Compile 3D models (with hi-res UV sub-tile cropping) & register all ModBlockEntry records!
@@ -953,37 +958,43 @@ impl ModRegistry {
                                     let v_max = uv[1].max(uv[3]);
                                     let du = u_max - u_min;
                                     let dv = v_max - v_min;
-                                    if du * dv <= 0.55 && du >= 0.05 && dv >= 0.05 {
-                                        let qk = (
-                                            rf.tex_key.clone(),
-                                            (u_min * 64.0).round() as u16,
-                                            (v_min * 64.0).round() as u16,
-                                            (u_max * 64.0).round() as u16,
-                                            (v_max * 64.0).round() as u16,
-                                        );
-                                        let cropped_hit =
-                                            if let Some(&cached) = subtile_cache.get(&qk) {
-                                                Some(cached)
-                                            } else if subtile_crops_added < 4096
-                                                && self.tiles.len() < 32_768
+                                    if du * dv <= 0.90
+                                        && du > 1e-4
+                                        && dv > 1e-4
+                                        && let Some((px0, py0, px1, py1)) =
+                                            hi_res_subtile_pixel_rect(
+                                                hi_img, u_min, v_min, u_max, v_max,
+                                            )
+                                    {
+                                        let qk = (rf.tex_key.clone(), px0, py0, px1, py1);
+                                        let cropped_hit = if let Some(&cached) =
+                                            subtile_cache.get(&qk)
+                                        {
+                                            Some(cached)
+                                        } else if let Some((ctile, c_cut, c_semi)) =
+                                            crop_hi_res_subtile_rect(hi_img, px0, py0, px1, py1)
+                                        {
+                                            if let Some(&dedup) = subtile_content_cache.get(&ctile)
                                             {
-                                                if let Some((ctile, c_cut, c_semi)) =
-                                                    crop_hi_res_subtile(
-                                                        hi_img, u_min, v_min, u_max, v_max,
-                                                    )
-                                                {
-                                                    let nt = self.tiles.len() as u16;
-                                                    self.tiles.push(ctile);
-                                                    subtile_crops_added += 1;
-                                                    textures_added += 1;
-                                                    subtile_cache.insert(qk, (nt, c_cut, c_semi));
-                                                    Some((nt, c_cut, c_semi))
-                                                } else {
-                                                    None
-                                                }
+                                                subtile_cache.insert(qk, dedup);
+                                                Some(dedup)
+                                            } else if subtile_crops_added < 24_000
+                                                && self.tiles.len() < 60_000
+                                            {
+                                                let nt = self.tiles.len() as u16;
+                                                self.tiles.push(ctile);
+                                                subtile_crops_added += 1;
+                                                textures_added += 1;
+                                                let entry = (nt, c_cut, c_semi);
+                                                subtile_content_cache.insert(ctile, entry);
+                                                subtile_cache.insert(qk, entry);
+                                                Some(entry)
                                             } else {
                                                 None
-                                            };
+                                            }
+                                        } else {
+                                            None
+                                        };
                                         if let Some((ct, cc, cs)) = cropped_hit {
                                             tile = ct;
                                             f_cut = cc;
@@ -1101,12 +1112,12 @@ impl ModRegistry {
                             let mut vol = 0.0f32;
                             let mut full_span = false;
                             for b in &bm.boxes {
-                                let x0 = b.bmin[0].clamp(0.0, 1.0);
-                                let y0 = b.bmin[1].clamp(0.0, 1.0);
-                                let z0 = b.bmin[2].clamp(0.0, 1.0);
-                                let x1 = b.bmax[0].clamp(0.0, 1.0);
-                                let y1 = b.bmax[1].clamp(0.0, 1.0);
-                                let z1 = b.bmax[2].clamp(0.0, 1.0);
+                                let x0 = b.bmin[0].min(b.bmax[0]).clamp(0.0, 1.0);
+                                let y0 = b.bmin[1].min(b.bmax[1]).clamp(0.0, 1.0);
+                                let z0 = b.bmin[2].min(b.bmax[2]).clamp(0.0, 1.0);
+                                let x1 = b.bmin[0].max(b.bmax[0]).clamp(0.0, 1.0);
+                                let y1 = b.bmin[1].max(b.bmax[1]).clamp(0.0, 1.0);
+                                let z1 = b.bmin[2].max(b.bmax[2]).clamp(0.0, 1.0);
                                 let v =
                                     (x1 - x0).max(0.0) * (y1 - y0).max(0.0) * (z1 - z0).max(0.0);
                                 vol += v;

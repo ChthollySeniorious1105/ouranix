@@ -44,9 +44,7 @@ pub(super) fn parse_elements_array(
         for a in 0..3 {
             from[a] = from[a].clamp(-1.5, 2.5);
             to[a] = to[a].clamp(-1.5, 2.5);
-            if from[a] > to[a] {
-                std::mem::swap(&mut from[a], &mut to[a]);
-            }
+            // Preserve `from[a] > to[a]` inversion verbatim (Minecraft / Blockbench inside-out shells like lampshades & CRT recesses)!
         }
 
         let rot = obj
@@ -691,7 +689,12 @@ pub fn resolve_raw_model(
             break;
         };
 
-        // Check custom loaders: expand Forge/NeoForge composite children, reject opaque binary loaders (e.g. bbmodel)
+        // Check custom loaders: expand Forge/NeoForge composite children, accept `framework:open_model` (`components`),
+        // and reject opaque binary loaders without JSON `elements`/`components`.
+        let model_elem_arr = mval
+            .get("elements")
+            .and_then(|v| v.as_array())
+            .or_else(|| mval.get("components").and_then(|v| v.as_array()));
         if let Some(ldr) = mval.get("loader").and_then(|v| v.as_str()) {
             if ldr.contains("composite") {
                 if let Some(children) = mval.get("children").and_then(|v| v.as_object()) {
@@ -699,7 +702,7 @@ pub fn resolve_raw_model(
                         composite_children.push(child.clone());
                     }
                 }
-            } else if mval.get("elements").is_none() {
+            } else if model_elem_arr.is_none() {
                 return None;
             }
         }
@@ -714,7 +717,7 @@ pub fn resolve_raw_model(
             }
         }
         if elements_json.is_none()
-            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array())
+            && let Some(arr) = model_elem_arr
         {
             elements_json = Some(arr.clone());
         }
@@ -754,7 +757,11 @@ pub fn resolve_raw_model(
                     }
                 }
             }
-            if let Some(arr) = child.get("elements").and_then(|v| v.as_array()) {
+            if let Some(arr) = child
+                .get("elements")
+                .and_then(|v| v.as_array())
+                .or_else(|| child.get("components").and_then(|v| v.as_array()))
+            {
                 all_elements.extend(parse_elements_array(arr, &child_tex, start_ns));
             } else if let Some(par) = child.get("parent").and_then(|v| v.as_str()) {
                 let par_tr = par.trim();
@@ -842,7 +849,10 @@ pub(super) fn resolve_raw_model_with_overrides(
             }
         }
         if elements_json.is_none()
-            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array())
+            && let Some(arr) = mval
+                .get("elements")
+                .and_then(|v| v.as_array())
+                .or_else(|| mval.get("components").and_then(|v| v.as_array()))
         {
             elements_json = Some(arr.clone());
         }

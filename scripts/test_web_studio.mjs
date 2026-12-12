@@ -349,7 +349,23 @@ function testUiBindingsAndI18nRuntimeSmoke() {
   console.log('[PASS] Headless Studio UI runtime smoke test (OuranixUI + OuranixI18n EN/ZH roundtrip)');
 }
 
+function testMinimapTracksCameraPosition() {
+  const studioJs = fs.readFileSync(path.join(JS_DIR, 'studio.js'), 'utf8');
+  const m = studioJs.match(/function drawMinimapOverlay\(\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(m, 'drawMinimapOverlay() must exist in web/js/studio.js');
+  assert.ok(
+    m[0].includes('toPx(camera.position.x, camera.position.z)'),
+    'drawMinimapOverlay must plot camera.position.x/z instead of controls.target'
+  );
+  assert.ok(
+    !m[0].includes('toPx(controls.target.x, controls.target.z)'),
+    'drawMinimapOverlay must not plot OrbitControls target'
+  );
+  console.log('[PASS] Minimap overlay tracks camera.position (not controls.target)');
+}
+
 testAllJsSyntax();
 testHtmlAssetLinks();
 testCrossModuleGlobalGuards();
+testMinimapTracksCameraPosition();
 testUiBindingsAndI18nRuntimeSmoke();

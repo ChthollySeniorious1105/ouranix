@@ -442,18 +442,24 @@ fn face_from_axis_sign(axis: u8, sgn: i8) -> usize {
 
 #[inline]
 fn local_box_st(face_idx: usize, hp: [f32; 3], bmin: [f32; 3], bmax: [f32; 3]) -> (f32, f32) {
-    let dx = (bmax[0] - bmin[0]).max(1e-4);
-    let dy = (bmax[1] - bmin[1]).max(1e-4);
-    let dz = (bmax[2] - bmin[2]).max(1e-4);
-    let (s, t) = match face_idx {
-        0 => ((hp[0] - bmin[0]) / dx, (hp[2] - bmin[2]) / dz),
-        1 => ((hp[0] - bmin[0]) / dx, (bmax[2] - hp[2]) / dz),
-        2 => ((bmax[2] - hp[2]) / dz, (bmax[1] - hp[1]) / dy),
-        3 => ((hp[2] - bmin[2]) / dz, (bmax[1] - hp[1]) / dy),
-        4 => ((hp[0] - bmin[0]) / dx, (bmax[1] - hp[1]) / dy),
-        _ => ((bmax[0] - hp[0]) / dx, (bmax[1] - hp[1]) / dy),
+    let frac = |num: f32, den: f32| -> f32 {
+        if den.abs() < 1e-4 {
+            0.5
+        } else {
+            (num / den).clamp(0.0, 1.0)
+        }
     };
-    (s.clamp(0.0, 1.0), t.clamp(0.0, 1.0))
+    let dx = bmax[0] - bmin[0];
+    let dy = bmax[1] - bmin[1];
+    let dz = bmax[2] - bmin[2];
+    match face_idx {
+        0 => (frac(hp[0] - bmin[0], dx), frac(hp[2] - bmin[2], dz)),
+        1 => (frac(hp[0] - bmin[0], dx), frac(bmax[2] - hp[2], dz)),
+        2 => (frac(bmax[2] - hp[2], dz), frac(bmax[1] - hp[1], dy)),
+        3 => (frac(hp[2] - bmin[2], dz), frac(bmax[1] - hp[1], dy)),
+        4 => (frac(hp[0] - bmin[0], dx), frac(bmax[1] - hp[1], dy)),
+        _ => (frac(bmax[0] - hp[0], dx), frac(bmax[1] - hp[1], dy)),
+    }
 }
 
 #[inline]
@@ -600,8 +606,22 @@ fn intersect_custom_model_cpu(
             (local_o, rd)
         };
 
-        let mut pmin = b.bmin;
-        let mut pmax = b.bmax;
+        let mut pmin = [
+            b.bmin[0].min(b.bmax[0]),
+            b.bmin[1].min(b.bmax[1]),
+            b.bmin[2].min(b.bmax[2]),
+        ];
+        let mut pmax = [
+            b.bmin[0].max(b.bmax[0]),
+            b.bmin[1].max(b.bmax[1]),
+            b.bmin[2].max(b.bmax[2]),
+        ];
+        let axis_flip = [
+            if b.bmin[0] > b.bmax[0] { -1i8 } else { 1i8 },
+            if b.bmin[1] > b.bmax[1] { -1i8 } else { 1i8 },
+            if b.bmin[2] > b.bmax[2] { -1i8 } else { 1i8 },
+        ];
+        let inverted = crate::mod_models::is_box_inverted(b.bmin, b.bmax);
         for a in 0..3 {
             if pmax[a] - pmin[a] < 0.004 {
                 pmin[a] -= 0.002;
@@ -654,16 +674,20 @@ fn intersect_custom_model_cpu(
 
         // Test entry face first (allowing slight negative tolerance for flush rotated bounds & overhanging eaves);
         // if absent or cutout-transparent, test exit (interior) face so hollow/filigree props render cleanly!
+        // For inverted inside-out boxes (`from[a] > to[a]` parity), only the inward-facing exit face is front-facing!
         let min_en = (t_min_bound - 0.5).max(0.0);
         let candidates = [
             (t_en, en_ax, en_sg, false, min_en),
             (t_ex, ex_ax, ex_sg, true, (t_min_bound - 1e-3).max(0.0)),
         ];
         for (tc, ax, sg, is_back, min_t_ok) in candidates {
+            if inverted && !is_back {
+                continue;
+            }
             if tc < min_t_ok || tc >= best_t {
                 continue;
             }
-            let fidx = face_from_axis_sign(ax, sg);
+            let fidx = face_from_axis_sign(ax, sg * axis_flip[ax as usize]);
             let bf = b.faces[fidx];
             if !bf.present {
                 continue;
@@ -679,8 +703,8 @@ fn intersect_custom_model_cpu(
             if tex[3] < 20 {
                 continue; // Cutout hole -> let ray pass through to back face or other boxes!
             }
-            let mut n_l = crate::mod_models::face_normal(fidx);
-            if is_back {
+            let mut n_l = crate::mod_models::box_face_normal(fidx, b.bmin, b.bmax);
+            if is_back && !inverted {
                 n_l = [-n_l[0], -n_l[1], -n_l[2]];
             }
             let n_w = if b.has_rot {

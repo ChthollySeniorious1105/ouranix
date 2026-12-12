@@ -64,6 +64,7 @@ fn is_walkable_passable(world: &World, x: i32, y: i32, z: i32) -> bool {
             | BlockShape::FenceGate { .. }
             | BlockShape::Carpet
             | BlockShape::PressurePlate
+            | BlockShape::Button { .. }
             | BlockShape::Sign { .. }
             | BlockShape::HangingSign { .. }
             | BlockShape::Banner { .. }

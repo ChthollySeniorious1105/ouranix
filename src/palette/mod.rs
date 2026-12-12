@@ -38,6 +38,8 @@ struct AtlasMetaFile {
     atlas_px: u32,
     #[serde(default)]
     valid_blocks: Vec<String>,
+    #[serde(default)]
+    extra_tiles: HashMap<String, u16>,
     blocks: HashMap<String, AtlasBlockEntry>,
 }
 
@@ -74,6 +76,7 @@ pub struct Palette {
     pub atlas_px: u32,
     pub atlas_rgba: Arc<Vec<u8>>,
     meta_blocks: HashMap<String, AtlasBlockEntry>,
+    extra_tiles: HashMap<String, u16>,
     mod_blocks: HashMap<String, ModBlockVisual>,
     custom_heads: HashMap<String, crate::custom_heads::CustomHeadPaletteEntry>,
     valid_blocks: HashSet<String>,
@@ -109,6 +112,7 @@ impl Palette {
                     tile_px: 16,
                     atlas_px: 512,
                     valid_blocks: Vec::new(),
+                    extra_tiles: HashMap::new(),
                     blocks: HashMap::new(),
                 })
         });
@@ -247,6 +251,7 @@ impl Palette {
             atlas_px: meta.atlas_px,
             atlas_rgba: Arc::new(atlas_rgba),
             meta_blocks: meta.blocks,
+            extra_tiles: meta.extra_tiles,
             mod_blocks: HashMap::new(),
             custom_heads: HashMap::new(),
             valid_blocks,
@@ -1070,14 +1075,10 @@ impl Palette {
                     .meta_blocks
                     .get("blue_orchid")
                     .or_else(|| self.meta_blocks.get("cornflower")),
-                "sweet_berry_bush" | "azalea" => self
+                "sweet_berry_bush" => self
                     .meta_blocks
                     .get("azalea_leaves")
                     .or_else(|| self.meta_blocks.get("bush")),
-                "flowering_azalea" => self
-                    .meta_blocks
-                    .get("flowering_azalea_leaves")
-                    .or_else(|| self.meta_blocks.get("azalea_leaves")),
                 "bamboo" | "bamboo_sapling" | "kelp" | "kelp_plant" | "big_dripleaf"
                 | "big_dripleaf_stem" | "small_dripleaf" => self.meta_blocks.get("sugar_cane"),
                 "cactus" | "dried_kelp_block" => self.meta_blocks.get("moss_block"),
@@ -1118,21 +1119,18 @@ impl Palette {
                     .meta_blocks
                     .get("soul_soil")
                     .or_else(|| self.meta_blocks.get("oak_log")),
-                "honey_block" => self.meta_blocks.get("honeycomb_block"),
                 "pointed_dripstone" => self.meta_blocks.get("dripstone_block"),
                 "chest" | "trapped_chest" | "crafting_table" => self.meta_blocks.get("oak_planks"),
                 "ender_chest" => self.meta_blocks.get("obsidian"),
-                "copper_chest" | "copper_door" => self.meta_blocks.get("copper_block"),
-                "exposed_copper_chest" | "exposed_copper_door" => {
-                    self.meta_blocks.get("exposed_copper")
-                }
-                "weathered_copper_chest" | "weathered_copper_door" => {
-                    self.meta_blocks.get("weathered_copper")
-                }
-                "oxidized_copper_chest" | "oxidized_copper_door" => {
-                    self.meta_blocks.get("oxidized_copper")
-                }
-                "iron_door" | "heavy_weighted_pressure_plate" => self.meta_blocks.get("iron_block"),
+                "copper_chest" => self.meta_blocks.get("copper_block"),
+                "exposed_copper_chest" => self.meta_blocks.get("exposed_copper"),
+                "weathered_copper_chest" => self.meta_blocks.get("weathered_copper"),
+                "oxidized_copper_chest" => self.meta_blocks.get("oxidized_copper"),
+                "waxed_copper_door" => self.meta_blocks.get("copper_door"),
+                "waxed_exposed_copper_door" => self.meta_blocks.get("exposed_copper_door"),
+                "waxed_weathered_copper_door" => self.meta_blocks.get("weathered_copper_door"),
+                "waxed_oxidized_copper_door" => self.meta_blocks.get("oxidized_copper_door"),
+                "heavy_weighted_pressure_plate" => self.meta_blocks.get("iron_block"),
                 "light_weighted_pressure_plate" => self.meta_blocks.get("gold_block"),
                 "scaffolding" => self
                     .meta_blocks
@@ -1140,7 +1138,7 @@ impl Palette {
                     .or_else(|| self.meta_blocks.get("oak_planks")),
                 "cake" => self.meta_blocks.get("white_wool"),
                 // Authentic material-matched fallback tiles for utility/detail vanilla blocks not directly keyed in atlas_meta["blocks"]!
-                "loom" | "lectern" | "beehive" | "bee_nest" => self.meta_blocks.get("oak_planks"),
+                "loom" | "beehive" | "bee_nest" => self.meta_blocks.get("oak_planks"),
                 "chiseled_bookshelf" => self
                     .meta_blocks
                     .get("oak_planks")
@@ -1266,16 +1264,53 @@ impl Palette {
                 .get("bamboo_block")
                 .map(|c| c.side)
                 .unwrap_or(e.side);
+            let dirt_tile = self
+                .meta_blocks
+                .get("dirt")
+                .map(|c| c.side)
+                .unwrap_or(e.side);
+            let oak_planks_tile = self
+                .meta_blocks
+                .get("oak_planks")
+                .map(|c| c.side)
+                .unwrap_or(e.side);
+            let lectern_sides_tile = self
+                .extra_tiles
+                .get("lectern_sides")
+                .copied()
+                .unwrap_or(oak_planks_tile);
+            let potted_plant_tile = base.strip_prefix("potted_").and_then(|plant_raw| {
+                let pkey = match plant_raw {
+                    "azalea_bush" => "azalea",
+                    "flowering_azalea_bush" => "flowering_azalea",
+                    other => other,
+                };
+                self.meta_blocks
+                    .get(pkey)
+                    .or_else(|| self.meta_blocks.get("poppy"))
+                    .map(|pe| {
+                        (
+                            pe.side,
+                            block_tint_kind(&base, 1) != 0 || block_tint_kind(pkey, 1) != 0,
+                        )
+                    })
+            });
             let baked_model = build_vanilla_baked_model(
                 &base,
                 &full,
                 shape,
                 VanillaModelTiles {
+                    top_tile: e.top,
                     tile: e.side,
+                    bottom_tile: e.bottom,
                     cobble_tile,
                     dark_oak_tile,
                     stone_tile,
                     bamboo_stalk_tile,
+                    dirt_tile,
+                    oak_planks_tile,
+                    lectern_sides_tile,
+                    potted_plant_tile,
                 },
             );
             let is_cutout_shape = baked_model.is_some()
@@ -1292,7 +1327,10 @@ impl Palette {
                         | BlockShape::Campfire
                 )
                 || base.ends_with("_bars");
-            let transparent = (e.transparent && !is_cutout_shape) || base.contains("glass_pane");
+            let is_translucent_baked = matches!(base.as_str(), "honey_block" | "slime_block");
+            let transparent = (e.transparent && !is_cutout_shape)
+                || base.contains("glass_pane")
+                || is_translucent_baked;
             let campfire_unlit = matches!(shape, BlockShape::Campfire)
                 && matches!(extract_prop(&full, "lit"), Some("false"));
             let candle_unlit = (base == "candle" || base.ends_with("_candle"))

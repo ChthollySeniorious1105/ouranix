@@ -7,11 +7,17 @@ use std::sync::Arc;
 /// Iron/Copper Chains, End Rods, All Copper Lightning Rods, Candles, Flower Pots, Conduit, Heavy Core, Lever).
 /// Shared automatically across Ouranix Studio WebGL2, GPU/CPU Raytracer, `render_block_states`, HTML Showcase & GLB!
 pub(super) struct VanillaModelTiles {
+    pub(super) top_tile: u16,
     pub(super) tile: u16,
+    pub(super) bottom_tile: u16,
     pub(super) cobble_tile: u16,
     pub(super) dark_oak_tile: u16,
     pub(super) stone_tile: u16,
     pub(super) bamboo_stalk_tile: u16,
+    pub(super) dirt_tile: u16,
+    pub(super) oak_planks_tile: u16,
+    pub(super) lectern_sides_tile: u16,
+    pub(super) potted_plant_tile: Option<(u16, bool)>,
 }
 
 pub(super) fn build_vanilla_baked_model(
@@ -21,11 +27,17 @@ pub(super) fn build_vanilla_baked_model(
     tiles: VanillaModelTiles,
 ) -> Option<Arc<crate::mod_models::BakedBlockModel>> {
     let VanillaModelTiles {
+        top_tile,
         tile,
+        bottom_tile,
         cobble_tile,
         dark_oak_tile,
         stone_tile,
         bamboo_stalk_tile,
+        dirt_tile,
+        oak_planks_tile,
+        lectern_sides_tile,
+        potted_plant_tile,
     } = tiles;
     use crate::mod_models::{
         BakedBlockModel, BakedBox, BakedFace, FACE_DOWN, FACE_EAST, FACE_NORTH, FACE_SOUTH,
@@ -376,6 +388,278 @@ pub(super) fn build_vanilla_baked_model(
                 is_opaque_full_cube: false,
             }))
         }
+        BlockShape::Lectern { facing } => {
+            // Exact Mojang `models/block/lectern.json`:
+            // 1) Base plate [0,0,0]..[16,2,16] (`lectern_base` + `oak_planks` underside)
+            // 2) Pedestal post [4,2,4]..[12,15,12] (`lectern_front` N/S + `lectern_sides` E/W rotated 90°)
+            // 3) -22.5° X-sloped reading desk [0.0125,12,3]..[15.9875,16,16] around [8,8,8] (`lectern_top` + `lectern_sides` + `oak_planks`)
+            let mk_rot_face = |ftile: u16, uv: [f32; 4], uv_rot: u8| -> BakedFace {
+                let mut f = mk_face_tile(ftile, uv);
+                f.uv_rot = uv_rot;
+                f
+            };
+            let mut base_faces = [BakedFace::default(); 6];
+            base_faces[FACE_NORTH] = mk_face_tile(bottom_tile, [0.0, 14.0, 16.0, 16.0]);
+            base_faces[FACE_EAST] = mk_face_tile(bottom_tile, [0.0, 6.0, 16.0, 8.0]);
+            base_faces[FACE_SOUTH] = mk_face_tile(bottom_tile, [0.0, 6.0, 16.0, 8.0]);
+            base_faces[FACE_WEST] = mk_face_tile(bottom_tile, [0.0, 6.0, 16.0, 8.0]);
+            base_faces[FACE_UP] = mk_rot_face(bottom_tile, [0.0, 0.0, 16.0, 16.0], 2);
+            base_faces[FACE_DOWN] = mk_face_tile(oak_planks_tile, [0.0, 0.0, 16.0, 16.0]);
+            let base_box = BakedBox {
+                bmin: [0.0, 0.0, 0.0],
+                bmax: [16.0 * S, 2.0 * S, 16.0 * S],
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces: base_faces,
+            };
+
+            let mut post_faces = [BakedFace::default(); 6];
+            post_faces[FACE_NORTH] = mk_face_tile(tile, [0.0, 0.0, 8.0, 13.0]);
+            post_faces[FACE_SOUTH] = mk_face_tile(tile, [8.0, 3.0, 16.0, 16.0]);
+            post_faces[FACE_EAST] = mk_rot_face(lectern_sides_tile, [2.0, 16.0, 15.0, 8.0], 1);
+            post_faces[FACE_WEST] = mk_rot_face(lectern_sides_tile, [2.0, 8.0, 15.0, 16.0], 1);
+            let post_box = BakedBox {
+                bmin: [4.0 * S, 2.0 * S, 4.0 * S],
+                bmax: [12.0 * S, 15.0 * S, 12.0 * S],
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces: post_faces,
+            };
+
+            let mut desk_faces = [BakedFace::default(); 6];
+            desk_faces[FACE_NORTH] = mk_face_tile(lectern_sides_tile, [0.0, 0.0, 16.0, 4.0]);
+            desk_faces[FACE_SOUTH] = mk_face_tile(lectern_sides_tile, [0.0, 4.0, 16.0, 8.0]);
+            desk_faces[FACE_EAST] = mk_face_tile(lectern_sides_tile, [0.0, 4.0, 13.0, 8.0]);
+            desk_faces[FACE_WEST] = mk_face_tile(lectern_sides_tile, [0.0, 4.0, 13.0, 8.0]);
+            desk_faces[FACE_UP] = mk_rot_face(top_tile, [0.0, 1.0, 16.0, 14.0], 2);
+            desk_faces[FACE_DOWN] = mk_face_tile(oak_planks_tile, [0.0, 0.0, 16.0, 13.0]);
+            let desk_box = BakedBox {
+                bmin: [0.0125 * S, 12.0 * S, 3.0 * S],
+                bmax: [15.9875 * S, 16.0 * S, 16.0 * S],
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces: desk_faces,
+            };
+
+            // MC blockstate `lectern.json`: north=0°, east=90° CW, south=180°, west=270° CW
+            let y_ccw = match facing {
+                3 => -90.0f32, // east
+                1 => 180.0f32, // south
+                2 => 90.0f32,  // west
+                _ => 0.0f32,   // north
+            };
+            let ry = rot_y(y_ccw);
+            let desk_r = mat3_mul(ry, rot_x(-22.5));
+            let boxes = if y_ccw != 0.0 {
+                vec![
+                    apply_center_rot(base_box, ry),
+                    apply_center_rot(post_box, ry),
+                    apply_center_rot(desk_box, desk_r),
+                ]
+            } else {
+                vec![base_box, post_box, apply_center_rot(desk_box, rot_x(-22.5))]
+            };
+            Some(Arc::new(BakedBlockModel {
+                boxes,
+                casts_shadow: true,
+                is_opaque_full_cube: false,
+            }))
+        }
+        BlockShape::FlowerPot { potted } => {
+            // Exact Mojang 5-element hollow `models/block/flower_pot.json` (4 solid 1px rim walls + inner dirt cube!)
+            let mk_pot_wall = |bmin: [f32; 3],
+                               bmax: [f32; 3],
+                               up_uv: [f32; 4],
+                               dn_uv: [f32; 4],
+                               n_uv: [f32; 4],
+                               s_uv: [f32; 4],
+                               ew_uv: Option<[f32; 4]>|
+             -> BakedBox {
+                let mut faces = [BakedFace::default(); 6];
+                faces[FACE_UP] = mk_face(up_uv);
+                faces[FACE_DOWN] = mk_face(dn_uv);
+                faces[FACE_NORTH] = mk_face(n_uv);
+                faces[FACE_SOUTH] = mk_face(s_uv);
+                if let Some(ew) = ew_uv {
+                    faces[FACE_WEST] = mk_face(ew);
+                    faces[FACE_EAST] = mk_face(ew);
+                }
+                BakedBox {
+                    bmin: [bmin[0] * S, bmin[1] * S, bmin[2] * S],
+                    bmax: [bmax[0] * S, bmax[1] * S, bmax[2] * S],
+                    has_rot: false,
+                    rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    trans: [0.0, 0.0, 0.0],
+                    faces,
+                }
+            };
+            let mut boxes = Vec::with_capacity(if potted { 7 } else { 5 });
+            // West wall [5,0,5]..[6,6,11]
+            boxes.push(mk_pot_wall(
+                [5.0, 0.0, 5.0],
+                [6.0, 6.0, 11.0],
+                [5.0, 5.0, 6.0, 11.0],
+                [5.0, 5.0, 6.0, 11.0],
+                [10.0, 10.0, 11.0, 16.0],
+                [5.0, 10.0, 6.0, 16.0],
+                Some([5.0, 10.0, 11.0, 16.0]),
+            ));
+            // East wall [10,0,5]..[11,6,11]
+            boxes.push(mk_pot_wall(
+                [10.0, 0.0, 5.0],
+                [11.0, 6.0, 11.0],
+                [10.0, 5.0, 11.0, 11.0],
+                [10.0, 5.0, 11.0, 11.0],
+                [5.0, 10.0, 6.0, 16.0],
+                [10.0, 10.0, 11.0, 16.0],
+                Some([5.0, 10.0, 11.0, 16.0]),
+            ));
+            // North wall [6,0,5]..[10,6,6]
+            boxes.push(mk_pot_wall(
+                [6.0, 0.0, 5.0],
+                [10.0, 6.0, 6.0],
+                [6.0, 5.0, 10.0, 6.0],
+                [6.0, 10.0, 10.0, 11.0],
+                [6.0, 10.0, 10.0, 16.0],
+                [6.0, 10.0, 10.0, 16.0],
+                None,
+            ));
+            // South wall [6,0,10]..[10,6,11]
+            boxes.push(mk_pot_wall(
+                [6.0, 0.0, 10.0],
+                [10.0, 6.0, 11.0],
+                [6.0, 10.0, 10.0, 11.0],
+                [6.0, 5.0, 10.0, 6.0],
+                [6.0, 10.0, 10.0, 16.0],
+                [6.0, 10.0, 10.0, 16.0],
+                None,
+            ));
+            // Inner dirt fill [6,0,6]..[10,4,10] (real dirt top + terracotta bottom)
+            let mut dirt_faces = [BakedFace::default(); 6];
+            dirt_faces[FACE_UP] = mk_face_tile(dirt_tile, [6.0, 6.0, 10.0, 10.0]);
+            dirt_faces[FACE_DOWN] = mk_face([6.0, 12.0, 10.0, 16.0]);
+            boxes.push(BakedBox {
+                bmin: [6.0 * S, 0.0, 6.0 * S],
+                bmax: [10.0 * S, 4.0 * S, 10.0 * S],
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces: dirt_faces,
+            });
+            // Optional crossed potted plant sitting inside the soil (`potted_*`)
+            if potted && let Some((ptile, ptint)) = potted_plant_tile {
+                let mut pf = mk_face_tile(ptile, [0.0, 0.0, 16.0, 16.0]);
+                pf.tint = ptint;
+                let mut pfaces = [BakedFace::default(); 6];
+                pfaces[FACE_SOUTH] = pf;
+                pfaces[FACE_NORTH] = pf;
+                let sprig = BakedBox {
+                    bmin: [2.6 * S, 4.0 * S, 7.96 * S],
+                    bmax: [13.4 * S, 16.0 * S, 8.04 * S],
+                    has_rot: false,
+                    rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    trans: [0.0, 0.0, 0.0],
+                    faces: pfaces,
+                };
+                boxes.push(apply_center_rot(sprig.clone(), rot_y(45.0)));
+                boxes.push(apply_center_rot(sprig, rot_y(-45.0)));
+            }
+            Some(Arc::new(BakedBlockModel {
+                boxes,
+                casts_shadow: true,
+                is_opaque_full_cube: false,
+            }))
+        }
+        BlockShape::Door { facing, open } => {
+            // Exact Mojang `door_{top,bottom}_{left,right}[_open].json` + `iron_door.json` blockstate rotations!
+            let is_upper = matches!(extract_prop(full_spec, "half"), Some("upper"));
+            let is_right = matches!(extract_prop(full_spec, "hinge"), Some("right"));
+            let dtile = if is_upper { top_tile } else { bottom_tile };
+
+            let mut faces = [BakedFace::default(); 6];
+            let flip_face = is_right ^ open;
+            faces[FACE_WEST] = mk_face_tile(
+                dtile,
+                if flip_face {
+                    [16.0, 0.0, 0.0, 16.0]
+                } else {
+                    [0.0, 0.0, 16.0, 16.0]
+                },
+            );
+            faces[FACE_EAST] = mk_face_tile(
+                dtile,
+                if flip_face {
+                    [0.0, 0.0, 16.0, 16.0]
+                } else {
+                    [16.0, 0.0, 0.0, 16.0]
+                },
+            );
+            let (n_uv, s_uv) = if !open {
+                ([3.0, 0.0, 0.0, 16.0], [0.0, 0.0, 3.0, 16.0])
+            } else if !is_right {
+                ([0.0, 0.0, 3.0, 16.0], [0.0, 0.0, 3.0, 16.0])
+            } else {
+                ([3.0, 0.0, 0.0, 16.0], [3.0, 0.0, 0.0, 16.0])
+            };
+            faces[FACE_NORTH] = mk_face_tile(dtile, n_uv);
+            faces[FACE_SOUTH] = mk_face_tile(dtile, s_uv);
+            if is_upper {
+                let mut up_f = mk_face_tile(
+                    dtile,
+                    if is_right {
+                        [0.0, 0.0, 16.0, 3.0]
+                    } else {
+                        [0.0, 3.0, 16.0, 0.0]
+                    },
+                );
+                up_f.uv_rot = if flip_face { 3 } else { 1 };
+                faces[FACE_UP] = up_f;
+            } else {
+                let mut dn_f = mk_face_tile(
+                    dtile,
+                    if is_right {
+                        [0.0, 13.0, 16.0, 16.0]
+                    } else {
+                        [0.0, 16.0, 16.0, 13.0]
+                    },
+                );
+                dn_f.uv_rot = if flip_face { 3 } else { 1 };
+                faces[FACE_DOWN] = dn_f;
+            }
+
+            let base_y_cw: i32 = match facing {
+                3 => 0,   // east
+                1 => 90,  // south
+                2 => 180, // west
+                _ => 270, // north
+            };
+            let y_cw = if !open {
+                base_y_cw
+            } else if is_right {
+                (base_y_cw + 270) % 360
+            } else {
+                (base_y_cw + 90) % 360
+            };
+            let mut door_box = BakedBox {
+                bmin: [0.0, 0.0, 0.0],
+                bmax: [3.0 * S, 16.0 * S, 16.0 * S],
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces,
+            };
+            if y_cw != 0 {
+                door_box = apply_center_rot(door_box, rot_y(-(y_cw as f32)));
+            }
+            Some(Arc::new(BakedBlockModel {
+                boxes: vec![door_box],
+                casts_shadow: true,
+                is_opaque_full_cube: false,
+            }))
+        }
         BlockShape::WallFlat { facing } => {
             // Authentic Mojang zero-edge-cap double-sided plane at 15.2/16 (ladder, vine, glow_lichen)!
             // ONLY front + back faces are present (zero top/bottom/side bars, zero 2px double-rung shadow box!).
@@ -599,18 +883,114 @@ pub(super) fn build_vanilla_baked_model(
                 }));
             }
 
-            if base == "flower_pot" {
-                // Authentic 6x6x6 Mojang flower pot using exact tile pixels [5,10,11,16] exterior & [5,5,11,11] top rim
-                let boxes = vec![mk_box(
-                    [5.0, 0.0, 5.0],
-                    [11.0, 6.0, 11.0],
-                    [5.0, 10.0, 11.0, 16.0],
-                    [5.0, 5.0, 11.0, 11.0],
-                    [5.0, 10.0, 11.0, 16.0],
-                )];
+            if base == "azalea" || base == "flowering_azalea" {
+                // Exact Mojang `models/block/template_azalea.json`:
+                // Top foliage cap + 4 hanging side foliage curtains (y=5..16) + crossed woody stem (`azalea_plant`)!
+                let mut boxes = Vec::with_capacity(7);
+                let mut top_faces = [BakedFace::default(); 6];
+                top_faces[FACE_UP] = mk_face_tile(top_tile, [0.0, 0.0, 16.0, 16.0]);
+                top_faces[FACE_DOWN] = mk_face_tile(top_tile, [0.0, 16.0, 16.0, 0.0]);
+                boxes.push(BakedBox {
+                    bmin: [0.0, 15.96 * S, 0.0],
+                    bmax: [16.0 * S, 16.0 * S, 16.0 * S],
+                    has_rot: false,
+                    rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    trans: [0.0, 0.0, 0.0],
+                    faces: top_faces,
+                });
+                let mk_curtain = |bmin: [f32; 3], bmax: [f32; 3], f_out: usize, f_in: usize| {
+                    let mut faces = [BakedFace::default(); 6];
+                    faces[f_out] = mk_face_tile(tile, [0.0, 0.0, 16.0, 11.0]);
+                    faces[f_in] = mk_face_tile(tile, [16.0, 0.0, 0.0, 11.0]);
+                    BakedBox {
+                        bmin: [bmin[0] * S, bmin[1] * S, bmin[2] * S],
+                        bmax: [bmax[0] * S, bmax[1] * S, bmax[2] * S],
+                        has_rot: false,
+                        rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                        trans: [0.0, 0.0, 0.0],
+                        faces,
+                    }
+                };
+                boxes.push(mk_curtain(
+                    [0.0, 5.0, 0.0],
+                    [16.0, 16.0, 0.04],
+                    FACE_NORTH,
+                    FACE_SOUTH,
+                ));
+                boxes.push(mk_curtain(
+                    [0.0, 5.0, 15.96],
+                    [16.0, 16.0, 16.0],
+                    FACE_SOUTH,
+                    FACE_NORTH,
+                ));
+                boxes.push(mk_curtain(
+                    [0.0, 5.0, 0.0],
+                    [0.04, 16.0, 16.0],
+                    FACE_WEST,
+                    FACE_EAST,
+                ));
+                boxes.push(mk_curtain(
+                    [15.96, 5.0, 0.0],
+                    [16.0, 16.0, 16.0],
+                    FACE_EAST,
+                    FACE_WEST,
+                ));
+                let mut stem_faces = [BakedFace::default(); 6];
+                let sf = mk_face_tile(bottom_tile, [0.0, 0.0, 16.0, 16.0]);
+                stem_faces[FACE_SOUTH] = sf;
+                stem_faces[FACE_NORTH] = sf;
+                let stem_plane = BakedBox {
+                    bmin: [0.1 * S, 0.0, 7.96 * S],
+                    bmax: [15.9 * S, 15.9 * S, 8.04 * S],
+                    has_rot: false,
+                    rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    trans: [0.0, 0.0, 0.0],
+                    faces: stem_faces,
+                };
+                boxes.push(apply_center_rot(stem_plane.clone(), rot_y(45.0)));
+                boxes.push(apply_center_rot(stem_plane, rot_y(-45.0)));
                 return Some(Arc::new(BakedBlockModel {
                     boxes,
                     casts_shadow: true,
+                    is_opaque_full_cube: false,
+                }));
+            }
+
+            if base == "honey_block" {
+                // Exact Mojang `models/block/honey_block.json`:
+                // 1) Translucent outer shell [0,0,0]..[16,16,16] (`honey_block_bottom` + cullface on all 6 faces)
+                // 2) Suspended inner golden core [1,1,1]..[15,15,15] (`honey_block_top`/`side`/`bottom`)
+                let mut outer_faces = [BakedFace::default(); 6];
+                for (fidx, slot) in outer_faces.iter_mut().enumerate() {
+                    let mut f = mk_face_tile(bottom_tile, [0.0, 0.0, 16.0, 16.0]);
+                    f.cullface = fidx as u8;
+                    *slot = f;
+                }
+                let outer = BakedBox {
+                    bmin: [0.0, 0.0, 0.0],
+                    bmax: [1.0, 1.0, 1.0],
+                    has_rot: false,
+                    rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    trans: [0.0, 0.0, 0.0],
+                    faces: outer_faces,
+                };
+                let mut inner_faces = [BakedFace::default(); 6];
+                inner_faces[FACE_UP] = mk_face_tile(top_tile, [1.0, 1.0, 15.0, 15.0]);
+                inner_faces[FACE_DOWN] = mk_face_tile(bottom_tile, [1.0, 1.0, 15.0, 15.0]);
+                for &fidx in &[FACE_EAST, FACE_WEST, FACE_SOUTH, FACE_NORTH] {
+                    inner_faces[fidx] = mk_face_tile(tile, [1.0, 1.0, 15.0, 15.0]);
+                }
+                let inner = BakedBox {
+                    bmin: [1.0 * S, 1.0 * S, 1.0 * S],
+                    bmax: [15.0 * S, 15.0 * S, 15.0 * S],
+                    has_rot: false,
+                    rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    trans: [0.0, 0.0, 0.0],
+                    faces: inner_faces,
+                };
+                return Some(Arc::new(BakedBlockModel {
+                    boxes: vec![outer, inner],
+                    casts_shadow: false,
                     is_opaque_full_cube: false,
                 }));
             }

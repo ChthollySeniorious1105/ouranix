@@ -461,6 +461,32 @@ fn face_texture_candidates(block: &str) -> (Vec<String>, Vec<String>, Vec<String
             side.push(stem.clone());
             bot.push(stem);
         }
+        "lectern" => {
+            top.push("lectern_top".into());
+            side.push("lectern_front".into());
+            bot.push("lectern_base".into());
+        }
+        "azalea" => {
+            top.push("azalea_top".into());
+            side.push("azalea_side".into());
+            bot.push("azalea_plant".into());
+        }
+        "flowering_azalea" => {
+            top.push("flowering_azalea_top".into());
+            side.push("flowering_azalea_side".into());
+            bot.push("azalea_plant".into());
+        }
+        "honey_block" => {
+            top.push("honey_block_top".into());
+            side.push("honey_block_side".into());
+            bot.push("honey_block_bottom".into());
+        }
+        _ if block.ends_with("_door") => {
+            let stem = block.strip_prefix("waxed_").unwrap_or(block);
+            top.push(format!("{}_top", stem));
+            side.push(format!("{}_top", stem));
+            bot.push(format!("{}_bottom", stem));
+        }
         _ if block.ends_with("_wood") => {
             let log = block.replace("_wood", "_log");
             top.push(log.clone());
@@ -933,6 +959,17 @@ pub fn parse_resource_pack_zip(
             matched_blocks += 1;
             if let Some(rgb) = side_rgb {
                 rgb_overrides.insert(block.clone(), rgb);
+            }
+        }
+    }
+
+    // Also extract auxiliary multi-texture vanilla tiles (e.g. `lectern_sides`) from `atlas_meta.json["extra_tiles"]`
+    for (stem, &tidx) in crate::base_atlas::vanilla_extra_tiles() {
+        if let Some(im) = tex_map.get(stem) {
+            let rgba = resample_tile_rgba(im, target_px);
+            tile_overrides.entry(tidx).or_insert(rgba);
+            if let Some(st) = anim_by_stem.get(stem).cloned() {
+                animated_overrides.entry(tidx).or_insert(st);
             }
         }
     }

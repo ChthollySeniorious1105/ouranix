@@ -398,13 +398,12 @@ pub fn build_glb_bytes(
                                     }
                                     let (raw_pts, sts) =
                                         crate::mod_models::box_face_corners(fidx, b.bmin, b.bmax);
+                                    let raw_nrm =
+                                        crate::mod_models::box_face_normal(fidx, b.bmin, b.bmax);
                                     let nrm = if b.has_rot {
-                                        crate::mod_models::mat3_vec(
-                                            b.rot,
-                                            crate::mod_models::face_normal(fidx),
-                                        )
+                                        crate::mod_models::mat3_vec(b.rot, raw_nrm)
                                     } else {
-                                        crate::mod_models::face_normal(fidx)
+                                        raw_nrm
                                     };
                                     let mut corners = [[0.0f32; 3]; 4];
                                     let mut uvs = [[0.0f32; 2]; 4];

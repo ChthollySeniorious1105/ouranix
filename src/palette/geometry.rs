@@ -354,6 +354,40 @@ pub fn build_sub_boxes_ex(
             out[0] = [0.0625, 0.0, 0.0625, 0.9375, 0.125, 0.9375];
             n = 1;
         }
+        BlockShape::Button {
+            face,
+            facing,
+            powered,
+        } => {
+            let h = if powered { 0.0625 } else { 0.125 };
+            let wide_x = facing == 0 || facing == 1;
+            out[0] = match face {
+                1 => match facing {
+                    // Wall-mounted button attached to opposite wall facing outward
+                    0 => [0.3125, 0.375, 1.0 - h, 0.6875, 0.625, 1.0], // north (-Z) on south wall
+                    1 => [0.3125, 0.375, 0.0, 0.6875, 0.625, h],       // south (+Z) on north wall
+                    2 => [1.0 - h, 0.375, 0.3125, 1.0, 0.625, 0.6875], // west (-X) on east wall
+                    _ => [0.0, 0.375, 0.3125, h, 0.625, 0.6875],       // east (+X) on west wall
+                },
+                2 => {
+                    // Ceiling-mounted button (6x2x4 px)
+                    if wide_x {
+                        [0.3125, 1.0 - h, 0.375, 0.6875, 1.0, 0.625]
+                    } else {
+                        [0.375, 1.0 - h, 0.3125, 0.625, 1.0, 0.6875]
+                    }
+                }
+                _ => {
+                    // Floor-mounted button (6x2x4 px)
+                    if wide_x {
+                        [0.3125, 0.0, 0.375, 0.6875, h, 0.625]
+                    } else {
+                        [0.375, 0.0, 0.3125, 0.625, h, 0.6875]
+                    }
+                }
+            };
+            n = 1;
+        }
         BlockShape::Lantern { hanging } => {
             if hanging {
                 out[0] = [0.3125, 0.0625, 0.3125, 0.6875, 0.50, 0.6875];

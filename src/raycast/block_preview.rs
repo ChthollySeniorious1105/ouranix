@@ -48,6 +48,7 @@ pub(super) fn block_shape_label(shape: BlockShape) -> &'static str {
         BlockShape::Bed => "bed",
         BlockShape::WallFlat { .. } => "wall_flat",
         BlockShape::PressurePlate => "pressure_plate",
+        BlockShape::Button { .. } => "button",
         BlockShape::Banner { .. } => "banner",
         BlockShape::Campfire => "campfire",
         BlockShape::FlowerPot { .. } => "flower_pot",
@@ -96,8 +97,8 @@ pub(super) fn intersect_aabb_both(
     let mut ex_ax = 1u8;
     let mut ex_sg = -1i8;
     for a in 0..3 {
-        let mut mn = bmin[a];
-        let mut mx = bmax[a];
+        let mut mn = bmin[a].min(bmax[a]);
+        let mut mx = bmin[a].max(bmax[a]);
         if mx - mn < 0.004 {
             mn -= 0.002;
             mx += 0.002;
@@ -238,11 +239,20 @@ pub(super) fn eval_single_block_ray(
             else {
                 continue;
             };
+            let axis_flip = [
+                if b.bmin[0] > b.bmax[0] { -1i8 } else { 1i8 },
+                if b.bmin[1] > b.bmax[1] { -1i8 } else { 1i8 },
+                if b.bmin[2] > b.bmax[2] { -1i8 } else { 1i8 },
+            ];
+            let inverted = crate::mod_models::is_box_inverted(b.bmin, b.bmax);
             for (tc, ax, sg, is_back) in [(t_en, en_ax, en_sg, false), (t_ex, ex_ax, ex_sg, true)] {
+                if inverted && !is_back {
+                    continue;
+                }
                 if tc < 0.0 {
                     continue;
                 }
-                let fidx = face_from_axis_sign(ax, sg);
+                let fidx = face_from_axis_sign(ax, sg * axis_flip[ax as usize]);
                 let bf = b.faces[fidx];
                 if !bf.present {
                     continue;
@@ -271,8 +281,8 @@ pub(super) fn eval_single_block_ray(
                         alpha *= 0.35;
                     }
                 }
-                let mut n_l = crate::mod_models::face_normal(fidx);
-                if is_back {
+                let mut n_l = crate::mod_models::box_face_normal(fidx, b.bmin, b.bmax);
+                if is_back && !inverted {
                     n_l = [-n_l[0], -n_l[1], -n_l[2]];
                 }
                 let n_w = if b.has_rot {

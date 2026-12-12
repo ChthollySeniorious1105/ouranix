@@ -578,3 +578,233 @@ fn leaves_and_cutout_cubes_do_not_occlude_neighbors() {
         "tile_has_cutout_alpha must detect alpha < 245 pixels from live/custom atlases"
     );
 }
+
+#[test]
+fn test_vanilla_lectern_flower_pot_azalea_button_iron_door_and_honey_block() {
+    use crate::mesher::mesh_chunk_binary;
+    use crate::world::World;
+
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut pal = Palette::load_with_auto_mc_jar(&assets, false);
+
+    // 1. Lectern: authentic 3-element Mojang geometry with -22.5° rotated reading desk & dedicated tiles (NOT oak_planks!)
+    let oak_planks_id = pal.get_or_insert("oak_planks");
+    let oak_tile = pal.vis(oak_planks_id).side_tile;
+    let lec_n = pal.get_or_insert("lectern[facing=north]");
+    let lec_e = pal.get_or_insert("lectern[facing=east]");
+    assert_ne!(
+        pal.vis(lec_n).top_tile,
+        oak_tile,
+        "lectern must use dedicated lectern_top tile instead of oak_planks"
+    );
+    assert_ne!(
+        pal.vis(lec_n).side_tile,
+        oak_tile,
+        "lectern must use dedicated lectern_front tile instead of oak_planks"
+    );
+    let lec_bm = pal
+        .vis(lec_n)
+        .baked_model
+        .as_ref()
+        .expect("lectern must have authentic 3D baked_model");
+    assert_eq!(
+        lec_bm.boxes.len(),
+        3,
+        "lectern has base + post + sloped desk"
+    );
+    assert!(
+        lec_bm.boxes[2].has_rot,
+        "lectern reading desk must have -22.5° X slope rotation"
+    );
+    let desk_up_n = crate::mod_models::mat3_vec(lec_bm.boxes[2].rot, [0.0, 1.0, 0.0]);
+    assert!(
+        desk_up_n[1] > 0.85 && desk_up_n[1] < 0.96 && desk_up_n[2].abs() > 0.30,
+        "lectern reading desk must tilt ~22.5°, got normal {:?}",
+        desk_up_n
+    );
+    assert!(
+        pal.vis(lec_e).baked_model.as_ref().unwrap().boxes[0].has_rot,
+        "lectern[facing=east] must rotate base/post/desk by 90°"
+    );
+
+    // 2. Flower pot & potted plants: authentic 5-element hollow pot walls + inner dirt cube (zero hollow-hole culling!)
+    let dirt_id = pal.get_or_insert("dirt");
+    let dirt_tile = pal.vis(dirt_id).side_tile;
+    let pot_id = pal.get_or_insert("flower_pot");
+    let pot_bm = pal
+        .vis(pot_id)
+        .baked_model
+        .as_ref()
+        .expect("flower_pot must use 5-box hollow baked_model");
+    assert_eq!(
+        pot_bm.boxes.len(),
+        5,
+        "flower_pot must have 4 rim walls + 1 inner dirt cube"
+    );
+    assert_eq!(
+        pot_bm.boxes[4].faces[crate::mod_models::FACE_UP].tile,
+        dirt_tile,
+        "flower_pot interior must show dirt texture"
+    );
+    let potted_id = pal.get_or_insert("potted_poppy");
+    assert_eq!(
+        pal.vis(potted_id).baked_model.as_ref().unwrap().boxes.len(),
+        7,
+        "potted_poppy must include 5 pot elements + 2 crossed plant planes"
+    );
+
+    // 3. Azalea & Flowering Azalea: bush model with hanging foliage skirt + stem (NOT full-cube azalea_leaves!)
+    let leaves_id = pal.get_or_insert("azalea_leaves");
+    for az in ["azalea", "flowering_azalea"] {
+        let aid = pal.get_or_insert(az);
+        let av = pal.vis(aid);
+        assert!(
+            !av.is_full_cube && !av.transparent,
+            "{} must be non-full-cube cutout bush",
+            az
+        );
+        assert_ne!(
+            av.top_tile,
+            pal.vis(leaves_id).top_tile,
+            "{} must NOT reuse full-cube azalea_leaves tile",
+            az
+        );
+        assert!(is_vanilla_non_cube_baked_model(az));
+        let abm = av
+            .baked_model
+            .as_ref()
+            .expect("azalea must have template_azalea baked_model");
+        assert_eq!(
+            abm.boxes.len(),
+            7,
+            "{} must have top cap + 4 hanging curtains + 2 crossed stems",
+            az
+        );
+    }
+
+    // 4. Buttons: dedicated small 6x2x4 (unpowered) / 6x1x4 (powered) Button shape (NOT huge 14x14 PressurePlate!)
+    let btn_floor = pal.get_or_insert("stone_button[face=floor,facing=north,powered=false]");
+    let btn_wall = pal.get_or_insert("oak_button[face=wall,facing=east,powered=true]");
+    let btn_ceil = pal.get_or_insert("stone_button[face=ceiling,facing=west,powered=false]");
+    assert_eq!(
+        pal.vis(btn_floor).shape,
+        BlockShape::Button {
+            face: 0,
+            facing: 0,
+            powered: false
+        }
+    );
+    let (fb, fn_cnt) = build_sub_boxes(pal.vis(btn_floor).shape, false, false, false, false);
+    assert_eq!(fn_cnt, 1);
+    assert!((fb[0][3] - fb[0][0] - 6.0 / 16.0).abs() < 1e-4);
+    assert!((fb[0][4] - fb[0][1] - 2.0 / 16.0).abs() < 1e-4);
+    assert!((fb[0][5] - fb[0][2] - 4.0 / 16.0).abs() < 1e-4);
+    let (wb, wn_cnt) = build_sub_boxes(pal.vis(btn_wall).shape, false, false, false, false);
+    assert_eq!(wn_cnt, 1);
+    assert!((wb[0][3] - wb[0][0] - 1.0 / 16.0).abs() < 1e-4); // powered wall thickness = 1 px on west wall (x=0..1/16)
+    assert!(wb[0][0] <= 1e-4);
+    let (cb, cn_cnt) = build_sub_boxes(pal.vis(btn_ceil).shape, false, false, false, false);
+    assert_eq!(cn_cnt, 1);
+    assert!((cb[0][4] - 1.0).abs() < 1e-4); // flush with ceiling y=1.0
+
+    // 5. Iron Door & Wood Doors: dedicated top (cutout window!) & bottom tiles + authentic left/right/open geometry!
+    let iron_blk_id = pal.get_or_insert("iron_block");
+    let iron_blk_tile = pal.vis(iron_blk_id).side_tile;
+    let id_up = pal.get_or_insert("iron_door[facing=east,half=upper,hinge=left,open=false]");
+    let id_lo = pal.get_or_insert("iron_door[facing=east,half=lower,hinge=left,open=false]");
+    let id_open_l = pal.get_or_insert("iron_door[facing=east,half=upper,hinge=left,open=true]");
+    let id_open_r = pal.get_or_insert("iron_door[facing=east,half=upper,hinge=right,open=true]");
+    assert_ne!(
+        pal.vis(id_up).top_tile,
+        iron_blk_tile,
+        "iron_door must NOT fall back to solid iron_block"
+    );
+    assert_ne!(
+        pal.vis(id_up).top_tile,
+        pal.vis(id_lo).bottom_tile,
+        "iron_door upper and lower halves must have distinct top/bottom tiles"
+    );
+    assert!(
+        pal.tile_has_cutout_alpha(pal.vis(id_up).top_tile),
+        "iron_door_top procedural/JAR tile must have alpha-cutout window pixels"
+    );
+    let bm_up = pal.vis(id_up).baked_model.as_ref().unwrap();
+    let bm_lo = pal.vis(id_lo).baked_model.as_ref().unwrap();
+    assert_eq!(
+        bm_up.boxes[0].faces[crate::mod_models::FACE_EAST].tile,
+        pal.vis(id_up).top_tile
+    );
+    assert!(bm_up.boxes[0].faces[crate::mod_models::FACE_UP].present);
+    assert!(!bm_up.boxes[0].faces[crate::mod_models::FACE_DOWN].present);
+    assert_eq!(
+        bm_lo.boxes[0].faces[crate::mod_models::FACE_EAST].tile,
+        pal.vis(id_lo).bottom_tile
+    );
+    assert!(bm_lo.boxes[0].faces[crate::mod_models::FACE_DOWN].present);
+    assert!(!bm_lo.boxes[0].faces[crate::mod_models::FACE_UP].present);
+    // Open left vs open right must swing to opposite sides (+90° vs -90°)!
+    let nl = crate::mod_models::mat3_vec(
+        pal.vis(id_open_l).baked_model.as_ref().unwrap().boxes[0].rot,
+        [1.0, 0.0, 0.0],
+    );
+    let nr = crate::mod_models::mat3_vec(
+        pal.vis(id_open_r).baked_model.as_ref().unwrap().boxes[0].rot,
+        [1.0, 0.0, 0.0],
+    );
+    assert!(
+        (nl[2] + nr[2]).abs() < 1e-4 && nl[2].abs() > 0.9,
+        "open left/right hinges must swing to opposite walls: {:?} vs {:?}",
+        nl,
+        nr
+    );
+
+    // 6. Honey Block: translucent 2-box model (outer shell + inner core), NOT opaque honeycomb_block!
+    let comb_id = pal.get_or_insert("honeycomb_block");
+    let comb_tile = pal.vis(comb_id).side_tile;
+    let honey_id = pal.get_or_insert("honey_block");
+    let hv = pal.vis(honey_id);
+    assert_ne!(
+        hv.side_tile, comb_tile,
+        "honey_block must NOT fall back to honeycomb_block"
+    );
+    assert!(
+        hv.transparent,
+        "honey_block must render in translucent pass"
+    );
+    assert!(!hv.is_full_cube, "honey_block must NOT occlude neighbors");
+    let hbm = hv
+        .baked_model
+        .as_ref()
+        .expect("honey_block must have 2-box outer shell + inner core model");
+    assert_eq!(hbm.boxes.len(), 2);
+    assert_eq!(
+        hbm.boxes[0].faces[crate::mod_models::FACE_EAST].cullface,
+        crate::mod_models::FACE_EAST as u8
+    );
+    assert_eq!(
+        hbm.boxes[1].faces[crate::mod_models::FACE_EAST].cullface,
+        255
+    );
+
+    // Verify adjacent honey blocks cull their shared outer shell seam while keeping both inner cores!
+    let mut w_one = World::new(&assets);
+    let h1 = w_one.palette.get_or_insert("honey_block");
+    w_one.set_id(2, 64, 2, h1);
+    let m1 = mesh_chunk_binary(&w_one, 0, 0);
+    let tr1 = u32::from_le_bytes([m1[20], m1[21], m1[22], m1[23]]);
+    assert_eq!(
+        tr1, 72,
+        "single honey_block has 12 faces x 6 verts = 72 translucent verts"
+    );
+
+    let mut w_two = World::new(&assets);
+    let h2 = w_two.palette.get_or_insert("honey_block");
+    w_two.set_id(2, 64, 2, h2);
+    w_two.set_id(3, 64, 2, h2);
+    let m2 = mesh_chunk_binary(&w_two, 0, 0);
+    let tr2 = u32::from_le_bytes([m2[20], m2[21], m2[22], m2[23]]);
+    assert_eq!(
+        tr2, 132,
+        "two adjacent honey_blocks must cull 2 shared outer shell faces (144 - 12 = 132 verts)"
+    );
+}

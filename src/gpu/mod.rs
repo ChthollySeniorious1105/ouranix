@@ -325,6 +325,15 @@ fn encode_shape_u32(shape: BlockShape) -> u32 {
         BlockShape::Bed => 17,
         BlockShape::WallFlat { facing } => 18 | (((facing as u32) & 3) << 8),
         BlockShape::PressurePlate => 19,
+        BlockShape::Button {
+            face,
+            facing,
+            powered,
+        } => {
+            33 | (((facing as u32) & 3) << 8)
+                | (((face as u32) & 3) << 10)
+                | (if powered { 1 << 12 } else { 0 })
+        }
         BlockShape::FenceGate { facing, open } => {
             20 | (((facing as u32) & 3) << 8) | (if open { 1 << 11 } else { 0 })
         }

@@ -186,8 +186,12 @@ pub fn face_normal(face_idx: usize) -> [f32; 3] {
 
 /// Exact default MC UV `[u0, v0, u1, v1]` in `[0..1]` when JSON omits `"uv"` on a face.
 pub fn default_face_uv(face_idx: usize, from: [f32; 3], to: [f32; 3]) -> [f32; 4] {
-    let [x0, y0, z0] = from;
-    let [x1, y1, z1] = to;
+    let x0 = from[0].min(to[0]);
+    let y0 = from[1].min(to[1]);
+    let z0 = from[2].min(to[2]);
+    let x1 = from[0].max(to[0]);
+    let y1 = from[1].max(to[1]);
+    let z1 = from[2].max(to[2]);
     match face_idx {
         FACE_UP => [x0, z0, x1, z1],
         FACE_DOWN => [x0, 1.0 - z1, x1, 1.0 - z0],
@@ -196,6 +200,31 @@ pub fn default_face_uv(face_idx: usize, from: [f32; 3], to: [f32; 3]) -> [f32; 4
         FACE_SOUTH => [x0, 1.0 - y1, x1, 1.0 - y0],
         _ => [1.0 - x1, 1.0 - y1, 1.0 - x0, 1.0 - y0], // FACE_NORTH
     }
+}
+
+/// True when an element has an odd number of inverted axes (`bmin[a] > bmax[a]`),
+/// which Minecraft / Blockbench models use for inward-facing hollow interiors (e.g. lampshades, recessed CRT bezels).
+#[inline]
+pub fn is_box_inverted(bmin: [f32; 3], bmax: [f32; 3]) -> bool {
+    let fx = bmin[0] > bmax[0];
+    let fy = bmin[1] > bmax[1];
+    let fz = bmin[2] > bmax[2];
+    fx ^ fy ^ fz
+}
+
+/// Exact geometric unit normal of `box_face_corners(face_idx, bmin, bmax)`, accounting for inverted `bmin[a] > bmax[a]` axes.
+#[inline]
+pub fn box_face_normal(face_idx: usize, bmin: [f32; 3], bmax: [f32; 3]) -> [f32; 3] {
+    let sx = if bmax[0] < bmin[0] { -1.0 } else { 1.0 };
+    let sy = if bmax[1] < bmin[1] { -1.0 } else { 1.0 };
+    let sz = if bmax[2] < bmin[2] { -1.0 } else { 1.0 };
+    let flip = match face_idx {
+        FACE_UP | FACE_DOWN => sx * sz,
+        FACE_EAST | FACE_WEST => sy * sz,
+        _ => sx * sy,
+    };
+    let n = face_normal(face_idx);
+    [n[0] * flip, n[1] * flip, n[2] * flip]
 }
 
 /// Apply face texture rotation (`0..3` -> 0°/90°/180°/270° CW) to normalized face coordinates `(s, t) in [0,1]^2`

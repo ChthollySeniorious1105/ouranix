@@ -82,9 +82,9 @@ pub struct RegisteredCustomHead {
     pub hat_masks: Option<[u64; 6]>,
 }
 
-const MOD_CACHE_SCHEMA_VERSION: u32 = 2;
-const MOD_CACHE_INDEX_FILE: &str = ".ouranix_mod_cache_v2.json";
-const MOD_CACHE_TILES_FILE: &str = ".ouranix_mod_tiles_v2.bin";
+const MOD_CACHE_SCHEMA_VERSION: u32 = 3;
+const MOD_CACHE_INDEX_FILE: &str = ".ouranix_mod_cache_v3.json";
+const MOD_CACHE_TILES_FILE: &str = ".ouranix_mod_tiles_v3.bin";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct ModJarFingerprint {
@@ -305,23 +305,39 @@ fn analyze_tile_rgba(tile: &[u8; 1024]) -> ([u8; 3], bool, bool) {
     (rgb, has_cutout, has_semi_trans)
 }
 
-/// Crop a sub-UV rectangle `[u_min, v_min, u_max, v_max]` (in `0..1`) out of a high-resolution (`>=32px`) mod PNG
-/// into a crisp 16×16 RGBA tile so furniture/architectural UV sprite sheets stay razor sharp!
-fn crop_hi_res_subtile(
+/// Compute exact clamped source pixel rect `(x0, y0, x1, y1)` for a normalized UV rect `[u_min, v_min, u_max, v_max]`
+/// inside a high-resolution (`>=32px`, possibly non-square like `128x64`) mod texture sheet.
+fn hi_res_subtile_pixel_rect(
     img: &image::RgbaImage,
     u_min: f32,
     v_min: f32,
     u_max: f32,
     v_max: f32,
-) -> Option<([u8; 1024], bool, bool)> {
+) -> Option<(u32, u32, u32, u32)> {
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;
     }
-    let x0 = ((u_min.clamp(0.0, 1.0) * w as f32).floor() as u32).min(w.saturating_sub(1));
-    let y0 = ((v_min.clamp(0.0, 1.0) * h as f32).floor() as u32).min(h.saturating_sub(1));
-    let x1 = ((u_max.clamp(0.0, 1.0) * w as f32).ceil() as u32).clamp(x0 + 1, w);
-    let y1 = ((v_max.clamp(0.0, 1.0) * h as f32).ceil() as u32).clamp(y0 + 1, h);
+    let x0 = ((u_min.clamp(0.0, 1.0) * w as f32 + 1e-3).floor() as u32).min(w.saturating_sub(1));
+    let y0 = ((v_min.clamp(0.0, 1.0) * h as f32 + 1e-3).floor() as u32).min(h.saturating_sub(1));
+    let x1 = ((u_max.clamp(0.0, 1.0) * w as f32 - 1e-3).ceil() as u32).clamp(x0 + 1, w);
+    let y1 = ((v_max.clamp(0.0, 1.0) * h as f32 - 1e-3).ceil() as u32).clamp(y0 + 1, h);
+    Some((x0, y0, x1, y1))
+}
+
+/// Crop an exact pixel rectangle `(x0, y0, x1, y1)` out of a high-resolution (`>=32px`) mod PNG
+/// into a crisp 16×16 RGBA tile so furniture/architectural UV sprite sheets stay razor sharp!
+fn crop_hi_res_subtile_rect(
+    img: &image::RgbaImage,
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+) -> Option<([u8; 1024], bool, bool)> {
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 || x1 <= x0 || y1 <= y0 || x1 > w || y1 > h {
+        return None;
+    }
     let sub = image::imageops::crop_imm(img, x0, y0, x1 - x0, y1 - y0).to_image();
     let resized = if sub.dimensions() == (16, 16) {
         sub

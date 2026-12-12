@@ -447,6 +447,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                         let occ_xn = is_occluder(id_xn);
                         let occ_zp = is_occluder(id_zp);
                         let occ_zn = is_occluder(id_zn);
+                        let nb6 = [id_yp, id_yn, id_xp, id_xn, id_zp, id_zn];
                         let occ6 = [occ_yp, occ_yn, occ_xp, occ_xn, occ_zp, occ_zn];
 
                         if is_pass2_geom {
@@ -478,10 +479,34 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             };
                             if let Some(baked) = live_baked_opt {
                                 let tk = block_tint_kind(&vis.base_name, 1);
-                                let biome_tint_id = biome_tint_code(
-                                    world.biome_name(col.get_biome_local(lx, lz)),
-                                    if tk != 0 { tk } else { 2 },
-                                );
+                                let allow_mod_biome_tint =
+                                    vis.full_spec.starts_with("minecraft:") || tk != 0 || {
+                                        let bn = vis.base_name.as_str();
+                                        bn.contains("leaves")
+                                            || bn.contains("leaf")
+                                            || bn.contains("grass")
+                                            || bn.contains("fern")
+                                            || bn.contains("bush")
+                                            || bn.contains("hedge")
+                                            || bn.contains("vine")
+                                            || bn.contains("moss")
+                                            || bn.contains("foliage")
+                                            || bn.contains("plant")
+                                            || bn.contains("ivy")
+                                            || bn.contains("clover")
+                                            || bn.contains("lily")
+                                            || bn.contains("lawn")
+                                            || bn.contains("turf")
+                                            || bn.contains("canopy")
+                                    };
+                                let biome_tint_id = if allow_mod_biome_tint {
+                                    biome_tint_code(
+                                        world.biome_name(col.get_biome_local(lx, lz)),
+                                        if tk != 0 { tk } else { 2 },
+                                    )
+                                } else {
+                                    0
+                                };
                                 let is_cross_plant = matches!(vis.shape, BlockShape::CrossPlant);
                                 let no_shadow_bit: u16 =
                                     if !baked.casts_shadow { 32u16 } else { 0u16 };
@@ -491,19 +516,22 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                         if !bf.present {
                                             continue;
                                         }
-                                        if bf.cullface < 6 && occ6[bf.cullface as usize] {
-                                            continue;
+                                        if bf.cullface < 6 {
+                                            let cf = bf.cullface as usize;
+                                            if occ6[cf] || (vis.transparent && nb6[cf] == id) {
+                                                continue;
+                                            }
                                         }
                                         let (raw_pts, sts) = crate::mod_models::box_face_corners(
                                             fidx, b.bmin, b.bmax,
                                         );
+                                        let raw_nrm = crate::mod_models::box_face_normal(
+                                            fidx, b.bmin, b.bmax,
+                                        );
                                         let nrm = if b.has_rot {
-                                            crate::mod_models::mat3_vec(
-                                                b.rot,
-                                                crate::mod_models::face_normal(fidx),
-                                            )
+                                            crate::mod_models::mat3_vec(b.rot, raw_nrm)
                                         } else {
-                                            crate::mod_models::face_normal(fidx)
+                                            raw_nrm
                                         };
                                         let (nrm_id, face_shade) = if is_cross_plant {
                                             // Mojang `block/cross.json` uses `"shade": false` -> uniform crisp plant shading!

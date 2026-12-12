@@ -2874,9 +2874,25 @@ function drawMinimapOverlay() {
     ctx.lineWidth = 1.6;
     ctx.strokeRect(x0, z0, Math.max(4, x1 - x0), Math.max(4, z1 - z0));
   }
-  const [cx, cz] = toPx(controls.target.x, controls.target.z);
+  // Track actual camera XZ position (not OrbitControls look-at target!) + draw subtle heading view cone
+  const [rawCx, rawCz] = toPx(camera.position.x, camera.position.z);
+  const cx = Math.max(5, Math.min(W - 5, rawCx));
+  const cz = Math.max(5, Math.min(H - 5, rawCz));
+  camera.getWorldDirection(_freeLookDir);
+  const hLen = Math.hypot(_freeLookDir.x, _freeLookDir.z);
+  if (hLen > 1e-4) {
+    const ang = Math.atan2(_freeLookDir.z / hLen, _freeLookDir.x / hLen);
+    const spread = 0.45;
+    const radius = 15;
+    ctx.beginPath();
+    ctx.moveTo(cx, cz);
+    ctx.arc(cx, cz, radius, ang - spread, ang + spread);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.34)';
+    ctx.fill();
+  }
   ctx.beginPath();
-  ctx.arc(Math.max(4, Math.min(W - 4, cx)), Math.max(4, Math.min(H - 4, cz)), 4.5, 0, Math.PI * 2);
+  ctx.arc(cx, cz, 4.5, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.lineWidth = 2;
@@ -2891,9 +2907,10 @@ function teleportFromMinimap(ev: MouseEvent) {
   const [minX, maxX, minZ, maxZ] = minimapBounds;
   const wx = minX + u * (maxX - minX);
   const wz = minZ + v * (maxZ - minZ);
-  const offset = camera.position.clone().sub(controls.target);
-  controls.target.set(wx, controls.target.y, wz);
-  camera.position.set(wx + offset.x, Math.max(85, camera.position.y), wz + offset.z);
+  const dx = wx - camera.position.x;
+  const dz = wz - camera.position.z;
+  camera.position.set(wx, Math.max(85, camera.position.y), wz);
+  controls.target.set(controls.target.x + dx, controls.target.y, controls.target.z + dz);
   controls.update();
   sendCamPos(true);
   drawMinimapOverlay();

@@ -41,6 +41,12 @@ pub enum BlockShape {
         facing: u8,
     },
     PressurePlate,
+    /// face: 0=floor, 1=wall, 2=ceiling; facing: 0=north, 1=south, 2=west, 3=east
+    Button {
+        face: u8,
+        facing: u8,
+        powered: bool,
+    },
     Lantern {
         hanging: bool,
     },
@@ -294,8 +300,20 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         BlockShape::WallFlat {
             facing: parse_facing(full_spec),
         }
-    } else if base.ends_with("_pressure_plate") || base.ends_with("_button") {
+    } else if base.ends_with("_pressure_plate") {
         BlockShape::PressurePlate
+    } else if base.ends_with("_button") {
+        let face = match extract_prop(full_spec, "face") {
+            Some("wall") => 1,
+            Some("ceiling") => 2,
+            _ => 0,
+        };
+        let powered = matches!(extract_prop(full_spec, "powered"), Some("true"));
+        BlockShape::Button {
+            face,
+            facing: parse_facing(full_spec),
+            powered,
+        }
     } else if base == "lantern"
         || base == "soul_lantern"
         || (base.ends_with("_lantern") && base != "sea_lantern" && base != "jack_o_lantern")
@@ -471,6 +489,8 @@ pub fn is_vanilla_non_cube_baked_model(base: &str) -> bool {
         "brewing_stand"
             | "candle"
             | "flower_pot"
+            | "azalea"
+            | "flowering_azalea"
             | "conduit"
             | "heavy_core"
             | "lever"

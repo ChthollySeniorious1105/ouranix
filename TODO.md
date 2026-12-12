@@ -14,6 +14,26 @@
 
 ---
 
+## 下一阶段原生引擎与工作流升级（Clean-Room 规划）
+
+### P0 · 视觉选块与参考图同机位量化校核
+- [ ] **`ouranix_capture_camera(preset="palette_sheet")` 实时可视化色卡图**：基于 `src/palette/catalog.rs` 与 `src/color_gradient.rs` 现有实时 `atlas_rgba` 及 CIELAB/LCH 指标，运行时直接从用户本地加载的原版 `client.jar` / 资源包 / 模组图集，按「色系 × 明度 × 纹理粗糙度」自动拼出带方块名标签的高清色卡 PNG 返回给视觉模型（仓库保持零 Mojang 版权贴图分发，且原生兼容高清资源包与 Mod）。
+- [ ] **`ouranix_capture_camera(preset="ref_compare")` 同机位叠图 + 锚点防镜像门禁**：复用 `capture_camera` 现有 wgpu/CPU 渲染与 `image` 管线，传入 `reference_path` 与可选锚点 `points`，自动按参考图宽高比对齐渲染并原生输出左右并排图 + 50% 半透明叠图，同时返回各锚点像素偏移（`dx_dy_px`）与横向左右顺序反转告警（`x_order_reversed`），在灰模阶段锁死比例与左右手性。
+
+### P1 · 物理成因做旧、砌筑错缝与玩家游线审图预设
+- [ ] **`src/color_gradient.rs` / `ouranix_replace_blocks` 物理成因做旧与水平错缝短砌筑**：在现有 `paint_gradient_region` 与 `baked_ao` 基础上新增两项确定性能力：
+  - `masonry_coursing`：沿水平砌筑行生成不等长短段、上下错缝，限制 `max_cluster_run` 压低同料大连片并保留连续安静面；
+  - `weathering_causes`：按真实物理成因（墙脚返潮、窗下滴水、檐底阴角、转角磨损）定向成片做旧，取代纯随机 `gradient_jitter` 导致的棋盘麻点与水平条纹感。
+- [ ] **`ouranix_capture_camera` 新增 `walkthrough_3pt` 与 `bay_corner_sample` 审图预设**：
+  - `preset="walkthrough_3pt"`：沿「入口 → 转折 → 内部回望」自动连拍 3 张 `1.62m` 玩家眼高人视图，扭转 Agent 只盯 45° 高空孤岛鸟瞰的惯性；
+  - `preset="bay_corner_sample"`：自动锁定 1 个代表开间（Bay）+ 1 个转角（Corner）的中近景打样视图，支持细化全楼前单变量对照验收。
+
+### 外围低耦合工具与实证资料（不污染引擎与极简 Skill 基线）
+- [ ] **Blender Cycles 建筑摄影桥接脚本（`scripts/render_cycles.py`）**：基于 `src/export_glb.rs` 已导出的 `magFilter/minFilter = 9728`（最近邻锐边）与独立 Opaque / Translucent / Emissive PBR 材质，提供约 200 行无头 Blender Python 脚本（锁定 `Closest` 采样、`filter_width=0.9`、双层玻璃透射/反射内透与日光/暮色双预设），支撑商业级 2560px+ 封面出图，同时不给 Rust 引擎增加额外外部依赖。
+- [ ] **自家实证建筑画面观察与反例卡片**：独立存放于 `docs/` 或 `skills/_shared/`（不塞入 3.24 KB 的 `skills/ouranix_minimal/SKILL.md`，保持极简对照基线纯净），从 `suite_v1` 20 题与实测建造中沉淀 20–30 条带实测数据与反例的远中近视距、留白与游线观察卡片。
+
+---
+
 ## 社区开放贡献目录（长期开放，无需会 Rust 也能参与）
 
 以下 5 个贡献入口与视频归档已建立对应说明、模板与 CI 存在性守卫，欢迎社区直接提 PR：

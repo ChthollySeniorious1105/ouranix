@@ -170,7 +170,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build, install, or audit self-contained Ouranix skill bundles")
     ap.add_argument("--check", action="store_true", help="Verify single-source-of-truth integrity (no duplicate copies)")
     ap.add_argument("--dist", type=Path, help="Output directory for release skill ZIPs")
-    ap.add_argument("--version", default="1.8.1", help="Version tag for ZIP filenames")
+    ap.add_argument("--version", default="1.8.2", help="Version tag for ZIP filenames")
     ap.add_argument("--install", type=Path, help="Install self-contained skill folders into target directory")
     ap.add_argument("--skills", nargs="*", help="Optional subset of skill names for --install")
     args = ap.parse_args()

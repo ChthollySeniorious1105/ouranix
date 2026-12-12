@@ -4,6 +4,23 @@ All notable releases of **Ouranix** are summarized here.
 
 > **Release channel note**: Unstable pre-release archives (`vX.Y.Z-test.N`) are pruned periodically from GitHub Releases to avoid accidental downloads, while stable milestones and version history remain recorded in this file and in git tags.
 
+## v1.8.2 (2026-12-12)
+
+- **Mod 3D Model Engine Fixes (`src/mod_models/`, `src/mods/`, `src/mesher/`, `src/raycast/`, `src/gpu/`)**:
+  - Preserved inverted Blockbench/Minecraft elements (`from[a] > to[a]`) with exact geometric face normals (`box_face_normal`) across WebGL2 OCH2 meshing, CPU/GPU WGSL raytracing, and GLB export, eliminating backface culling on hollow interiors such as `refurbished_furniture:*_lamp` inner shades and recessed CRT screens.
+  - Added support for MrCrayfish `framework:open_model` (`"components": [...]`) and arbitrary element rotation angles, restoring full 3D models for `refurbished_furniture:computer` and other Framework open-model blocks.
+  - Upgraded high-res (`>= 32px`, including non-square `128x64`) sprite-sheet UV cropping to exact pixel rectangles with 16×16 content-hash deduplication and raised sub-tile capacity (`MOD_CACHE_SCHEMA_VERSION = 3`), fixing corrupted/blurry UVs on furniture tables and thin strips; restricted non-foliage mod `tintindex` so lamps/tables are never biome-tinted green.
+- **Authentic Vanilla Block Models & Textures (`assets/atlas_meta.json`, `src/base_atlas.rs`, `src/resource_pack.rs`, `src/palette/`)**:
+  - **Lectern**: Added authentic 3-element Mojang `lectern.json` geometry (base + pedestal + `-22.5°` sloped desk across 4 facings) with dedicated `lectern_top/front/base/sides` tiles (bumping `ATLAS_EXTRACTOR_VERSION` to `v3` for automatic local `client.jar` re-extraction).
+  - **Flower Pot & Potted Plants**: Replaced single-box `flower_pot` with Mojang's 5-element hollow pot walls + inner `dirt` cube (plus crossed plant sprigs for `potted_*`), fixing top-hole backface culling.
+  - **Azalea / Flowering Azalea**: Removed full-cube `azalea_leaves` fallback; added Mojang's `template_azalea.json` hanging foliage skirt (`y=5..16`) + crossed `azalea_plant` stem model and dedicated tiles.
+  - **Buttons**: Split `*_button` out of `PressurePlate` into `BlockShape::Button { face, facing, powered }` with exact `6×2×4` (`6×1×4` powered) floor/wall/ceiling geometry across mesher, CPU raycast, and GPU WGSL.
+  - **Iron Door & All Vanilla Doors**: Allocated dedicated `*_door_top` / `*_door_bottom` tiles for `iron_door` and all 16 other vanilla doors with authentic `half`/`hinge`/`open`/`facing` baked geometry and alpha-cutout upper windows.
+  - **Honey Block**: Removed `honeycomb_block` fallback; added translucent 2-box `honey_block.json` outer shell (with adjacent-honey seam culling) + suspended `14×14×14` inner core.
+- **Studio Minimap & Documentation**:
+  - Updated Studio satellite minimap overlay (`drawMinimapOverlay`) and click-to-teleport (`teleportFromMinimap`) to anchor on `camera.position.x/z` (with a subtle camera heading FOV cone) instead of `controls.target`.
+  - Updated L3 blind evaluation stats across `BENCHMARK.md`, `README*.md`, and `TODO.md` to **203 valid votes** (`12` unique browsers / `13` IP hashes / `20/20` tasks; `DeepSeek Flash 5 : 198 Gemini 4 Neon Xhigh`, `2.5%`, Wilson 95% CI `[1.1%, 5.6%]`, Bradley-Terry `684.6` vs `1315.4 Elo`) and recorded offline BlockLight propagation as an intentional non-goal in `TODO.md`.
+
 ## v1.8.1 (2026-12-12)
 
 - **Native-First Tool Priority Across Skills (`skills/`)**:

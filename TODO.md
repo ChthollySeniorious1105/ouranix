@@ -2,14 +2,14 @@
 
 > 这里记录 Ouranix 尚未完成的高优先级计划、社区贡献入口以及明确不改的边界。历史已落地项详见 [`CHANGELOG.md`](CHANGELOG.md)。
 >
-> 当前基线（`v1.8.1` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`240` 个 `.rs` 源码文件（`>= 100 KB` 文件数为 `0`），`370` 项 Rust Workspace 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测、可编程 Rhai 几何与确定性预算、Studio 一次性令牌人工申诉、`palette_sheet` / `ref_compare` / `walkthrough_3pt` / `bay_corner_sample` / 物理成因做旧与水平错缝砌筑测试；另有 `9` 项 fuzz 测试、`33` 项 Python 评测/盲评/打包单测与 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`；`?profile=full` 仅供 legacy/debug；`?profile=weak` 已下线返回 `410 Gone`，原 14 工具 schema 归档于 `bench/fixtures/weak_profile/`），保留 Pure-TCP `:7861` 脚本/评测通道。
+> 当前基线（`v1.8.2` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`240` 个 `.rs` 源码文件（`>= 100 KB` 文件数为 `0`），`373` 项 Rust Workspace 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测、可编程 Rhai 几何与确定性预算、Studio 一次性令牌人工申诉、`palette_sheet` / `ref_compare` / `walkthrough_3pt` / `bay_corner_sample` / 物理成因做旧与水平错缝砌筑 / 原版与 Mod 3D 模型回归测试；另有 `9` 项 fuzz 测试、`33` 项 Python 评测/盲评/打包单测与 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`；`?profile=full` 仅供 legacy/debug；`?profile=weak` 已下线返回 `410 Gone`，原 14 工具 schema 归档于 `bench/fixtures/weak_profile/`），保留 Pure-TCP `:7861` 脚本/评测通道。
 
 ---
 
 ## 待办事项（评测可信度与外部复跑）
 
 - [ ] **补齐 Token 成本真实遥测（消除 `tokens: uninstrumented`）**：在 `bench/eval_agents.py` 与 `manifest.json` 流程中接入请求/响应 Token 统计，使 `Pure-TCP` 与 `MCP HTTP progressive (15/51)` 的调用回合及真实费用可横向对比。
-- [ ] **持续扩大 `suite_v1` 全量 20 题 L3 外部人类双盲投票样本并归档脱敏 `votes.jsonl`**：20 题一键双盲投票站（[`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)，含一浏览器一票 + IP Hash + 限流 + 40 张统一无水印白天盲评图 `renders_blind/`）已上线并采集首批 **102 票**（`20/20` 题、`6` 独立浏览器 / `7` IP Hash，`DeepSeek Flash 2 : 100 Gemini 4 Neon Xhigh`，详见 [`BENCHMARK.md`](BENCHMARK.md)），后续继续扩充公网样本并将脱敏 `votes.jsonl` 归档合入仓库。
+- [ ] **持续扩大 `suite_v1` 全量 20 题 L3 外部人类双盲投票样本并归档脱敏 `votes.jsonl`**：20 题一键双盲投票站（[`scripts/blind_eval_web.py`](scripts/blind_eval_web.py)，含一浏览器一票 + IP Hash + 限流 + 40 张统一无水印白天盲评图 `renders_blind/`）已上线并累计采集 **203 票**（`20/20` 题、`12` 独立浏览器 / `13` IP Hash，`DeepSeek Flash 5 : 198 Gemini 4 Neon Xhigh`，详见 [`BENCHMARK.md`](BENCHMARK.md)），后续继续扩充公网样本并将脱敏 `votes.jsonl` 归档合入仓库。
 - [ ] **征集至少 2 份外部第三方独立复跑报告合入 `bench/reports/`**：改变目前仅靠作者自跑（`rubric_blind_author_run`）的局面，明确附带复跑命令与失败用例留档。
 
 ---
@@ -39,7 +39,7 @@
 
 ## 明确不做与暂缓边界（Intentional Non-Goals & Deferred Structural Work）
 
-以下五项为**有意为之的架构与产品边界**，请勿作为 Bug 或重构任务提交 PR：
+以下六项为**有意为之的架构与产品边界**，请勿作为 Bug 或重构任务提交 PR：
 
 1. **本地默认无鉴权（不改）**：`ouranix serve` 默认仅绑定 `127.0.0.1` 并强制校验精确回环 `Host` 与同源 `Origin`（防 DNS Rebinding / CSRF），本地桌面免密体验是设计目标，已在 [`docs/SECURITY.md`](docs/SECURITY.md) 明确声明。
 2. **`op_id` 幂等账本保持纯内存态（不改）**：[`src/mcp/mutation.rs`](src/mcp/mutation.rs) 明确声明 `MutationLedger` 非跨重启持久化 WAL；进程重启后由调用方读取最新 `revision` 并带 `expected_revision` 重试，无需引入复杂本地事务日志。
@@ -52,3 +52,6 @@
 5. **不再继续拆上层 Workspace Crate（永远不拆）**：
    - 3 个无环叶 Crate（`crates/ouranix-core`、`crates/ouranix-io`、`crates/ouranix-mcp`）已完成抽离，且全仓单文件已全部压到 `< 100 KB`；
    - 渲染层（`src/raycast/`、`src/mesher/`、`src/gpu/`、`src/studio_render/`）、服务层（`src/server/`、`src/tcp_weak/`）与 CLI 入口（`src/main.rs`）紧密共享 `World`、`Palette`、`ModRegistry` 等核心内存结构，强行继续拆成 `ouranix-render` / `ouranix-server` / `ouranix-cli` 只会制造人为 trait 胶水与跨 crate 维护摩擦，收益为负，永久保留在根 Crate 内部以模块目录治理。
+6. **不做离线方块光照（BlockLight 0–15）传播模拟与室内刷怪暗区检测（不做）**：
+   - Mod 方块的真实发光亮度与开关逻辑（如 `BlockBehaviour.Properties#lightLevel`、红石/电力通断、自定义发光实体与隐形光源）存在于 Minecraft Java 运行时字节码中，静态读取 `blockstates/*.json` 与 `models/*.json` 无法可靠还原，强行启发式估算极易产生大量漏报/误报；
+   - 防刷怪与暗角巡检属于游戏内客户端实时视觉/调试工具范畴（如 Light Overlay / MiniHUD 等客户端 Mod），Ouranix 保持离线体素建造与结构审计边界，不另行维护一套不完整的离线 Minecraft 光照引擎。

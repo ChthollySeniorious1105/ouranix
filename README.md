@@ -15,7 +15,7 @@ Deterministic voxel compilation & programmable Rhai geometry · physical audits,
 [Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
 
 > **Why Deterministic Compilation Instead of 3D Diffusion? (Postmortem: [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before writing Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M). Even 2–3% per-voxel noise breaks stair `facing`/`half` states, roof ridges, and walkable interiors, and clean copyright-safe 3D datasets are hard to come by. The MIT-licensed notes in [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI) explain why Ouranix splits agent planning from deterministic Rust compilation and independent verification.  
-> **Verifier & Benchmark Scope**: Zero-dependency `.litematic` / `.schem` cross-checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) (additionally **MIT-licensed** via [`bench/LICENSE`](bench/LICENSE) so any third-party tool can reuse or fork them without AGPL copyleft; see [`BENCHMARK.md`](BENCHMARK.md)). **Only builds whose SHA-256 matches the official manifest may be called the Ouranix Cross-Checker** (per-release hashes in [`bench/SHA256SUMS.txt`](bench/SHA256SUMS.txt) / [`bench/CROSS_CHECKER_SHA256.json`](bench/CROSS_CHECKER_SHA256.json) with `known-good` / `known-bad` test vectors in [`bench/vectors/`](bench/vectors/README.md); verify with `python bench/checksums.py --verify`). *This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark; L0/L1 runs are author-executed and current L3 blind votes (`102` votes / `6` browsers) are an initial seed batch.*
+> **Verifier & Benchmark Scope**: Zero-dependency `.litematic` / `.schem` cross-checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) (additionally **MIT-licensed** via [`bench/LICENSE`](bench/LICENSE) so any third-party tool can reuse or fork them without AGPL copyleft; see [`BENCHMARK.md`](BENCHMARK.md)). **Only builds whose SHA-256 matches the official manifest may be called the Ouranix Cross-Checker** (per-release hashes in [`bench/SHA256SUMS.txt`](bench/SHA256SUMS.txt) / [`bench/CROSS_CHECKER_SHA256.json`](bench/CROSS_CHECKER_SHA256.json) with `known-good` / `known-bad` test vectors in [`bench/vectors/`](bench/vectors/README.md); verify with `python bench/checksums.py --verify`). *This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark; L0/L1 runs are author-executed and current L3 blind votes (`203` votes / `12` browsers) are an initial seed batch.*
 
 ---
 
@@ -27,9 +27,9 @@ Extract archive → Run ouranix (double-click or ./ouranix) → Run ./ouranix co
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.8.1-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
-- **Linux x64**: Extract `Ouranix-v1.8.1-linux-x64.tar.gz` and run **`./ouranix`**.
-- **macOS Universal**: Extract `Ouranix-v1.8.1-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
+- **Windows x64**: Extract `Ouranix-v1.8.2-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
+- **Linux x64**: Extract `Ouranix-v1.8.2-linux-x64.tar.gz` and run **`./ouranix`**.
+- **macOS Universal**: Extract `Ouranix-v1.8.2-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
 
 Launching `ouranix` with no subcommand starts HTTP `:7860` (`progressive` MCP) + Pure-TCP `:7861` and opens Studio in your browser automatically (pass `--no-browser` or set `OURANIX_NO_BROWSER=1` for headless use; `OURANIX_PORT` / `OURANIX_TCP_PORT` / `--port` / `--no-gpu` work directly without needing `serve`).
 
@@ -88,8 +88,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.8.1
-python scripts/package_release.py --version 1.8.1
+python scripts/build_skills.py --dist release --version 1.8.2
+python scripts/package_release.py --version 1.8.2
 python scripts/test_packaging.py -v
 ```
 

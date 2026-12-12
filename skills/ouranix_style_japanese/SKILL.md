@@ -22,8 +22,8 @@ description: >-
 1. **双模式与按需扩展开关**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权展示实体）：物理接地无误浮空、`replace_blocks` 传 `exclude_gravity=true`、默认不调用 `ouranix_spawn_display_entities`、保障缘侧/参道/和室 `0.6×1.8` 通行。
    - **色彩流艺术模式**（提色彩流/红枫/幽玄/展示实体/海报）：可叠加 CIELAB + `baked_ao`/`directional_light` 烘培光影、分层红枫枝垂樱，并在视觉焦点（注连绳纸垂/暖帘/神额/金鯱鉾）按 `tag` 点缀 `ouranix_spawn_display_entities`。
-   - **按需开关**：未获用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `paint_resource_pack`。
-2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，不臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `oak_wall` / `tatami_block` / `shoji_door` / `thatch_block` / `roof_tile`）：
+   - **四条系统安全红线（禁止 / MUST NOT）**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**放置自定义 `player_head` 或调用 `paint_resource_pack` / `paint_block_texture`、**禁止**在生存模式下调用 `ouranix_spawn_display_entities`；**禁止**模型自行审批 `appeal_audit`（须由用户在 Studio 签发 `approval_token`）。其余艺术表达 100% 自由发挥。
+2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，**禁止（MUST NOT）**臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `oak_wall` / `tatami_block` / `shoji_door` / `thatch_block` / `roof_tile`）：
    - `1.21.11 / 26.3`：`iron_chain`/`copper_chain`/`copper_lantern` + `pale_oak_*`/`tuff_bricks`/`resin_bricks`/`*_shelf`/`copper_bars`；
    - `1.21.1`：`chain`/`lantern` + `tuff_bricks`/`copper_bulb`/`copper_grate`/`short_grass`（`pale_oak`/`resin`/`*_shelf` 改 `birch_*`/`bricks`/`chiseled_bookshelf`）；
    - `1.20.1`：`chain`/`lantern`/`grass`（`tuff_bricks`→`stone_bricks`，`copper_bulb`→`ochre_froglight`）。

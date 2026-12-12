@@ -22,8 +22,8 @@ description: >-
 1. **双模式与按需扩展开关**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权特效）：真实重力方块、`replace_blocks` 传 `exclude_gravity=true`、默认不调用 `ouranix_spawn_display_entities`、用 `audit_interior` + `audit_floating` 保障 `0.6×1.8` 动线。
    - **色彩流艺术模式**（提色彩流/油画渐变/暗黑哥特/展示微雕）：启用 CIELAB + `baked_ao`/`directional_light`、爬藤垂苔与铆钉微雕，并按 `tag` 点缀 `ouranix_spawn_display_entities`（彩窗光环/酒馆铁牌/纹章）。
-   - **按需开关**：未获用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `paint_resource_pack`。
-2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，不臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `oak_wall` / `marble_block` / `stained_glass_stairs` / `quartz_wall`）：
+   - **四条系统安全红线（禁止 / MUST NOT）**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**放置自定义 `player_head` 或调用 `paint_resource_pack` / `paint_block_texture`、**禁止**在生存模式下调用 `ouranix_spawn_display_entities`；**禁止**模型自行审批 `appeal_audit`（须由用户在 Studio 签发 `approval_token`）。其余艺术表达 100% 自由发挥。
+2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，**禁止（MUST NOT）**臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `oak_wall` / `marble_block` / `stained_glass_stairs` / `quartz_wall`）：
    - `1.21.11 / 26.3`：`iron_chain`/`copper_chain`、`pale_oak_*`/`calcite`、`tuff_bricks`/`resin_bricks`、`short_grass`；
    - `1.21.1`：`chain`、`birch_*`/`diorite`/`calcite`、`tuff_bricks`/`bricks`、`short_grass`；
    - `1.20.1`：`chain`、`birch_*`/`diorite`/`calcite`、`stone_bricks`/`bricks`、`grass`。

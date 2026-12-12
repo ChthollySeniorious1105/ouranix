@@ -12,7 +12,7 @@
 1. [产品概览与双通道架构](#1-产品概览与双通道架构)
 2. [安装、目录结构与启动命令](#2-安装目录结构与启动命令)
 3. [AI 客户端接入配置（MCP / Pure-TCP）](#3-ai-客户端接入配置mcp--pure-tcp)
-4. [12 套官方 Skill 选配与三大按需红线](#4-12-套官方-skill-选配与三大按需红线)
+4. [13 套官方 Skill 选配与四条系统安全红线](#4-13-套官方-skill-选配与四条系统安全红线)
 5. [完整模式（51 工具）与可编程 Rhai 几何工作流](#5-完整模式51-工具与可编程-rhai-几何工作流)
 6. [Pure-TCP 脚本/评测通道与 `ouranix_weak` 引导协议](#6-pure-tcp-脚本评测通道与-ouranix_weak-引导协议)
 7. [Ouranix Studio 实时 3D 视口与渲染工坊指南](#7-ouranix-实时-3d-视口与渲染工坊指南)
@@ -210,16 +210,17 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 4. 12 套官方 Skill 选配与三大按需红线
+## 4. 13 套官方 Skill 选配与四条系统安全红线
 
-> 官方共 **12 套 Skill**（11 套主控与风格专精 + 1 套弱模型专用 `ouranix_weak`）。
+> 官方共 **13 套 Skill**（3 套完整主控 + 1 套 3 KB 极简纯工具契约 `ouranix_minimal` + 8 套风格专精 + 1 套弱模型专用 `ouranix_weak`）。
 
-### 4.1 主控 Skill（按流派/模型四选一）
+### 4.1 主控 Skill（按流派/模型五选一）
 | Skill 名称 | 定位 | 适用场景 |
 | :--- | :--- | :--- |
-| **`ouranix_architect_survival`** | 完整主控 · 生存写实 | 真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、`0.6×1.8` 真实可步行室内、大建筑三阶白模到精雕流程 |
-| **`ouranix_architect_color`** | 完整主控 · 色彩艺术 | 以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色 |
-| **`ouranix_architect_complex`** | 完整主控 · 建筑群与城区 | 多建筑总体规划、反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 模块化配楼）、真实街道断面与街景小品 |
+| **`ouranix_minimal`** | 极简纯工具 · ~3 KB 对照版 | 面向前沿强模型：单文件零审美约束、零参考书路由，仅含 4 条系统安全硬红线、3 行坐标系/楼梯半砖朝向速查、Progressive 15 + Rhai 闭环与四版本方块避坑 |
+| **`ouranix_architect_survival`** | 完整主控 · 生存写实 | 真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、`0.6×1.8` 真实可步行室内、可选大建筑三阶与工艺参考 |
+| **`ouranix_architect_color`** | 完整主控 · 色彩艺术 | 以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与按需展示实体微雕为核心，无教条禁色 |
+| **`ouranix_architect_complex`** | 完整主控 · 建筑群与城区 | 多建筑总体规划、图底疏密参考、三级天际线层次（主建筑 / 次级建筑 / L3 模块化配楼）与街道断面 |
 | **`ouranix_weak`** | 弱模型专控 · 纯 TCP 优先 | 面向 DeepSeek / Qwen-Flash / GLM / Hydrogen-Low 等模型；零硬编码建筑样本，通过 5 条通用灵动法则 + Pure-TCP `ouranix_tcp.py` + 强门禁 `assert_craft_pass` 稳定出图 |
 
 ### 4.2 八大文明/题材专精 Skill（按需搭配满血主控）
@@ -232,10 +233,11 @@ url = "http://127.0.0.1:7860/mcp"
 - `ouranix_style_desert_byzantine`：洋葱顶/帆拱大穹顶、马蹄拱、镂空窗格、绿洲水渠与夯土民居
 - `ouranix_style_fantasy_organic`：参天古树树屋、浮空岛瀑布、水晶尖塔与有机曲线
 
-### 4.3 三大「严格按需」红线（默认禁止，必须用户明确授权才启用）
-1. **展示实体（`ouranix_spawn_display_entities`）**：生存写实建造默认禁用，避免 Litematica 投影无法还原亚格装饰；仅在创意展示或用户明确允许时启用。
-2. **自定义 3D 分层玩家头颅（`ouranix_set_block_entity(kind="player_head")`）**：常规建筑默认不刷头颅；仅在用户明确要求手绘微型摆件/茶具/灯笼等头颅时启用（零预设，8×8 底壳 + 3D 浮雕帽子层，自动内嵌进 `.ouranix` 存档）。
-3. **AI 自绘材质包方块（`ouranix_import_mod(action="paint_resource_pack")`）**：默认严禁改动原版贴图；仅在用户明确授权自绘 `16×/32×/64×` 资源包方块时启用（可随时传 `filename=""` 一键恢复纯原版）。
+### 4.3 四条系统安全硬红线（禁止 / MUST NOT — 其余艺术表达 100% 自由发挥）
+1. **未授权禁止原地改写用户存档**：未获用户明确要求，禁止调用 `ouranix_export_world(patch_world_dir=...)` 原地修改本地 Minecraft 存档；获准后默认保留 `backup=true`。
+2. **未授权禁止塞入自定义头颅 / 自绘材质包 / 生存展示实体**：未获用户明确许可，禁止放置自定义 `player_head` / `player_wall_head`、调用 `ouranix_import_mod(action="paint_resource_pack"|"paint_block_texture")`（传 `filename=""` 可一键恢复纯原版），或在生存模式下调用 `ouranix_spawn_display_entities`。
+3. **禁止模型自行审批 `appeal_audit`**：怀疑误报时必须先完成 `>= 2` 张多视图渲染核查，仅能提交 `request`，禁止自批放行或伪造人类同意（必须由用户在 Studio 点击签发绑定 `world.revision` 的一次性 `approval_token`）。
+4. **禁止臆造非法方块 ID**：禁止杜撰目标 MC 版本不存在的方块 ID 或不兼容状态，拿不准时调 `ouranix_list_mod_blocks` 核验。
 
 ---
 

@@ -22,8 +22,8 @@ description: >-
 1. **双模式与按需扩展开关**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/原存档写回或未授权特效）：砂岩拱券/宣礼塔/崖城露台实石落地、`replace_blocks` 设 `exclude_gravity=true`、水渠实底防渗、跑 `audit_interior` + `audit_floating` 验 `0.6×1.8` 拱廊旋梯、默认不调用 `ouranix_spawn_display_entities`。
    - **色彩流艺术模式**（提色彩流/渐变/烘培光影/展示微雕）：启用 CIELAB + `directional_light`/`baked_ao` 绘烈日暖金与拱龛冷影、丝绸布幔与垂藤，按 `tag` 点缀 `ouranix_spawn_display_entities`（斜篷/铜灯/星月纹章）。
-   - **按需开关**：未获用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `paint_resource_pack`。
-2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），棕榈叶带 `persistent=true`，不臆造非法 ID（无 `sandstone_fence` / `marble_block` / `cut_sandstone_stairs` / `quartz_wall` / `polished_granite_wall`）：
+   - **四条系统安全红线（禁止 / MUST NOT）**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**放置自定义 `player_head` 或调用 `paint_resource_pack` / `paint_block_texture`、**禁止**在生存模式下调用 `ouranix_spawn_display_entities`；**禁止**模型自行审批 `appeal_audit`（须由用户在 Studio 签发 `approval_token`）。其余艺术表达 100% 自由发挥。
+2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），棕榈叶带 `persistent=true`，**禁止（MUST NOT）**臆造非法 ID（无 `sandstone_fence` / `marble_block` / `cut_sandstone_stairs` / `quartz_wall` / `polished_granite_wall`）：
    - `1.21.11 / 26.3`：`iron_chain`/`copper_lantern`/`copper_bars` + `smooth_sandstone`/`resin_bricks`/`bamboo_trapdoor` + `cyan_glazed_terracotta`/`lapis_block`/`prismarine_bricks`；
    - `1.21.1`：`chain`/`lantern`/`iron_bars` + `mud_bricks`/`bamboo_trapdoor`；
    - `1.20.1`：`chain`/`lantern`/`iron_bars` + `mud_bricks`/`oak_trapdoor`。

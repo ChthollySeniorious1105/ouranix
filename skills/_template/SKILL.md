@@ -5,7 +5,7 @@ description: Standalone Ouranix architectural specialization for <Style Name> Mi
 
 # Ouranix Style Skill: <风格名称 / Style Name>
 
-> **定位与边界**：本 Skill 中的比例、材质、形制与工具配方均为**可选风格参考**，不是硬性审美禁令。任何条款与用户明确要求冲突时，以用户要求为准（仅合法方块 ID、物理落地与按需扩展开关除外）。需要定制曲线或异形几何时，可直接用 `ouranix_eval_sculpt`（Rhai）编写。
+> **系统安全红线（MUST NOT）vs 自由风格参考**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**塞自定义 `player_head` 或 `paint_resource_pack`、**禁止**模型自批 `appeal_audit`、**禁止**臆造非法方块 ID。除此之外，本 Skill 中的比例、材质、形制与工具配方均为**可选参考**，100% 归模型按用户意图自由发挥；需要定制曲线或异形几何时可直接用 `ouranix_eval_sculpt`（Rhai）。
 
 ## 1. 风格核心特征与真实参考
 

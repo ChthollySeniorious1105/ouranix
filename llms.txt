@@ -107,5 +107,5 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - Verifiable Benchmark, Independent Artifact Verifier & 20-Task Agent/Preference Eval: `BENCHMARK.md`, `bench/verify.py`, `bench/eval_agents.py`, `examples/tasks/suite_v1/`, `examples/tasks/canal_station.json`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
 - Security Model: `docs/SECURITY.md`
 - Pure-TCP Zero-Dependency Python SDK: `scripts/ouranix_tcp.py`
-- Official Skills (12 total: 11 main/style + `ouranix_weak`): `skills/`
+- Official Skills (13 total: `ouranix_minimal` ~3 KB frontier contract + 3 architect + 8 style + `ouranix_weak`): `skills/`
 - Community Support: QQ Group `1134551346`

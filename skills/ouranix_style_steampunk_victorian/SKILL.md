@@ -22,8 +22,8 @@ description: >-
 1. **双模式与按需扩展开关**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/原存档写回或未授权特效）：蒸汽主管/高架桥/栈桥带真实承重柱墩与斜撑落地、`replace_blocks` 设 `exclude_gravity=true`、跑 `audit_interior` + `audit_floating` 验 `0.6×1.8` 走道旋梯、默认不调用 `ouranix_spawn_display_entities`。
    - **色彩流艺术模式**（提色彩流/渐变/烘培光影/展示微雕）：启用 CIELAB + `baked_ao`/`directional_light` 绘煤烟熏黑与红铜→铜绿氧化过渡、顺风蒸汽羽流与外悬铆钉，按 `tag` 点缀 `ouranix_spawn_display_entities`（黄铜钟针/细辐条/厂牌）。
-   - **按需开关**：未获用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `paint_resource_pack`。
-2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，不臆造非法 ID（无 `brass_block` / `polished_andesite_wall` / `smooth_stone_stairs` / `cut_copper_wall` / `brick_fence`）：
+   - **四条系统安全红线（禁止 / MUST NOT）**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**放置自定义 `player_head` 或调用 `paint_resource_pack` / `paint_block_texture`、**禁止**在生存模式下调用 `ouranix_spawn_display_entities`；**禁止**模型自行审批 `appeal_audit`（须由用户在 Studio 签发 `approval_token`）。其余艺术表达 100% 自由发挥。
+2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，**禁止（MUST NOT）**臆造非法 ID（无 `brass_block` / `polished_andesite_wall` / `smooth_stone_stairs` / `cut_copper_wall` / `brick_fence`）：
    - `1.21.11 / 26.3`：`iron_chain`/`copper_chain`/`copper_bars`、`copper_grate`/`copper_bulb`/`copper_lantern`/`copper_chest`、`resin_bricks`/`tuff_bricks`/`deepslate_tiles`；
    - `1.21.1`：`chain`/`iron_bars`、`copper_grate`/`copper_bulb`/`lantern`/`barrel`、`bricks`/`tuff_bricks`/`deepslate_tiles`；
    - `1.20.1`：`chain`/`iron_bars`、`cut_copper`/`ochre_froglight`/`lantern`/`barrel`、`bricks`/`stone_bricks`/`deepslate_tiles`。

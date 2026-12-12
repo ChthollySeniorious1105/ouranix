@@ -425,7 +425,7 @@ pub fn install_self_contained_skills(
                         fs::copy(&tcp_src, &tcp_dst)
                             .map_err(|e| format!("Failed to copy ouranix_tcp.py: {e}"))?;
                     }
-                } else {
+                } else if name != "ouranix_minimal" {
                     for helper in ["ouranix_canvas.py", "ovox_studio.py"] {
                         let h_src = sdir.join(helper);
                         let h_dst = dst_skill.join("scripts").join(helper);

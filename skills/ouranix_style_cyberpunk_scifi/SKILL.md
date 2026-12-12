@@ -22,8 +22,8 @@ description: >-
 1. **双模式与按需扩展开关**：
    - **生存接地模式**（提生存/手撸/BOM/逐层说明书/Litematica 或未授权特效）：天桥/单轨/悬臂停机坪配工业钢柱斜撑落地、`replace_blocks` 传 `exclude_gravity=true`、默认不调用 `ouranix_spawn_display_entities`（改用原版发光体 + 彩玻板 + 发光告示牌做霓虹）。
    - **色彩流艺术模式**（提夜景大片/霓虹渐变/全息广告/科幻概念）：启用 CIELAB + `baked_ao`/`directional_light`，按 `tag` 点缀 `ouranix_spawn_display_entities` 做双语悬浮全息灯牌、斜置光环、灯刃与徽标。
-   - **按需开关**：未获用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `paint_resource_pack`。
-2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，不臆造非法 ID（无 `steel_block` / `neon_block` / `concrete_stairs` / `smooth_stone_stairs` / `polished_andesite_wall`）：
+   - **四条系统安全红线（禁止 / MUST NOT）**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**放置自定义 `player_head` 或调用 `paint_resource_pack` / `paint_block_texture`、**禁止**在生存模式下调用 `ouranix_spawn_display_entities`；**禁止**模型自行审批 `appeal_audit`（须由用户在 Studio 签发 `approval_token`）。其余艺术表达 100% 自由发挥。
+2. **版本方块差异与收口**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），树叶带 `persistent=true`，**禁止（MUST NOT）**臆造非法 ID（无 `steel_block` / `neon_block` / `concrete_stairs` / `smooth_stone_stairs` / `polished_andesite_wall`）：
    - `1.21.11 / 26.3`：`iron_chain`/`copper_chain`/`copper_bars`/`copper_lantern`、`tuff_bricks`/`copper_grate`/`copper_bulb[lit=true]`/`heavy_core`；
    - `1.21.1`：`chain`、`iron_bars`/`lantern`；
    - `1.20.1`：`chain` + `polished_andesite`/`stone_bricks`/`ochre_froglight` 替代凝灰岩砖/铜格栅/铜灯。

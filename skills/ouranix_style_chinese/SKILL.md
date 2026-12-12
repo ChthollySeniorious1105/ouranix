@@ -24,12 +24,12 @@ description: >-
 1. **双模式与按需扩展开关**：
    - **生存接地模式**（提生存/手撸/BOM/Litematica 或未授权特效）：物理接地、无误浮空、`replace_blocks` 传 `exclude_gravity=true`、默认不调用 `ouranix_spawn_display_entities`、门廊保 `0.6×1.8` 通行。
    - **色彩流艺术模式**（提色彩流/仙侠/渐变/展示实体）：墙体、台基、山石可用 CIELAB 渐变与 `baked_ao`；屋面大瓦通常保持同窑口主材族更清爽。
-   - **按需开关**：未经用户明确许可，默认不放自定义头颅（`player_head`）或不调用 `import_mod(action="paint_resource_pack")`。
+   - **四条系统安全红线（禁止 / MUST NOT）**：未获用户明确授权，**禁止**调用 `export_world(patch_world_dir=...)` 原地改存档、**禁止**放置自定义 `player_head` 或调用 `import_mod(action="paint_resource_pack"|"paint_block_texture")`、**禁止**在生存模式下调用 `ouranix_spawn_display_entities`；**禁止**模型自行审批 `appeal_audit`（须由用户在 Studio 签发 `approval_token`）。其余艺术与法式表达 100% 自由发挥。
 2. **以实拍比例为准**：分阶段拍 `capture_camera(quality="vanilla"|"cinematic")` 核查檐厚、曲率与配色；`audit_chinese` / `audit_enclosure` 作查错辅助，纯物理门禁可传 `audit_craft(physical_only=true)`，不为刷分往小亭塞厚重椽。
 3. **室内软装与东方园林可选工具**：
    - 室内软装：`build_structure(kind="interior_structure", furnish=true, story_rooms=["teahouse","bedroom"]|room_type="main_hall"|"library"|"tavern"|"workshop", wood="dark_oak"|"spruce", accent_color="red"|"cyan")`；
    - 园林造景：可组合 `build_structure` 的 `tree`（`bonsai_pine`/`willow`/`cherry`/`maple`/`ginkgo`/`bamboo_grove`）+ `garden_rock(style="taihu", mini_pine=true)` + `waterfall` + `garden_bridge(style="stone_arch"|"zigzag_bridge")` + `garden_path(style="flagstone"|"stepping_stones")` 与 `scatter_forest(kind="jiangnan"|"autumn")`，也可用 `eval_sculpt` 手雕太湖石与古松。
-4. **版本兼容与停止规则**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），不臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `quartz_wall` / `marble_block` / `jade_block` / 木质 `*_wall`）；树叶带 `persistent=true`；用户要求停止或直接导出时立即保存/导出。
+4. **版本兼容与停止规则**：默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），**禁止（MUST NOT）**臆造非法 ID（无 `polished_andesite_wall` / `smooth_stone_stairs` / `quartz_wall` / `marble_block` / `jade_block` / 木质 `*_wall`）；树叶带 `persistent=true`；用户要求停止或直接导出时立即保存/导出。
 
 ---
 

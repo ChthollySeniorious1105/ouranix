@@ -18,12 +18,21 @@ description: >-
 
 ---
 
-## 硬性底线 vs 可选工艺参考
+## 系统安全硬红线（MUST NOT）vs 自由艺术表达
 
-> **最高优先级（用户意图优先）**：当本 Skill 的任何默认建议、比例参考、配色习惯或工具路线与**用户明确要求**冲突时，以用户要求为准（仅物理结构合法性与扩展能力按需开关除外）。
+> **铁板红线（必须严格遵守，绝不可违背）**：
+> 1. **严禁未授权原地改存档**：未获用户明确要求，**禁止（MUST NOT）**调用 `ouranix_export_world(patch_world_dir=...)` 原地修改本地存档；获准后保持 `backup=true`。
+> 2. **严禁未授权塞自定义头颅 / 自绘资源包 / 生存展示实体**：未获用户明确许可，**禁止（MUST NOT）**放置自定义 `player_head` / `player_wall_head`、调用 `ouranix_import_mod(action="paint_resource_pack"|"paint_block_texture")` 或在生存模式下调用 `ouranix_spawn_display_entities`。
+> 3. **严禁模型自批 `appeal_audit`**：怀疑阻断误报时必须先自审 `>= 2` 张多角度渲染图，仅能提交 `inspect_region(mode="appeal_audit", action="request", ...)` 请求，**禁止（MUST NOT）**自批放行或伪造人类同意（必须由用户在 Studio 签发绑定 `world.revision` 的一次性 `approval_token`）。
+> 4. **严禁臆造非法方块 ID**：**禁止（MUST NOT）**杜撰目标版本不存在的方块 ID 或非法方块状态（拿不准时调 `ouranix_list_mod_blocks` 核验）；物理底线为无孤立浮空砌体、无悬空重力块、无封闭屋顶针孔漏风与室内可达。
 >
-> **唯一硬性底线是物理与生存可造性**：零孤立浮空砌体、零悬空重力方块、封闭空间零屋顶/墙角针孔漏风、室内可达、仅用目标版本合法方块 ID。
-> 其余所有立面进深、体量组合、偏转角、配色比例、评分卡均属**可选工艺词典**——前沿模型可按题材自由发挥（如极简素面混凝土、正交礼制中轴或单层小屋），直接用 `ouranix_eval_sculpt` 手写几何，并可通过 `inspect_region(mode="audit_craft", physical_only=true)` 仅校验物理底线。
+> **自由创作区（100% 归你发挥）**：除上述 4 条安全/协议铁板与物理可造底线外，用户意图最高优先；下文及参考手册中的所有立面进深、体量组合、偏转角、配色比例、评分卡与预设流程均属**可选工艺词典**——前沿模型可按题材自由发挥（如极简素面混凝土、正交礼制中轴或单层小屋），直接用 `ouranix_eval_sculpt` 手写几何，并可通过 `inspect_region(mode="audit_craft", physical_only=true)` 仅校验物理底线。
+
+### 坐标系与楼梯 / 半砖朝向 3 行速查
+
+- **坐标系**：`+X` = 东（East）、`-X` = 西（West）、`+Y` = 上（Up）、`+Z` = 南（South）、`-Z` = 北（North）；1 格 = 1 米。
+- **楼梯**：`facing=<dir>` 指向**高半侧（背侧 / 爬升方向）**——朝南坡屋面背靠北脊写 `facing=north`；`half=top` 为**倒梯**（顶面齐平、底悬挑，用于飞檐/拱券/托座），`half=bottom`（默认）为正放。
+- **半砖与贴面件**：半砖 `[type=top]` 贴格顶（放蜡烛/花盆/灯笼防悬空 `0.5` 格）、`[type=bottom]`（默认）贴格底、`[type=double]` 为整块；活板门 `[open=true]` / 门 / 梯子 / 墙火把 / 墙告示牌的 `facing` 指向**面向空气的一侧**（支撑墙在反方向）；树叶带 `[persistent=true]`。
 
 ---
 
@@ -48,16 +57,16 @@ description: >-
 
 3. **审计门禁与人工申诉通道**：
    - 只需校验物理与生存底线时传 `inspect_region(mode="audit_craft", physical_only=true)`。
-   - 若某条阻断项确属引擎误报，需先自行渲染并核查 `>= 2` 张多角度视图（或 `turnaround` / `multiscale`），再调 `ouranix_inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 交由用户在 Studio 签发一次性 `approval_token` 明确放行（模型不能自批）；放行绑定当前 `world.revision`，后续改动即失效。
+   - 若某条阻断项确属引擎误报，必须先自行渲染并核查 `>= 2` 张多角度视图（或 `turnaround` / `multiscale`），再调 `ouranix_inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 交由用户在 Studio 签发一次性 `approval_token` 明确放行；**禁止（MUST NOT）**模型自批或编造人口头同意，放行绑定当前 `world.revision`，后续改动即失效。
 
-4. **版本兼容、模组预检与按需扩展开关**：
-   - 默认 `1.21.11`（支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`），不臆造不存在的方块 ID；使用模组 `.jar` 前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", tile_size=256)` 确认外观。
-   - **三类扩展能力默认关闭，仅获用户明确需要或同意时启用**：
-     - **展示实体（`ouranix_spawn_display_entities`）**：生存模式默认不用，保持 100% 生存可放方块；获准后再按 `tag` 调用。
-     - **自定义 3D 头颅（`set_block_entity` `player_head`）**：未获用户明确要求时不放；获准后自行绘制 `faces` + `hat_faces`（或外部 64×64 PNG / HeadDB 哈希），配合 `preview=true` 核验。
-     - **AI 自绘资源包（`paint_resource_pack`）**：未获用户明确许可时不调用（传 `filename=""` 可恢复纯原版 16×）。
+4. **版本兼容、模组预检与严格禁越权边界**：
+   - 默认 `1.21.11`（支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`），**禁止（MUST NOT）**臆造不存在的方块 ID；使用模组 `.jar` 前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", tile_size=256)` 确认外观。
+   - **三类扩展能力未获用户明确授权禁止（MUST NOT）启用**：
+     - **展示实体（`ouranix_spawn_display_entities`）**：生存模式未获授权禁止调用，保持 100% 生存可放方块；获准后再按 `tag` 调用。
+     - **自定义 3D 头颅（`set_block_entity` `player_head`）**：未获用户明确要求禁止放置；获准后自行绘制 `faces` + `hat_faces`（或外部 64×64 PNG / HeadDB 哈希），配合 `preview=true` 核验。
+     - **AI 自绘资源包（`paint_resource_pack` / `paint_block_texture`）**：未获用户明确许可禁止调用（传 `filename=""` 可恢复纯原版 16×）。
    - **单 Agent 与停止规则**：默认单 Agent 顺序推进（多 Agent 协作按需再用 `claim_region`）；用户要求停止迭代或直接导出时立即结束修改并执行保存/导出。
-   - **原存档写回安全**：`patch_world_dir` 仅在用户明确要求原地写回时调用，且默认 `backup=true`。
+   - **原存档写回安全**：未获用户明确要求**禁止（MUST NOT）**调用 `patch_world_dir` 原地写回真实存档；获准后保持 `backup=true`。
 
 ---
 

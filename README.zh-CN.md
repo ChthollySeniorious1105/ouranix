@@ -99,10 +99,10 @@ python scripts/test_packaging.py -v
 
 ## AI 客户端接入
 
-运行 `./ouranix connect`（Windows：`.\ouranix.exe connect`）交互式写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置，并可选安装 12 套官方 Skills：
+运行 `./ouranix connect`（Windows：`.\ouranix.exe connect`）交互式写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置，并可选安装 13 套官方 Skills（含面向前沿模型的 ~3 KB 纯工具契约 `ouranix_minimal`）：
 
 ```bash
-./ouranix connect          # 写入 MCP 客户端配置（并可选安装 12 套官方 Skills）
+./ouranix connect          # 写入 MCP 客户端配置（并可选安装 13 套官方 Skills）
 ./ouranix connect --smoke  # 可选：接入后顺手跑一栋 <=60s、零 GPU / 零 client JAR 的样板房冒烟自检，验证整条管线畅通
 ```
 

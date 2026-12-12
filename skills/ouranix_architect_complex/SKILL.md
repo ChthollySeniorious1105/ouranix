@@ -18,11 +18,21 @@ description: >-
 
 ---
 
-## 硬性底线 vs 可选规划参考
+## 系统安全硬红线（MUST NOT）vs 自由规划表达
 
-> **最高优先级（用户意图优先）**：当本 Skill 中的任何默认密度、比例、配色或流程建议与**用户明确要求**冲突时，以用户要求为准（仅物理结构合法性、模组方块渲染预检与按需扩展开关除外）。
+> **铁板红线（必须严格遵守，绝不可违背）**：
+> 1. **严禁未授权原地改存档**：未获用户明确要求，**禁止（MUST NOT）**调用 `ouranix_export_world(patch_world_dir=...)` 原地修改本地存档；获准后保持 `backup=true`。
+> 2. **严禁未授权塞自定义头颅 / 自绘资源包 / 生存展示实体**：未获用户明确许可，**禁止（MUST NOT）**放置自定义 `player_head` / `player_wall_head`、调用 `ouranix_import_mod(action="paint_resource_pack"|"paint_block_texture")` 或在生存建筑群中调用 `ouranix_spawn_display_entities`。
+> 3. **严禁模型自批 `appeal_audit`**：怀疑阻断项误报时必须先自核 `>= 2` 张多角度截图，仅能提交 `inspect_region(mode="appeal_audit", action="request", ...)` 请求，**禁止（MUST NOT）**自批放行或伪造人类同意（必须由用户在 Studio 签发一次性 `approval_token`）。
+> 4. **严禁臆造非法方块 ID**：**禁止（MUST NOT）**杜撰目标 MC 版本不存在的方块 ID 或不兼容状态（模组块使用前先 `list_mod_blocks` + `render_block_states` 核验）。
 >
-> **可编程几何与纯物理门禁**：预制 `build_structure` / `macro_massing` / `urban_parcel_fabric` 可用于快速铺底，但核心地标、异形结构与自定义街区同样适合直接用 `ouranix_eval_sculpt`（Rhai 镜像/曲线/旋转体/SDF）或 Python `OuranixCanvas` 自由编写；验收时可传 `inspect_region(mode="audit_craft", physical_only=true)` 只校验物理底线，无需为凑比例数字扭曲设计。
+> **自由创作区（100% 归你发挥）**：除上述 4 条系统安全铁板与物理可造底线外，用户意图最高优先；预制 `build_structure` / `macro_massing` / `urban_parcel_fabric` 可用于快速铺底，但核心地标、异形结构与自定义街区同样适合直接用 `ouranix_eval_sculpt`（Rhai 镜像/曲线/旋转体/SDF）或 Python `OuranixCanvas` 自由编写；验收时可传 `inspect_region(mode="audit_craft", physical_only=true)` 只校验物理底线，无需为凑比例数字扭曲设计。
+
+### 坐标系与楼梯 / 半砖朝向 3 行速查
+
+- **坐标系**：`+X` = 东（East）、`-X` = 西（West）、`+Y` = 上（Up）、`+Z` = 南（South）、`-Z` = 北（North）；1 格 = 1 米。
+- **楼梯**：`facing=<dir>` 指向**高半侧（背侧 / 爬升方向）**——朝南坡屋面背靠北脊写 `facing=north`；`half=top` 为**倒梯**（顶面齐平、底悬挑，用于飞檐/拱券/托座），`half=bottom`（默认）为正放。
+- **半砖与贴面件**：半砖 `[type=top]` 贴格顶（放蜡烛/花盆/灯笼防悬空 `0.5` 格）、`[type=bottom]`（默认）贴格底、`[type=double]` 为整块；活板门 `[open=true]` / 门 / 梯子 / 墙火把 / 墙告示牌的 `facing` 指向**面向空气的一侧**（支撑墙在反方向）；树叶带 `[persistent=true]`。
 
 ---
 
@@ -64,7 +74,7 @@ description: >-
 
 ## 模式兼容与按需开关
 
-- **生存建筑群（默认）**：重力落地、可步行或水密外立面，支持 BOM / 逐层说明书 / Litematica v7；展示实体（`spawn_display_entities`）、自定义 `player_head` 与 `paint_resource_pack` 默认关闭，仅获用户明确许可时启用。
+- **生存建筑群（默认）**：重力落地、可步行或水密外立面，支持 BOM / 逐层说明书 / Litematica v7；未获用户明确授权**禁止（MUST NOT）**调用 `spawn_display_entities`、放置自定义 `player_head`、调用 `paint_resource_pack` 或使用 `patch_world_dir` 原地改写存档。
 - **创意/色彩建筑群**：用户明确需要渐变涂装或展示实体时，可叠加 CIELAB 宏观涂装（`macro_tripartite` / `baked_ao` / `directional_light`）与克制展示实体点缀。
 - **单 Agent 与停止规则**：默认单 Agent 顺序施工（多 Agent 分区按需用 `claim_region`）；用户要求停止或直接导出时立即保存并导出。
 

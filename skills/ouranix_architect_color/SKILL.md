@@ -18,11 +18,21 @@ description: >-
 
 ---
 
-## 硬性底线 vs 可选艺术参考
+## 系统安全硬红线（MUST NOT）vs 自由艺术表达
 
-> **最高优先级（用户意图优先）**：当本 Skill 中的任何默认色带、比例、风格建议或流程与**用户明确要求**冲突时，以用户要求为准（仅合法方块 ID 与自定义头颅/自绘资源包按需开关除外）。
+> **铁板红线（必须严格遵守，绝不可违背）**：
+> 1. **严禁未授权原地改存档**：未获用户明确要求，**禁止（MUST NOT）**调用 `ouranix_export_world(patch_world_dir=...)` 原地修改本地存档；获准后保持 `backup=true`。
+> 2. **严禁未授权塞自定义头颅或自绘资源包**：未获用户明确许可，**禁止（MUST NOT）**放置自定义 `player_head` / `player_wall_head` 或调用 `ouranix_import_mod(action="paint_resource_pack"|"paint_block_texture")`。
+> 3. **严禁模型自批 `appeal_audit`**：故意设计的悬空艺术造型若被阻断误报，必须先自审 `>= 2` 张多视图渲染，仅能提交 `inspect_region(mode="appeal_audit", action="request", ...)` 请求，**禁止（MUST NOT）**自批放行或编造人口头同意（必须由用户在 Studio 签发一次性 `approval_token`）。
+> 4. **严禁臆造非法方块 ID**：**禁止（MUST NOT）**杜撰目标 MC 版本中不存在的方块 ID 或不兼容方块状态（拿不准时调 `ouranix_list_mod_blocks` 核验）。
 >
-> 下文中的 60/30/10 预算、色相跨度与渐变模式属于**色彩创作工艺参考**而非死板禁令——前沿模型可自由决定色彩节奏，并结合 `ouranix_eval_sculpt`（Rhai 曲线/旋转体/SDF）直接塑造异形艺术体量。
+> **自由创作区（100% 归你发挥）**：除上述 4 条系统安全铁板外，用户意图最高优先；下文中的 60/30/10 预算、色相跨度与渐变模式均属**可选色彩工艺参考**——前沿模型可自由决定色彩节奏，并结合 `ouranix_eval_sculpt`（Rhai 曲线/旋转体/SDF）直接塑造异形艺术体量。
+
+### 坐标系与楼梯 / 半砖朝向 3 行速查
+
+- **坐标系**：`+X` = 东（East）、`-X` = 西（West）、`+Y` = 上（Up）、`+Z` = 南（South）、`-Z` = 北（North）；1 格 = 1 米。
+- **楼梯**：`facing=<dir>` 指向**高半侧（背侧 / 爬升方向）**——朝南坡屋面背靠北脊写 `facing=north`；`half=top` 为**倒梯**（顶面齐平、底悬挑，用于飞檐/拱券/托座），`half=bottom`（默认）为正放。
+- **半砖与贴面件**：半砖 `[type=top]` 贴格顶（放蜡烛/花盆/灯笼防悬空 `0.5` 格）、`[type=bottom]`（默认）贴格底、`[type=double]` 为整块；活板门 `[open=true]` / 门 / 梯子 / 墙火把 / 墙告示牌的 `facing` 指向**面向空气的一侧**（支撑墙在反方向）；树叶带 `[persistent=true]`。
 
 ---
 
@@ -47,14 +57,14 @@ description: >-
 
 4. **展示实体与按需扩展开关**：
    - **展示实体（`ouranix_spawn_display_entities`）**：创意/色彩向可按需用于原版方块难以表达的斜撑、宝顶、拱饰、悬挂器物与匾额；保持扎实比例（如 `block_display` 截面 `>= 0.25` 格观感通常比极细针棍自然），按语义 `tag` 分组便于清理重做，必要时附隐形展示框/盔甲架 `.mcfunction`。
-   - **自定义 3D 头颅（按需启用）**：未获用户明确要求头颅装饰时，默认不放置 `player_head` / `player_wall_head`；获准后自行绘制底壳 `faces` + 立体浮雕外层 `hat_faces`（或导入外部 64×64 PNG / HeadDB 哈希），配 `preview=true` 验质。
-   - **AI 自绘材质包（按需启用）**：未获用户明确许可“自绘材质包/方块贴图”时不调用 `ouranix_import_mod(action="paint_resource_pack")`（传 `filename=""` 可恢复原版 16×）。
+   - **自定义 3D 头颅（未授权禁止）**：未获用户明确要求头颅装饰时，**禁止（MUST NOT）**放置 `player_head` / `player_wall_head`；获准后自行绘制底壳 `faces` + 立体浮雕外层 `hat_faces`（或导入外部 64×64 PNG / HeadDB 哈希），配 `preview=true` 验质。
+   - **AI 自绘材质包（未授权禁止）**：未获用户明确许可“自绘材质包/方块贴图”时，**禁止（MUST NOT）**调用 `ouranix_import_mod(action="paint_resource_pack"|"paint_block_texture")`（传 `filename=""` 可恢复原版 16×）。
 
 5. **可编程几何与工程注意事项**：
    - 自由曲面、螺旋尖塔、异形拱肋、旋转穹顶与 SDF 融合推荐直接用 `ouranix_eval_sculpt`（内置 `mirror_x/z/xz`、`radial_set`、`bezier3`/`bezier_tube`、`polygon_fill`、`revolve`/`hollow_revolve`、`loft_y`、`sd_*`、`smin`/`smax`，支持 `part_id`、`auto_resolve=true` 与 `subvoxel_scale: 2|4`）；也可自由搭配 `macro_massing` / `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve` / `OuranixCanvas`。
-   - **物理与验收**：半砖上放蜡烛/花盆/灯笼时用 `[type=top]` 防悬空 `0.5` 格；模组块先 `list_mod_blocks` + `render_block_states` 预览；只看物理安全门禁传 `inspect_region(mode="audit_craft", physical_only=true)`。若故意设计的悬空艺术造型被阻断误报，需先自审 `>= 2` 张多视图渲染，再调 `inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 交由用户在 Studio 签发 `approval_token` 放行（模型不能自批）。
+   - **物理与验收**：半砖上放蜡烛/花盆/灯笼时用 `[type=top]` 防悬空 `0.5` 格；模组块先 `list_mod_blocks` + `render_block_states` 预览；只看物理安全门禁传 `inspect_region(mode="audit_craft", physical_only=true)`。若故意设计的悬空艺术造型被阻断误报，必须先自审 `>= 2` 张多视图渲染，仅能调 `inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 交由用户在 Studio 签发 `approval_token` 放行，**禁止（MUST NOT）**模型自批。
    - **中式飞檐参考比例**：小体量（短跨 `<=14`）`0.5~1.5` 格薄檐（`double_rafter=false`），中型（`15~26`）`1.5~2.5` 格单椽，大殿（`>=28`）`2.5~4` 格五层重椽；屋面大瓦保持同窑口层次，CIELAB 渐变多用于墙体/台基/山石。
-   - **版本与停止规则**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），不臆造不存在的方块 ID；用户要求停止或直接导出时立即保存并导出。
+   - **版本、存档与停止规则**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），**禁止（MUST NOT）**臆造不存在的方块 ID，未获明确要求**禁止**调用 `patch_world_dir` 原地改写存档；用户要求停止或直接导出时立即保存并导出。
 
 ---
 

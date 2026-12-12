@@ -341,10 +341,16 @@
     desc: string;
   }[] = [
     {
+      name: "ouranix_minimal",
+      type: "core",
+      badge: "主控 · 3 KB 极简契约",
+      desc: "面向前沿强模型的单文件 ~3 KB 纯工具防呆契约：零审美规则与参考书路由，仅含 4 条系统安全硬红线、3 行坐标系/楼梯半砖朝向速查、Progressive 15 + Rhai 闭环与四版本方块避坑。",
+    },
+    {
       name: "ouranix_architect_survival",
       type: "core",
       badge: "主控 · 生存写实",
-      desc: "完整 51 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。",
+      desc: "完整 51 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线与可选工艺词典；四条系统安全红线严守不越权。",
     },
     {
       name: "ouranix_architect_color",

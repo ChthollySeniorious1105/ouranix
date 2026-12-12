@@ -4,7 +4,7 @@ Ouranix Single-Source-of-Truth Skill Assembler & Drift Auditor (`scripts/build_s
 
 Keeps Git completely free of copy-pasted duplicates while assembling 100% self-contained
 skill bundles (for GitHub Releases or local `~/.gemini/config/skills/` installation):
-  - Shared script `scripts/ouranix_canvas.py` (plus thin `scripts/ovox_studio.py` compat shim) is injected into every architectural/style skill
+  - Shared script `scripts/ouranix_canvas.py` (plus thin `scripts/ovox_studio.py` compat shim) is injected into every architectural/style skill (omitted for single-file `ouranix_minimal`)
   - Shared script `scripts/ouranix_tcp.py` is injected into `ouranix_weak`
   - Shared references in `skills/_shared/*.md` are injected into flagship architect skills
 
@@ -67,6 +67,9 @@ def collect_skill_files(skill_dir: Path) -> list[tuple[str, Path]]:
     if name == "ouranix_weak":
         if TCP_SCRIPT.is_file():
             entries[f"{name}/ouranix_tcp.py"] = TCP_SCRIPT
+    elif name == "ouranix_minimal":
+        # Pure single-file ~3 KB frontier-model contract: intentionally ships zero extra scripts or refs.
+        pass
     else:
         if CANVAS_SCRIPT.is_file():
             entries[f"{name}/scripts/ouranix_canvas.py"] = CANVAS_SCRIPT

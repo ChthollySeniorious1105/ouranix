@@ -99,10 +99,10 @@ python scripts/test_packaging.py -v
 
 ## Connect Your AI Agent
 
-Run `./ouranix connect` (Windows: `.\ouranix.exe connect`) to interactively configure global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** and optionally install the 12 official Skills:
+Run `./ouranix connect` (Windows: `.\ouranix.exe connect`) to interactively configure global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** and optionally install the 13 official Skills (including the ~3 KB pure-tool `ouranix_minimal` for frontier models):
 
 ```bash
-./ouranix connect          # Configure your MCP client (+ optional 12 official Skills)
+./ouranix connect          # Configure your MCP client (+ optional 13 official Skills)
 ./ouranix connect --smoke  # Optional: after connecting, run a <=60s zero-GPU / zero-JAR starter house build to verify the full pipeline
 ```
 

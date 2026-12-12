@@ -2,11 +2,26 @@
 
 Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Minecraft Java 引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **51 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）、内置 **Rhai 可编程几何脚本（`ouranix_eval_sculpt`）** 与批处理 **Python `OuranixCanvas` + `ouranix_apply_voxel_bin`**。
 
-> **选型原则**：**按几何需要自由选用最趁手的工具**——前沿模型既可直接用 `ouranix_eval_sculpt`（Rhai SDF/放样/旋转体/镜像）或 `ouranix_set_blocks` / `OuranixCanvas` 手写原创几何，也可搭配 `ouranix_build_structure` 参数化生成器提速。除非用户要求全自动直出，在关键方案分叉点可用 `ouranix_design_choice` 让用户拍板。
+> **红线 vs 自由边界**：下方**四条系统安全红线**与物理可造底线是不可逾越的铁板（`禁止 / MUST NOT`）；除此之外，所有构图、风格、比例、配色、工具路线与艺术表达 **100% 归你自由发挥**——前沿模型既可直接用 `ouranix_eval_sculpt`（Rhai SDF/放样/旋转体/镜像）或 `ouranix_set_blocks` / `OuranixCanvas` 手写原创几何，也可搭配 `ouranix_build_structure` 参数化生成器提速。除非用户要求全自动直出，在关键方案分叉点可用 `ouranix_design_choice` 让用户拍板。
 
 ---
 
-## 零、三大构建路径分工
+## 零、四条系统安全硬红线（禁止 / MUST NOT）
+
+1. **严禁未经授权原地改写用户存档**：未获用户明确要求，**禁止（MUST NOT）**调用 `ouranix_export_world(patch_world_dir=...)` 原地修改本地 Minecraft 存档；获授权后开启 `backup=true` 并提醒先在客户端关闭该存档。
+2. **严禁未经授权塞入自定义头颅或自绘资源包**：未获用户明确许可，**禁止（MUST NOT）**放置自定义玩家头颅（`ouranix_set_block_entity` 的 `player_head` / `player_wall_head`）或调用 `ouranix_import_mod(action="paint_resource_pack" | "paint_block_texture")` 改动材质包（生存模式下，未获授权同样**禁止**调用 `ouranix_spawn_display_entities`）。
+3. **严禁模型自行审批 `appeal_audit`**：怀疑某条阻断项属于误报时，必须先自行渲染并核查 `>= 2` 张多角度视图，再仅提交 `ouranix_inspect_region(mode="appeal_audit", action="request", evidence_views=[...], rationale=...)` 请求；**禁止（MUST NOT）**自批放行、编造人口头同意或伪造 `approval_token`（必须由用户在 Studio 点击签发绑定当前 `world.revision` 的一次性令牌）。
+4. **严禁臆造非法方块 ID 或不兼容方块状态**：**禁止（MUST NOT）**杜撰目标 MC 版本中不存在的方块 ID（如 `polished_andesite_wall`、`smooth_stone_stairs`、`quartz_wall`、`oak_wall`、`marble_block`、`concrete_stairs` 等）或非法属性；拿不准时调 `ouranix_list_mod_blocks` 核验。
+
+## 一、坐标系与楼梯 / 半砖朝向 3 行速查
+
+- **坐标系**：`+X` = 东（East）、`-X` = 西（West）、`+Y` = 上（Up）、`+Z` = 南（South）、`-Z` = 北（North）；1 格 = 1 米。
+- **楼梯**：`facing=<dir>` 指向**高半侧（背侧 / 爬升方向）**——例如朝南屋坡背靠北脊应写 `facing=north`；`half=top` 为**倒梯**（顶面齐平、底部悬挑，用于飞檐/拱券/托座），`half=bottom`（默认）为正放；拐角衔接可交 `ouranix_resolve_world`。
+- **半砖与贴面件**：半砖 `[type=top]` 贴格顶（放蜡烛/花盆/灯笼防悬空 `0.5` 格）、`[type=bottom]`（默认）贴格底、`[type=double]` 为整块；活板门 `[open=true]` / 门 / 梯子 / 墙火把 / 墙告示牌的 `facing` 指向**面向空气的一侧**（支撑墙在反方向）；树叶带 `[persistent=true]`。
+
+---
+
+## 二、三大构建路径分工
 
 | 任务场景 | 常用工具路径 | 特点说明 |
 | :--- | :--- | :--- |
@@ -22,7 +37,7 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
 
 ---
 
-## 一、Ouranix 51 工具速查路由
+## 三、Ouranix 51 工具速查路由
 
 | 场景 | 工具组合 | 关键参数与说明 |
 | :--- | :--- | :--- |
@@ -38,15 +53,15 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
 | **10. 地图画 / 群系 / 导入改图** | `build_mapart` / `set_biome` / `import_world` → `survey_map` → `get_annotations` → `resolve_annotation` | 改图先读 Studio 3D 标注与高程，改完标记解决。 |
 | **11. 视觉验收、审计与拍片** | `capture_camera(preset=..., quality="vanilla"\|"cinematic", include_audit=true, async_job=true)` + `inspect_region(mode="audit_craft", physical_only=..., include_preview=true, preview_mode="vanilla"\|"parts_color")` | 支持审计与截图绑定同一世界快照；日常可交替查看 `vanilla`（真色）与 `cinematic`（光影）；只需硬物理门禁（防浮空/重力/漏水/可达性）时传 `physical_only=true`；异步录视频用 `async_job=true` + 轮询 `studio_status`。 |
 | **12. MC 多版本与模组块** | `new_world(mc_version=..., mod_loader=...)` / `set_mc_version(convert_existing=true)` / `import_mod` → `list_mods` → `list_mod_blocks` → `capture_camera(preset="render_block_states")` | 支持 NeoForge / Fabric / Quilt / Forge；使用未知模组块前先用 `render_block_states` 核验贴图与 `MISSING` 状态。 |
-| **13. 按需扩展能力（展示实体 / 自定义头颅 / 自绘资源包）** | `spawn_display_entities` / `set_block_entity(head_id, ...)` / `import_mod(action="paint_resource_pack"\|...)` | **默认关闭，仅在用户明确需要或同意时启用**（展示实体在创意/色彩向可按需启用；头颅需自绘 `faces`+`hat_faces` 或提供外部 64×64 PNG / HeadDB 哈希；资源包传 `filename=""` 可恢复纯原版 16×）。 |
+| **13. 严格按需扩展能力（展示实体 / 自定义头颅 / 自绘资源包）** | `spawn_display_entities` / `set_block_entity(player_head, ...)` / `import_mod(action="paint_resource_pack"\|"paint_block_texture")` | **未获用户明确授权禁止（MUST NOT）启用自定义头颅或自绘材质包**（生存模式下同样禁止未授权展示实体；获准后头颅需自绘 `faces`+`hat_faces` 或外部 64×64 PNG / HeadDB 哈希；资源包传 `filename=""` 可恢复纯原版 16×）。 |
 | **14. 中式比例与气密导出** | `chinese_column_grid` + `east_asian_roof` / `cruciform_xieshan` → `audit_chinese` / `audit_enclosure` → `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → `save_world` → `export_world` / `_litematic` / `_schem` | 中式檐厚宜随跨度缩放：小品（`<=14`）`0.5~1.5` 格薄檐（`double_rafter=false`）；中型（`15~26`）`1.5~2.5` 格单椽；大殿（`>=28`）可启用五层重椽（`2.5~4` 格）。也可直接用 `eval_sculpt` 手写屋面曲线。 |
 | **15. 多分支方案决策（`ouranix_design_choice`）** | `ouranix_design_choice(action="draft"\|"ask"\|"await"\|"answer"\|"cancel"\|"list")` | 除非用户要求全自动直出，在关键设计取舍点可采样 2~4 稿并推给 Studio 右下角托盘（`?decision=<id>`）或聊天文本选项，等待用户选择后落盘。 |
 
 ---
 
-## 二、版本差异与工程注意事项
+## 四、版本差异与工程注意事项
 
-1. **MC 四版本合法方块差异（避免写不存在的方块 ID）**：
+1. **MC 四版本合法方块差异（禁止臆造不存在的方块 ID）**：
    - 全版本均**无** `polished_andesite_wall`、`polished_diorite_wall`、`polished_granite_wall`、`stone_wall`、`smooth_stone_wall`、`smooth_stone_stairs`、`quartz_wall`、`cut_copper_wall` 及任何木质 `*_wall`。
    - **`26.3`**：兼容 `1.21.11` 全系并支持 `26.3` 新石材/矿块，采用新目录 `dimensions/minecraft/overworld/`（`DataVersion 5023`）。
    - **`1.21.11`（默认）**：锁链为 `iron_chain`，支持 `pale_oak_*`、`resin_*`、`*_shelf`、`copper_bars`、`copper_lantern`、`copper_chest`、`tuff_bricks`、`copper_bulb`、`short_grass`。
@@ -64,4 +79,4 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
    - 贴地前用 `ouranix_query_surface` 读取真实高程；Python 中对 `bool` 取反用 `not`（勿用按位 `~`，`~True == -2`）；挖空或下沉水渠显式写入 `minecraft:air`；调整地形局部高程时用平滑权重插值，避免全局 `np.maximum(h, land_y)` 误抬海洋。
 5. **资产库与原存档写回安全**：
    - 复用资产前先 `search` → `preview`；`scatter` 建议配 3+ 变体且 `min_spacing > 最大外接宽`。
-   - `export_world(patch_world_dir=..., backup=true)` 仅在用户明确要求写回原存档时调用，并提醒先在 Minecraft 客户端关闭该存档。
+   - **禁止（MUST NOT）**在未获用户明确要求时调用 `export_world(patch_world_dir=..., backup=true)` 原地写回真实存档；获准后务必保留 `backup=true` 并提醒先在 Minecraft 客户端关闭该存档。

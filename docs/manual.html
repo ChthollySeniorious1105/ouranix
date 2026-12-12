@@ -504,10 +504,10 @@
     </div>
   </div>
 
-  <div class="ore-xp-box" title="每打勾一关就涨经验，凑齐 6 关晋升满级附魔包工头">
+  <div class="ore-xp-box" title="只统计第 1–6 关必做主线；第 7/8 关属于选修副本，出事或玩远程才翻，不卡毕业">
     <span class="ore-xp-lvl" id="xp-lvl">Lv.0</span>
     <div class="ore-xp-track"><div class="ore-xp-fill" id="xp-fill"></div></div>
-    <span class="ore-xp-note" id="xp-note">人类进度 0 / 6</span>
+    <span class="ore-xp-note" id="xp-note">主线 0 / 6</span>
   </div>
 
   <div class="ore-top-actions">
@@ -518,9 +518,9 @@
 
 <div class="ore-shell">
   <aside class="ore-sidebar" aria-label="章节导航">
-    <div class="ore-nav-section-lbl">纯人类六关通关路</div>
+    <div class="ore-nav-section-lbl">主线 6 关（打卡满 Lv.30）</div>
     <button class="ore-nav-btn active" data-page="p0" type="button">
-      <span>0. 先别慌：这玩意干啥的</span><span class="ore-nav-badge">00</span>
+      <span>0. 先别慌：这玩意干啥的</span><span class="ore-nav-badge">总览</span>
     </button>
     <button class="ore-nav-btn" data-page="p1" type="button">
       <span>1. 解压、双击、保住黑框</span><span class="ore-nav-badge">开机</span>
@@ -541,9 +541,9 @@
       <span>6. 把房子搬进真游戏</span><span class="ore-nav-badge">导出</span>
     </button>
 
-    <div class="ore-nav-section-lbl">进阶与翻车兜底</div>
+    <div class="ore-nav-section-lbl">选修支线（用到再翻，不卡毕业）</div>
     <button class="ore-nav-btn" data-page="p7" type="button">
-      <span>7. 局域网 / 云服务器远程连</span><span class="ore-nav-badge">远程</span>
+      <span>7. 局域网 / 云服务器远程连</span><span class="ore-nav-badge">选修</span>
     </button>
     <button class="ore-nav-btn" data-page="p8" type="button">
       <span>8. 翻车急救 &amp; 一键更新</span><span class="ore-nav-badge">急救</span>
@@ -572,34 +572,76 @@
         </p>
 
         <div class="ore-well">
-          <div class="ore-h2">整套流程浓缩成六步人类动作（闭眼按顺序来）</div>
-          <div class="grid-3" style="margin-top: 10px;">
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-green">1 · 开机</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">解压压缩包，双击 <code>ouranix.exe</code>，<strong>千万别顺手把黑框叉掉</strong>，等浏览器自己弹出来。</p>
-            </div>
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-gold">2 · 穿衣</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">弹窗里同意下载正版 <code>client.jar</code>，或者把自己电脑里的塞进 <code>client_jars/</code>，告别素颜马赛克。</p>
-            </div>
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-purple">3 · 接脑</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">跑一行 <code>ouranix connect</code> 或粘 5 行配置，把你的 AI 客户端挂到 <code>127.0.0.1:7860/mcp</code>。</p>
-            </div>
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-stone">4 · 喊话</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">跟 AI 说清 MC 版本、大小和风格，不想让它即兴加戏就关掉微扰，定稿前叫它拍素颜原版图。</p>
-            </div>
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-green">5 · 挑刺</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">网页里 <code>Alt+点击</code> 给丑地方插图钉，遇到 AI 申诉误报必须由你亲手点「批准」盖章。</p>
-            </div>
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-gold">6 · 拎走</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">点右上角「导出」，拿 <code>.litematic</code> / <code>.mca</code> / 乐高说明书网页直接进游戏当个创世神。</p>
-            </div>
+          <div class="ore-h2">整套流程浓缩成六步人类主线（带真箭头的像素流程图）</div>
+          <div style="overflow-x:auto; margin-top: 10px; background:#141516; border:2px solid #0B0C0D; padding:12px;">
+            <svg viewBox="0 0 900 264" width="100%" style="display:block; min-width:640px; height:auto;" shape-rendering="crispEdges" role="img" aria-label="Ouranix 纯人类六步施工流程图：1开机 -> 2换贴图 -> 3接AI -> 4发人话工单 -> 5插图钉挑刺 -> 6导出进游戏">
+              <rect x="0" y="0" width="900" height="264" fill="#18191B"/>
+              <!-- Top row arrows: 1 -> 2 -> 3 -->
+              <rect x="262" y="57" width="44" height="6" fill="#63B849"/>
+              <polygon points="306,49 322,60 306,71" fill="#63B849"/>
+              <rect x="582" y="57" width="44" height="6" fill="#E0A81E"/>
+              <polygon points="626,49 642,60 626,71" fill="#E0A81E"/>
+              <!-- S-turn connector from Box 3 down to Box 4 -->
+              <rect x="767" y="106" width="6" height="28" fill="#9D79F5"/>
+              <rect x="127" y="128" width="646" height="6" fill="#9D79F5"/>
+              <rect x="127" y="128" width="6" height="16" fill="#9D79F5"/>
+              <polygon points="119,144 130,158 141,144" fill="#9D79F5"/>
+              <!-- Bottom row arrows: 4 -> 5 -> 6 -->
+              <rect x="262" y="203" width="44" height="6" fill="#D0D1D4"/>
+              <polygon points="306,195 322,206 306,217" fill="#D0D1D4"/>
+              <rect x="582" y="203" width="44" height="6" fill="#63B849"/>
+              <polygon points="626,195 642,206 626,217" fill="#63B849"/>
+
+              <!-- Box 1: 开机 -->
+              <rect x="12" y="14" width="248" height="92" fill="#313233" stroke="#0C0D0E" stroke-width="3"/>
+              <rect x="15" y="17" width="242" height="4" fill="#4E5053"/>
+              <rect x="24" y="26" width="84" height="22" fill="#3C8527" stroke="#0C0D0E" stroke-width="2"/>
+              <text x="66" y="41" text-anchor="middle" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="12" font-weight="800">1 · 开机</text>
+              <text x="24" y="69" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="13" font-weight="700">解压双击 ouranix.exe</text>
+              <text x="24" y="90" fill="#B6B8BE" font-family="Microsoft YaHei UI,sans-serif" font-size="11.5">别顺手关黑框 · 等网页自弹</text>
+
+              <!-- Box 2: 换贴图 -->
+              <rect x="326" y="14" width="254" height="92" fill="#313233" stroke="#0C0D0E" stroke-width="3"/>
+              <rect x="329" y="17" width="248" height="4" fill="#4E5053"/>
+              <rect x="338" y="26" width="88" height="22" fill="#E0A81E" stroke="#0C0D0E" stroke-width="2"/>
+              <text x="382" y="41" text-anchor="middle" fill="#1E1E1F" font-family="Microsoft YaHei UI,sans-serif" font-size="12" font-weight="800">2 · 穿衣</text>
+              <text x="338" y="69" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="13" font-weight="700">拉取或塞入 client.jar</text>
+              <text x="338" y="90" fill="#B6B8BE" font-family="Microsoft YaHei UI,sans-serif" font-size="11.5">换上正版高清贴图（也可先跳过）</text>
+
+              <!-- Box 3: 接AI -->
+              <rect x="646" y="14" width="242" height="92" fill="#313233" stroke="#0C0D0E" stroke-width="3"/>
+              <rect x="649" y="17" width="236" height="4" fill="#4E5053"/>
+              <rect x="658" y="26" width="88" height="22" fill="#7345E5" stroke="#0C0D0E" stroke-width="2"/>
+              <text x="702" y="41" text-anchor="middle" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="12" font-weight="800">3 · 接脑</text>
+              <text x="658" y="69" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="13" font-weight="700">connect 或丢给 AI 装</text>
+              <text x="658" y="90" fill="#B6B8BE" font-family="Microsoft YaHei UI,sans-serif" font-size="11.5">挂 :7860/mcp · 别 13 套全塞</text>
+
+              <!-- Box 4: 发工单 -->
+              <rect x="12" y="160" width="248" height="92" fill="#313233" stroke="#0C0D0E" stroke-width="3"/>
+              <rect x="15" y="163" width="242" height="4" fill="#4E5053"/>
+              <rect x="24" y="172" width="84" height="22" fill="#D0D1D4" stroke="#0C0D0E" stroke-width="2"/>
+              <text x="66" y="187" text-anchor="middle" fill="#1E1E1F" font-family="Microsoft YaHei UI,sans-serif" font-size="12" font-weight="800">4 · 喊话</text>
+              <text x="24" y="215" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="13" font-weight="700">喊清版本、尺寸与风格</text>
+              <text x="24" y="236" fill="#B6B8BE" font-family="Microsoft YaHei UI,sans-serif" font-size="11.5">定稿必看一张 vanilla 素颜图</text>
+
+              <!-- Box 5: 网页监工 -->
+              <rect x="326" y="160" width="254" height="92" fill="#313233" stroke="#0C0D0E" stroke-width="3"/>
+              <rect x="329" y="163" width="248" height="4" fill="#4E5053"/>
+              <rect x="338" y="172" width="88" height="22" fill="#3C8527" stroke="#0C0D0E" stroke-width="2"/>
+              <text x="382" y="187" text-anchor="middle" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="12" font-weight="800">5 · 挑刺</text>
+              <text x="338" y="215" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="13" font-weight="700">Alt+点击插钉 · 剖切验房</text>
+              <text x="338" y="236" fill="#B6B8BE" font-family="Microsoft YaHei UI,sans-serif" font-size="11.5">AI 申诉误报必须由你本人点批准</text>
+
+              <!-- Box 6: 搬进游戏 -->
+              <rect x="646" y="160" width="242" height="92" fill="#283B22" stroke="#0C0D0E" stroke-width="3"/>
+              <rect x="649" y="163" width="236" height="4" fill="#63B849"/>
+              <rect x="658" y="172" width="88" height="22" fill="#E0A81E" stroke="#0C0D0E" stroke-width="2"/>
+              <text x="702" y="187" text-anchor="middle" fill="#1E1E1F" font-family="Microsoft YaHei UI,sans-serif" font-size="12" font-weight="800">6 · 拎走</text>
+              <text x="658" y="215" fill="#FFFFFF" font-family="Microsoft YaHei UI,sans-serif" font-size="13" font-weight="700">导出进《我的手艺》</text>
+              <text x="658" y="236" fill="#C6F6B5" font-family="Microsoft YaHei UI,sans-serif" font-size="11.5">.litematic / .mca / 乐高说明书</text>
+            </svg>
           </div>
-          <div class="ore-caption">图 0-1：耗时 3 普朗克时间绘制的纯人类施工链路图（不涉及任何高深拓扑学）</div>
+          <div class="ore-caption">图 0-1：此次痛改前非、耗时 4 普朗克时间手绘的真·像素矢量施工流程图（含货真价实拐角箭头，不再拿 CSS 网格充数）</div>
         </div>
 
         <div class="ore-alert ore-alert-purple">
@@ -1038,83 +1080,88 @@
     <section class="ore-page" id="p7">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">第 7 关 · 局域网 / 云服务器远程连（拒绝裸奔版）</h1>
-          <span class="ore-tag ore-tag-purple">远程 / NAS / 宿舍联机</span>
+          <h1 class="ore-h1">第 7 关（选修）· 躺在床上连家里台式机 / 云主机</h1>
+          <span class="ore-tag ore-tag-purple">选修支线 · 不算主线经验</span>
         </div>
 
         <p class="ore-prose">
-          很多人手里有一台显卡顶配的台式机、宿舍 NAS 或者租来的云算力主机，想把 Ouranix 丢在远程机器上狂算地形和光影，自己抱着轻薄本窝在床上看 3D 视口、顺手让本地的聊天狗屁通连过去干活。结果兴冲冲把远程地址往浏览器里一敲，当场收获一记干脆利落的 <code>403 Forbidden</code>——别急着骂网络，这是因为 Ouranix 默认把大门焊死在 <code>127.0.0.1</code>，专门防止你随便点开个野鸡网页就被跨站脚本把本地存档改得面目全非。真要远程用，人类只需要在下面两条正道里挑一条：
+          如果 Ouranix 和你的 AI 都在同一台电脑上跑，<strong>直接跳走不用看这页</strong>。只有当你把引擎塞在家里台式机、宿舍 NAS 或者租来的云主机上，想抱着轻薄本窝在床上看 3D 视口时，才会撞上默认只认本机 <code>127.0.0.1</code> 的防盗门。为了不把玩家手册写成长篇《Web 安全实战》，下面只讲两条最省脑子的人话路子：
         </p>
 
         <div class="ore-well">
-          <div class="ore-h2">路线 A（强烈推荐 · 省掉 99% 脑细胞）：一条 SSH 隧道直接假装在本地</div>
+          <div class="ore-h2">招式 1（99% 的人直接用这招）：一行 SSH 隧道，假装服务器就在你脚边</div>
           <p class="ore-prose" style="font-size: 13.5px;">
-            如果你能 SSH 连上那台远程机器，<strong>压根不需要开什么 <code>--allow-remote</code>，也不用管 Token、Cookie 和防火墙端口</strong>。远程机器上老老实实只绑本机启动（没独显就补个 <code>--no-gpu</code>），然后在你自己手边的笔记本终端里敲一行 SSH 端口转发：
+            远程机器上照常开着引擎（不弹浏览器就行，没独显顺手补个 <code>--no-gpu</code>），然后在你自己手边的笔记本终端里敲一行转发命令：
           </p>
           <div class="ore-code-wrap">
-            <pre># 1. 远程服务器上启动（无头不弹窗，没显卡加 --no-gpu）：
+            <pre># 远程机器上跑：
 ./ouranix serve --no-browser
 
-# 2. 你自己笔记本上打通加密隧道（把 user@your-server-ip 换成你的）：
-ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
+# 你自己笔记本上跑（把 user@服务器IP 换成你的）：
+ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@服务器IP</pre>
           </div>
           <div class="ore-alert ore-alert-ok" style="margin-bottom: 0;">
-            隧道一通，你的笔记本就彻底进入“物理欺骗”状态：<strong>浏览器照常打开 <code>http://127.0.0.1:7860/</code>，AI 客户端照常填 <code>http://127.0.0.1:7860/mcp</code></strong>，全程走 SSH 加密通道，既不暴露公网端口也不用折腾登录口令，简直是人类懒政的巅峰发明。
+            打通之后什么密码、反代、安全头全不用管——<strong>在你笔记本浏览器照常开 <code>http://127.0.0.1:7860/</code>，AI 客户端照常填 <code>http://127.0.0.1:7860/mcp</code></strong>，全程走 SSH 加密通道，既安全又省掉五个地质年代的折腾。
           </div>
         </div>
 
         <div class="ore-well">
-          <div class="ore-h2">路线 B（局域网多设备直连 / 挂 Nginx·Caddy 反代）：开启 <code>--allow-remote</code> + 强口令</div>
+          <div class="ore-h2">招式 2（懒得敲 SSH，或想拿平板在局域网看）：加开关 + 设个密码</div>
           <p class="ore-prose" style="font-size: 13.5px;">
-            确实需要给局域网室友、平板浏览器或者 WireGuard / Tailscale 内网里的另一台电脑直连？那就必须显式带上 <code>--allow-remote</code> 与 <code>--auth-token</code>（或者环境变量 <code>OURANIX_AUTH_TOKEN</code>）。<strong>令人安心的是，就算你手滑忘了设口令，程序也坚决拒绝裸奔</strong>——它会在启动时现场随机吐出一串 32 位十六进制一次性口令印在黑框里，没带口令谁也别想碰你的世界。
+            在远程机器上启动时多加两个参数，把防盗门打开并上锁（如果你忘设密码，程序也会拒绝裸奔，当场在黑框里随机印一串密码给你）：
           </p>
           <div class="ore-code-wrap">
-            <pre># 1. 局域网 / Tailscale / WireGuard 直连（省略 --host 时自动监听 0.0.0.0）：
-./ouranix serve --allow-remote --auth-token "换一串你自己编的长随机口令"
-
-# 2. 挂在 Nginx / Caddy / Traefik 反代后面（只绑本机 + 信任反代转发的真实 IP）：
-./ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token "换一串你自己编的长随机口令"</pre>
+            <pre>./ouranix serve --allow-remote --auth-token "随便编一串别人猜不到的长密码"</pre>
           </div>
+          <p class="ore-prose" style="font-size: 13px; margin-bottom: 0;">
+            普通玩家只记两条铁规矩就够：<strong>① 千万别直接裸挂公网</strong>（在家连局域网，出门在外套个 Tailscale / 异地组网就行）；<strong>② 千万别把密码直接拼在浏览器网址后面写成 <code>?token=...</code></strong>，老早就被禁掉了。
+          </p>
+        </div>
 
-          <div class="grid-2" style="margin-top: 12px;">
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-purple">远程接 AI 客户端（请求头鉴权）</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
-                把客户端里的地址换成远程 URL，并在请求头里带上 <code>Authorization: Bearer 你的口令</code>（或 <code>X-Ouranix-Token: 你的口令</code>）。如果用远程 Pure-TCP <code>:7861</code>，它<strong>不自带 TLS 加密</strong>，请务必套在 Tailscale / WireGuard / SSH 隧道里并传 <code>--token</code>。
-              </p>
-              <div class="ore-code-wrap" style="margin-bottom:0;">
-                <pre>{
+        <div class="ore-faq-item">
+          <button class="ore-faq-q" type="button">
+            <span>🧑‍💻 程序员 / 运维专属折叠柜：反代配置、请求头鉴权、一次性换票接口与安全限流（刚下班只想盖房子的玩家请勿点开）</span><span>▼</span>
+          </button>
+          <div class="ore-faq-a">
+            <p class="ore-prose" style="font-size: 13px;">
+              既然你还是点开了，说明你正在配云服务器、Nginx/Caddy 反代或者远程 MCP 鉴权，以下是原汁原味的硬核参数：
+            </p>
+            <div class="ore-code-wrap">
+              <pre># 1. 挂在 Nginx / Caddy / Traefik 反代后面（只绑回环 + 信任代理追加的 X-Forwarded-For）：
+./ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token "你的强口令"
+# 建议 Nginx 顺手限制单次上传体积：client_max_body_size 64m;</pre>
+            </div>
+            <div class="grid-2" style="margin-top: 10px;">
+              <div class="ore-subcard">
+                <div class="ore-h2" style="font-size:13.5px;">远程 MCP 请求头鉴权</div>
+                <div class="ore-code-wrap" style="margin-bottom:0;">
+                  <pre>{
   "mcpServers": {
     "ouranix": {
-      "url": "https://你的域名或IP/mcp",
+      "url": "https://你的域名/mcp",
       "headers": {
-        "Authorization": "Bearer 你的口令"
+        "Authorization": "Bearer 你的强口令"
       }
     }
   }
 }</pre>
+                </div>
+              </div>
+              <div class="ore-subcard">
+                <div class="ore-h2" style="font-size:13.5px;">浏览器 60 秒一次性换票（取代已移除的 ?token=）</div>
+                <div class="ore-code-wrap" style="margin-bottom:0;">
+                  <pre>curl -X POST https://你的域名/api/auth/exchange \
+  -H "Authorization: Bearer 你的强口令"
+# 拿到一次性 code 后在浏览器访问：
+# https://你的域名/?code=&lt;code&gt;
+# （自动种 HttpOnly Cookie 并 303 剥离 URL 参数）</pre>
+                </div>
               </div>
             </div>
-
-            <div class="ore-subcard">
-              <span class="ore-tag ore-tag-gold">远程开浏览器 Studio（60 秒一次性登机牌）</span>
-              <p class="ore-prose" style="margin-top: 8px; font-size: 13px;">
-                <strong>千万别往网址后面硬拼 <code>?token=你的口令</code>！</strong>那招会把长期口令写进浏览器历史和代理日志，早在 v1.6.6 就被砍掉，现在拼上去直接吃 <code>401 QUERY_TOKEN_REMOVED</code>。正经做法是用下面一行先换张 60 秒一次性 <code>code</code>，浏览器打开 <code>http://服务器IP:7860/?code=拿到的code</code>，程序自动写进 <code>HttpOnly</code> Cookie 并把地址栏抹干净：
-              </p>
-              <div class="ore-code-wrap" style="margin-bottom:0;">
-                <pre>curl -X POST http://服务器IP:7860/api/auth/exchange \
-  -H "Authorization: Bearer 你的口令"
-# 拿到返回里的 code 后，浏览器打开：
-# http://服务器IP:7860/?code=&lt;拿到的code&gt;</pre>
-              </div>
-            </div>
+            <p class="ore-prose" style="font-size: 12.5px; margin-top: 10px; margin-bottom: 0; color: var(--ore-ink-muted);">
+              补充护栏：开启 <code>--allow-remote</code> 后，所有文件路径读写自动锁死在工作区目录（<code>exports/</code>、<code>projects/</code>、<code>library/</code>）内，HTTP 限流从本地 <code>240 req/s</code> 收紧至 <code>60 req/s</code>；若同时使用 Pure-TCP <code>:7861</code>，因其不自带 TLS，务必走 WireGuard / Tailscale / SSH 隧道并带 <code>--token</code>。
+            </p>
           </div>
-        </div>
-
-        <div class="ore-alert ore-alert-danger">
-          <strong>开启远程后的两条硬安全规矩（别跟物理规律较劲）：</strong><br/>
-          1. <strong>禁止明文 HTTP 直接裸挂公网：</strong>真要公网访问请一定套 HTTPS 反向代理（Nginx 建议顺手设 <code>client_max_body_size 64m;</code> 防大包打爆内存）或者走 WireGuard / Tailscale 私有组网。<br/>
-          2. <strong>远程模式会自动收紧路径沙箱与限流：</strong>开启 <code>--allow-remote</code> 后，所有参考图、导入导出和写回路径都会被锁死在工作区目录（<code>exports/</code>、<code>projects/</code>、<code>library/</code>）里面，拒绝越界读硬盘；HTTP 限流也会自动从本地 <code>240 req/s</code> 收紧到 <code>60 req/s</code>。
         </div>
 
         <div class="ore-step-footer">
@@ -1128,8 +1175,8 @@ ssh -L 7860:127.0.0.1:7860 -L 7861:127.0.0.1:7861 user@your-server-ip</pre>
     <section class="ore-page" id="p8">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">第 8 关 · 翻车急救箱 &amp; 以后怎么一键升级</h1>
-          <span class="ore-tag ore-tag-red">遇到报错先翻这里</span>
+          <h1 class="ore-h1">第 8 关（选修）· 翻车急救箱 &amp; 以后怎么一键升级</h1>
+          <span class="ore-tag ore-tag-red">选修支线 · 遇到报错再翻</span>
         </div>
 
         <p class="ore-prose">
@@ -1329,7 +1376,7 @@ sudo apt install ffmpeg       # Ubuntu / Debian</pre>
     document.getElementById("xp-fill").style.width = pct + "%";
     document.getElementById("xp-lvl").textContent = "Lv." + lvl;
     document.getElementById("xp-note").textContent =
-      done === total ? "满级附魔包工头！" : "人类进度 " + done + " / " + total;
+      done === total ? "主线毕业！" : "主线 " + done + " / " + total;
   }
 
   checkRows.forEach(row => {

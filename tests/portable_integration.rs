@@ -1,14 +1,64 @@
 //! Run a single copied executable with no external web or metadata files.
 #![cfg(feature = "embed-web")]
+use std::collections::HashSet;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 static WORKSPACE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Serializes binary staging (`fs::copy`) against `Command::spawn()` so Linux sibling threads
+/// cannot inherit a writable FD across `fork()` and trigger `ETXTBSY` (`ExecutableFileBusy`).
+fn stage_spawn_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+/// Allocates a unique loopback port never reused by sibling parallel tests in this process.
+fn alloc_test_port() -> u16 {
+    static USED: OnceLock<Mutex<HashSet<u16>>> = OnceLock::new();
+    let mut guard = USED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    loop {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral loopback port");
+        let port = listener.local_addr().unwrap().port();
+        if guard.insert(port) {
+            return port;
+        }
+    }
+}
+
+fn spawn_with_retry(command: &mut Command) -> Child {
+    let mut last_err = None;
+    for _ in 0..20 {
+        let result = {
+            let _guard = stage_spawn_lock().lock().unwrap_or_else(|e| e.into_inner());
+            command.spawn()
+        };
+        match result {
+            Ok(child) => return child,
+            Err(e) if e.kind() == ErrorKind::ExecutableFileBusy || e.raw_os_error() == Some(26) => {
+                last_err = Some(e);
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            Err(e) => panic!("failed to spawn portable binary: {e}"),
+        }
+    }
+    panic!("failed to spawn portable binary after ETXTBSY retries: {last_err:?}");
+}
+
+fn output_with_retry(command: &mut Command) -> Output {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let child = spawn_with_retry(command);
+    child.wait_with_output().expect("wait for portable binary")
+}
 
 struct Workspace(PathBuf);
 impl Workspace {
@@ -51,11 +101,7 @@ impl Drop for Server {
 }
 impl Server {
     fn start(bin: &Path, cwd: &Path, args: &[&str], env_root: Option<&Path>) -> Self {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = alloc_test_port();
         let mut command = Command::new(bin);
         command
             .args([
@@ -78,29 +124,7 @@ impl Server {
         if let Some(root) = env_root {
             command.env("OURANIX_DATA_DIR", root);
         }
-        let child = {
-            let mut spawned = None;
-            let mut last_err = None;
-            for _ in 0..10 {
-                match command.spawn() {
-                    Ok(c) => {
-                        spawned = Some(c);
-                        break;
-                    }
-                    Err(e)
-                        if e.kind() == std::io::ErrorKind::ExecutableFileBusy
-                            || e.raw_os_error() == Some(26) =>
-                    {
-                        last_err = Some(e);
-                        std::thread::sleep(Duration::from_millis(30));
-                    }
-                    Err(e) => panic!("failed to spawn portable binary: {e}"),
-                }
-            }
-            spawned.unwrap_or_else(|| {
-                panic!("failed to spawn portable binary after retries: {last_err:?}")
-            })
-        };
+        let child = spawn_with_retry(&mut command);
         let mut server = Self(child, port);
         let deadline = Instant::now() + Duration::from_secs(60);
         while Instant::now() < deadline {
@@ -108,8 +132,22 @@ impl Server {
                 server.0.try_wait().unwrap().is_none(),
                 "server exited during startup"
             );
-            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                return server;
+            if let Ok(mut probe) = TcpStream::connect(("127.0.0.1", port)) {
+                let _ = probe.set_read_timeout(Some(Duration::from_millis(500)));
+                let req = format!(
+                    "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+                );
+                if probe.write_all(req.as_bytes()).is_ok() {
+                    let mut buf = [0u8; 64];
+                    if let Ok(n) = probe.read(&mut buf)
+                        && n > 0
+                        && std::str::from_utf8(&buf[..n])
+                            .unwrap_or("")
+                            .starts_with("HTTP/1.1")
+                    {
+                        return server;
+                    }
+                }
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -117,19 +155,35 @@ impl Server {
     }
 
     fn get(&self, path: &str) -> String {
-        let mut stream = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(15)))
+        let mut raw = String::new();
+        for attempt in 0..4 {
+            let mut stream = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(15)))
+                .unwrap();
+            write!(
+                stream,
+                "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+                self.1
+            )
             .unwrap();
-        write!(
-            stream,
-            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
-            self.1
-        )
-        .unwrap();
-        let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).unwrap();
-        let raw = String::from_utf8_lossy(&bytes).into_owned();
+            let _ = stream.flush();
+            let mut bytes = Vec::new();
+            match stream.read_to_end(&mut bytes) {
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::ConnectionReset && !bytes.is_empty() => {}
+                Err(e) if e.kind() == ErrorKind::ConnectionReset && attempt < 3 => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+                Err(e) => panic!("HTTP GET {path} failed: {e}"),
+            }
+            raw = String::from_utf8_lossy(&bytes).into_owned();
+            if !raw.is_empty() || attempt == 3 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let Some((headers, body)) = raw.split_once("\r\n\r\n") else {
             return raw;
         };
@@ -163,6 +217,7 @@ fn stage_binary(root: &Path) -> PathBuf {
     fs::create_dir_all(&dir).unwrap();
     let source = Path::new(env!("CARGO_BIN_EXE_ouranix"));
     let binary = dir.join(source.file_name().unwrap());
+    let _guard = stage_spawn_lock().lock().unwrap_or_else(|e| e.into_inner());
     fs::copy(source, &binary).unwrap();
     binary
 }
@@ -307,7 +362,7 @@ fn direct_launch_forwards_cli_overrides_without_duplicate_option_errors() {
             "--no-gpu",
         ],
     );
-    let output = isolate_launcher(&mut command, &cwd).output().unwrap();
+    let output = output_with_retry(isolate_launcher(&mut command, &cwd));
     let error = String::from_utf8_lossy(&output.stderr);
     // Invalid configuration must not announce URLs or launch a browser.
     assert_eq!(output.status.code(), Some(1), "direct: {error}");
@@ -320,7 +375,8 @@ fn direct_launch_forwards_cli_overrides_without_duplicate_option_errors() {
     assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
 
     // Retired `--profile weak` must fail fast with exit code 2 and migration guidance.
-    let retired = Command::new(&binary)
+    let mut retired_cmd = Command::new(&binary);
+    retired_cmd
         .args([
             "--port",
             "0",
@@ -332,9 +388,8 @@ fn direct_launch_forwards_cli_overrides_without_duplicate_option_errors() {
         ])
         .current_dir(&cwd)
         .env("OURANIX_NO_AUTO_MC_JAR", "1")
-        .env("OURANIX_NO_PAUSE", "1")
-        .output()
-        .unwrap();
+        .env("OURANIX_NO_PAUSE", "1");
+    let retired = output_with_retry(&mut retired_cmd);
     let retired_err = String::from_utf8_lossy(&retired.stderr);
     assert_eq!(
         retired.status.code(),
@@ -356,8 +411,7 @@ fn direct_launch_announces_bound_ports_and_honors_env_and_cli_overrides() {
 
     // 1. Bare zero-subcommand launch (same as double-clicking ouranix) honors OURANIX_* env defaults.
     {
-        let reservation = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = reservation.local_addr().unwrap().port();
+        let port = alloc_test_port();
         let log_path = workspace.0.join("direct-env.log");
         let log = fs::File::create(&log_path).unwrap();
         let mut command = direct_launch_command(&binary, &["--data-dir", "env data", "--no-gpu"]);
@@ -367,8 +421,7 @@ fn direct_launch_announces_bound_ports_and_honors_env_and_cli_overrides() {
             .env("OURANIX_PROFILE", "progressive")
             .stdout(log.try_clone().unwrap())
             .stderr(log);
-        drop(reservation);
-        let mut server = Server(command.spawn().unwrap(), port);
+        let mut server = Server(spawn_with_retry(&mut command), port);
         let deadline = Instant::now() + Duration::from_secs(60);
         let studio = format!("Ouranix Studio: http://127.0.0.1:{port}/");
         loop {
@@ -390,8 +443,7 @@ fn direct_launch_announces_bound_ports_and_honors_env_and_cli_overrides() {
 
     // 2. Explicit CLI flags override OURANIX_* env defaults in both split and `--flag=val` forms.
     for equals in [false, true] {
-        let reservation = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = reservation.local_addr().unwrap().port();
+        let port = alloc_test_port();
         let port_text = port.to_string();
         let port_option = format!("--port={port}");
         let args = if equals {
@@ -422,8 +474,7 @@ fn direct_launch_announces_bound_ports_and_honors_env_and_cli_overrides() {
             .args(["--data-dir", "relative data", "--no-gpu"])
             .stdout(log.try_clone().unwrap())
             .stderr(log);
-        drop(reservation);
-        let mut server = Server(command.spawn().unwrap(), port);
+        let mut server = Server(spawn_with_retry(&mut command), port);
         let deadline = Instant::now() + Duration::from_secs(60);
         let studio = format!("Ouranix Studio: http://127.0.0.1:{port}/");
         loop {

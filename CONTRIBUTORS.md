@@ -10,7 +10,7 @@
 
 感谢以下所有在 [爱发电（Chtholli）](https://ifdian.net/a/Chtholli?tab=sponsor) 为本项目发电支持的赞助者（点击昵称可直达个人主页）：
 
-| # | 赞助者昵称 | 爱发电个人空间 |
+| # | 赞助者昵称 | 个人主页 |
 | --- | --- | --- |
 | 1 | [liuzc](https://ifdian.net/u/f677ee380aba11ef842552540025c377) | https://ifdian.net/u/f677ee380aba11ef842552540025c377 |
 | 2 | [爱发电用户\_26cbc](https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00) | https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00 |
@@ -23,7 +23,7 @@
 | 9 | [游一王](https://ifdian.net/u/62044ae0a4fe11f18be952540025c377) | https://ifdian.net/u/62044ae0a4fe11f18be952540025c377 |
 | 10 | [水晶](https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377) | https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377 |
 | 11 | [爱发电用户\_NHVR](https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377) | https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377 |
-| 12 | [爱发电用户\_bd02e](https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377) | https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377 |
+| 12 | [爱发电用户\_bd02e](https://github.com/Iris-Nebula) | https://github.com/Iris-Nebula |
 
 > 若您也在爱发电支持过本项目但希望更新显示昵称、附上 GitHub 主页或隐藏个人链接，欢迎提交 Issue / PR 或通过爱发电私信联系。
 

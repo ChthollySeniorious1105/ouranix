@@ -4,6 +4,16 @@ All notable releases of **Ouranix** are summarized here.
 
 > **Release channel note**: Unstable pre-release archives (`vX.Y.Z-test.N`) are pruned periodically from GitHub Releases to avoid accidental downloads, while stable milestones and version history remain recorded in this file and in git tags.
 
+## v1.8.3 (2026-12-13)
+
+- **Native Reference-Vision Workflow in Shared & Minimal Skills (`skills/`)**:
+  - Updated `skills/_shared/reference-vision-protocol.md` (injected into `ouranix_architect_{survival,color,complex}`) with the `v1.8.0` native visual loop: live `preset="palette_sheet"` swatch picking, greybox `preset="ref_compare"` same-frame side-by-side + adjustable `overlay_alpha` overlay with `>= 3` asymmetric `landmarks` and `mirror_detected` anti-mirror checking, `preset="bay_corner_sample"` + `preset="walkthrough_3pt"` review stages, and `masonry_coursing` / `weathering_causes` weathering handoff.
+  - Added the concise native reference-vision & live swatch closed loop directly into single-file `skills/ouranix_minimal/SKILL.md` (`~6 KB`, retaining zero aesthetic dogma and zero reference-book routing).
+- **Modernized Legacy Manuals & Bilingual Web i18n (`web/manual.html`, `web/ts/manual.ts`, `web/ts/i18n_en.ts`, `docs/MANUAL.md`)**:
+  - Upgraded the built-in Studio Web Manual (`/manual`) and full Markdown technical manual (`docs/MANUAL.md`) to `v1.8.x`: added `ouranix connect` one-command MCP/Skill setup and `ouranix update`, documented the 48-function Rhai programmable geometry kernel, `palette_sheet` / `ref_compare` / `bay_corner_sample` / `walkthrough_3pt`, `masonry_coursing` / `weathering_causes`, the 4 hard system-safety redlines + Studio one-time `approval_token` appeal gate, `v1.8.2` authentic vanilla/mod 3D rendering & camera-anchored minimap, fixed `docs/MANUAL.md`'s 51-tool count (`ouranix_design_choice`), fixed legacy Q7 hard-gate wording & `375` micro-detail count, added `APPEAL_TOKEN_REQUIRED` / `TIMEOUT` error codes and offline `BlockLight` non-goal FAQ, and synced 123+ English i18n translations.
+- **README Direct Links to Standalone Human Manual (`README.md`, `README.zh-CN.md`)**:
+  - Added prominent links in the top navigation bar, Quick Start, and Community & Documentation sections pointing readers directly to the standalone offline Ore UI human quick-start manual (`docs/manual.html`).
+
 ## v1.8.2 (2026-12-12)
 
 - **Mod 3D Model Engine Fixes (`src/mod_models/`, `src/mods/`, `src/mesher/`, `src/raycast/`, `src/gpu/`)**:

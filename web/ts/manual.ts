@@ -175,7 +175,7 @@
     ],
     [
       "skills/",
-      "附带弱模型技能 ouranix_weak/SKILL.md；其他自包含 Skill ZIP 可单独下载。",
+      "随发行包附带 ouranix_weak/SKILL.md；完整 13 套 Skill 统一打包在 Ouranix-v<版本>-Skills-All.zip，可用 ouranix connect 一键安装或交由 AI 读手册挑装。",
     ],
     [
       "library/",
@@ -451,10 +451,16 @@
   // =========================================================================
   const PROMPT_RECIPES = [
     {
-      tag: "自由探索（默认微扰）",
+      tag: "前沿强模型直出（Minimal + Rhai）",
       cls: "ore-tag-green",
-      title: "让系统发散地势、朝向、轮廓与季节",
-      text: "MC 1.21.11，建造一座 96×96 的中式传统建筑及其周边环境，写实生存可造，风格与地形自由发挥。",
+      title: "零审美束缚：色卡选块 + Rhai 自由几何 + 1.62m 游线",
+      text: "MC 1.21.11，建一座 96×96 写实生存可造的江南临水茶楼与山水园林；先用 palette_sheet 实拍色卡选块，曲面与屋檐优先用 ouranix_eval_sculpt 自由建模，细化前先拍 bay_corner_sample 验开间与转角，外墙用 masonry_coursing + weathering_causes 物理做旧，终审跑 audit_craft(physical_only=true) 与 walkthrough_3pt 1.62m 游线图后导出。",
+    },
+    {
+      tag: "参考图精准复刻（防镜像）",
+      cls: "ore-tag-purple",
+      title: "灰模 ref_compare 同机位叠图 + 锚点防左右翻反",
+      text: "关闭提示词微扰（perturb_prompt=false），按我给你的参考图复刻建筑：先用 palette_sheet 挑方块并用 analyze_ref 定尺，搭完主体灰模后先跑 capture_camera(preset='ref_compare', landmarks=[...]) 确认轮廓对齐且 mirror_detected=false 再进细化，最后拍 vanilla 与 walkthrough_3pt 验收。",
     },
     {
       tag: "定向题材（局部变化）",
@@ -577,9 +583,9 @@
       ico: "audit",
       name: "3D 缺陷体检",
       cat: "智能质检",
-      hot: "一键红框定位+补封",
-      desc: "一键调用 text_audit / audit_enclosure / audit_floating / audit_interior / audit_chinese，在 3D 视口以红/琥珀线框精确标绘漏洞，点击飞抵并支持「一键补封」。",
-      tip: "导出 Litematica 前跑一次可瞬间清零漏风针孔与悬空碎块。",
+      hot: "红框定位 · 人工申诉审批",
+      desc: "一键调用 audit_craft（支持 physical_only 只检物理底线）/ audit_enclosure / audit_floating / audit_interior，在 3D 视口以红/琥珀线框标绘漏洞，支持一键补封与人工签发 appeal_audit 一次性 approval_token。",
+      tip: "导出 Litematica 前跑一次可清零漏风针孔与悬空碎块；遇有意悬浮误报可在此人工核准。",
     },
     {
       ico: "ruler",
@@ -665,9 +671,9 @@
       ico: "compass",
       name: "卫星俯视地图",
       cat: "大世界导航",
-      hot: "点击地图瞬移",
-      desc: "俯瞰整张世界，点击任意位置瞬间飞跃到位。",
-      tip: "大尺寸城池找街区与看整体路网必备。",
+      hot: "追踪摄像机 · 点击瞬移",
+      desc: "实时锚定当前摄像机位置与 XZ 朝向视锥（而非焦点目标）俯瞰整张世界，点击任意位置直接移动摄像机瞬间到位。",
+      tip: "大尺寸城池巡航找街区与核对实景方位必备。",
     },
   ];
   function initRailExplorer() {
@@ -1535,9 +1541,9 @@
       "生成锥底垂岩、层次草顶与瀑布悬空浮空岛",
     ],
     [
-      "ouranix_scatter_forest（含迎客松/垂柳/樱/枫/银杏/竹林真骨架树及 jiangnan/autumn/alpine 生态预设）",
+      "ouranix_scatter_forest",
       "地形植被",
-      "合法土壤植树与自定义木/叶材质生态森林撒布",
+      "合法土壤生态造林（含迎客松/垂柳/樱/枫/银杏/竹林真骨架树及 jiangnan/autumn/alpine 预设）",
     ],
     [
       "ouranix_set_biome",
@@ -1545,11 +1551,11 @@
       "按 4×4 精度涂装真实 MC 生物群系（影响草木水色）",
     ],
     [
-      "ouranix_build_structure（含 tree/garden_rock/waterfall/garden_path/garden_bridge 真骨架生态园林求解器）",
+      "ouranix_build_structure",
       "建筑精雕",
-      "参数化建筑编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / morphogen_spec / parametric_roof / parametric_vault / interior_structure",
+      "33 类参数化建筑与园林编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / parametric_roof / parametric_vault / interior_structure / tree / garden_*",
     ],
-    ["ouranix_build_blueprint", "建筑精雕", "高层结构化建筑蓝图快速编译器"],
+    ["ouranix_build_blueprint", "建筑精雕", "单事务原子批执行多个 build_structure 蓝图操作"],
     [
       "ouranix_sculpt_curve",
       "建筑精雕",
@@ -1563,7 +1569,7 @@
     [
       "ouranix_eval_sculpt",
       "建筑精雕",
-      "Rhai 高速实时体素脚本（单次 400 万块 + 2×/4× 子体素编译）",
+      "沙箱 Rhai 可编程几何内核（48 原生建筑/SDF/对称/曲线/放样函数、确定性预算、单次 400 万块 + 2×/4× 子体素）",
     ],
     [
       "ouranix_fill_box",
@@ -1573,12 +1579,12 @@
     [
       "ouranix_set_blocks",
       "建筑精雕",
-      "精准点绘与水平/立面 ASCII 蓝图（支持 2×/4× 子体素精雕）",
+      "精准点绘与水平/立面 ASCII 蓝图（plane=xz/xy/zy，支持 2×/4× 子体素）",
     ],
     [
       "ouranix_replace_blocks",
       "建筑精雕",
-      "CIELAB 感知色号求解、烘培 AO / 宏观绘画渐变与多条件遮罩替换",
+      "物理成因做旧（weathering_causes）、水平错缝砌筑（masonry_coursing + max_cluster_run）与 CIELAB / baked_ao 渐变替换",
     ],
     [
       "ouranix_set_block_entity",
@@ -1593,7 +1599,7 @@
     [
       "ouranix_template",
       "微扰与资产库",
-      "集成无硬词池词块微扰与 4 维物理坐标（perturb_prompt）、随机种子 L2 共性学习（study_cluster）、L3 资产库共性学习（study_library_cluster）、6 套种子安装（seed_starter_library）及 357 微结构操作",
+      "词块微扰与 4 维物理坐标（perturb_prompt）、L2 共性学习（study_cluster）、L3 资产库学习（study_library_cluster）、6 套种子及 375 套微结构操作",
     ],
     [
       "ouranix_resolve_world",
@@ -1613,7 +1619,7 @@
     [
       "ouranix_inspect_region",
       "审计勘测",
-      "多维只读审计：audit_craft / audit_chinese / audit_enclosure / audit_macro / audit_perception / audit_floating / audit_interior / audit_micro / text_audit",
+      "21 模式只读审计：audit_craft（支持 physical_only）/ audit_enclosure / audit_floating / audit_interior / audit_chinese / appeal_audit（Studio 令牌门禁）等",
     ],
     [
       "ouranix_fix",
@@ -1638,7 +1644,7 @@
     [
       "ouranix_capture_camera",
       "渲染视口",
-      "GPU 离线拍照与拍片：vanilla 验色 / cinematic 光影 / multiscale 四尺度板 / render_block_states 模组验块 / ascii_views / 4K 海报 / 异步 60fps MP4",
+      "25 预设 GPU/CPU 拍照拍片：palette_sheet 实拍色卡 / ref_compare 参考叠图防镜像 / walkthrough_3pt 1.62m 游线 / bay_corner_sample 单开间打样 / vanilla / cinematic / multiscale / 异步 60fps MP4",
     ],
     [
       "ouranix_focus_viewport",
@@ -1776,7 +1782,7 @@
     ],
     [
       "AI 在我没提雪景或朝向时自己加了变化，如何完全关闭？",
-      "这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Ouranix Studio 点左侧 <code></code> 切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。",
+      "这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Ouranix Studio 点左侧「词块微扰滑块」切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。",
     ],
     [
       "导出的 .litematic 在 MC 1.20.1 提示找不到 iron_chain / pale_oak？",
@@ -1791,8 +1797,8 @@
       '确认 <code>.jar</code> 已放入 <code>mods/</code> 目录并重启或调 <code>ouranix_import_mod</code> 重扫；让 AI 放模组块前先用 <code>ouranix_capture_camera(preset="render_block_states", states=[...])</code> 预检外观，避开技术方块。',
     ],
     [
-      "弱模型在 Weak 模式下 assert_craft_pass() 报错退出怎么办？",
-      "这是防止弱模型敷衍过关的正常硬门禁。让模型读取具体缺陷码（如 <code>TERRAIN_OCCLUDING_BUILD</code> 表示建筑被地形掩埋、<code>FLAT_MONOLITHIC_SKYLINE</code> 表示天际线层级不足 3 层、<code>LACKS_BREATHABLE_GREY_SPACE</code> 表示缺少灰空间），定向修改后重跑 <code>auto_repair()</code> 与 <code>assert_craft_pass()</code> 直到 <code>PASS</code> 即可。",
+      "弱模型在 Pure-TCP 下 assert_craft_pass() 报错，或强模型遇到误报阻断怎么办？",
+      "<code>assert_craft_pass()</code> 拦截的是物理阻塞项（<code>TERRAIN_OCCLUDING_BUILD</code> 地形埋屋、<code>FLOATING_BLOCKS</code> 浮空块、<code>UNSUPPORTED_GRAVITY_BLOCKS</code> 悬空重力块、<code>ENCLOSURE_LEAKS</code> 漏风、<code>UNREACHABLE_SEALED_INTERIOR</code> 封闭室内）；天际线层级与灰空间等造型项已降为非阻塞建议（强模型传 <code>physical_only=true</code> 直接屏蔽）。遇物理报错按缺陷码重跑 <code>ouranix_fix</code> / <code>auto_repair()</code>；若为有意悬浮误杀，多视图自审后交 <code>appeal_audit</code>，由人工在 Studio 点击签发一次性 <code>approval_token</code> 放行。",
     ],
     [
       "提示词词块微扰（perturb_prompt）在 Pure-TCP Weak 模式生效吗？",
@@ -1801,6 +1807,14 @@
     [
       "如何允许局域网其他电脑或远程客户端访问 Ouranix？",
       'Ouranix 默认仅允许本机访问（拦截非本机 <code>Host</code> 与跨站 <code>Origin</code>，禁用通配 CORS <code>*</code>）。需要远程访问时加 <code>--allow-remote</code>（自动绑定 <code>0.0.0.0</code>）并建议配合 <code>--auth-token &lt;SECRET&gt;</code>：<code>ouranix serve --allow-remote --auth-token my_secret</code>。浏览器通过 <code>POST /api/auth/session</code> 或带 <code>Authorization: Bearer</code> 调 <code>POST /api/auth/exchange</code> 换取一次性 <code>/?code=&lt;nonce&gt;</code> 兑换 <code>HttpOnly</code> Cookie（已移除不安全的 <code>?token=</code> 登录），MCP 传 <code>Authorization: Bearer my_secret</code>，Pure-TCP 传 <code>OuranixTCP(host, 7861, token="my_secret")</code>。',
+    ],
+    [
+      "怎么一键配 MCP、自动升级程序或导出排错诊断包？",
+      "在解压目录终端执行：<code>ouranix connect</code> 一键为 6 大主流客户端写 MCP 配置并安装 Skill；<code>ouranix update</code> 自动检查上游正式版并核对 SHA-256 升级；<code>ouranix doctor</code> 一键体检端口/GPU/ffmpeg；<code>ouranix diag</code> 导出脱敏诊断包 <code>.zip</code> 方便发群或提 Issue。",
+    ],
+    [
+      "为什么不内置离线 Minecraft 室内刷怪光照（BlockLight 0–15）审计？",
+      "游戏内实际亮度由服务端按版本与 Mod Java 字节码（<code>BlockBehaviour.Properties.lightLevel</code>）及条件方块态动态决定，离线静态引擎无法可靠覆盖任意第三方模组光源。室内防刷怪亮度请以导入游戏实机客户端为准。",
     ],
   ];
   function initFaq() {

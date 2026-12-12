@@ -2,7 +2,7 @@
 
 > **适用平台**：Windows x64、Linux x64（glibc 2.35+）与 macOS Universal（Apple Silicon + Intel）
 > **支持 MC Java 版本**：`1.20.1` / `1.21.1` / **`1.21.11`（默认）** / `26.3` + Litematica `v6` / `v7`  
-> **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual`  
+> **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual` ｜ 独立零依赖人类保姆手册（直接双击打开）：[`docs/manual.html`](./manual.html)  
 > **交流群与文档**：QQ 交流群 **`1134551346`** ｜ [客观基准与独立校验 (`BENCHMARK.md`)](../BENCHMARK.md) ｜ [AI Agent 入口 (`llms.txt`)](../llms.txt)
 
 ---
@@ -86,7 +86,10 @@ Linux 自动更新仅支持 x64 且需要 glibc 2.35 或更高版本，musl 请�
 
 ### 2.4 完整 CLI 子命令参考
 ```bash
-# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 51 工具均可调用；full 仅供 legacy/debug）
+# 1. 一键交互式配置 AI 客户端与安装 Skill（推荐：支持 Codex / Claude Code / OpenCode / Antigravity / Pi / Oh My Pi）
+ouranix connect
+
+# 2. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 51 工具均可调用；full 仅供 legacy/debug）
 ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--safe-mode] [--allow-remote] [--auth-token <SECRET>]
 # 说明：
 #   --tcp-port 0      禁用 Pure-TCP 端口
@@ -95,21 +98,21 @@ ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile prog
 #   --allow-remote    显式开启非本地（局域网/公网）访问：放宽 Host/Origin 本机校验，并在 --host 为默认 127.0.0.1 时自动绑定 0.0.0.0
 #   --auth-token <T>  可选访问口令（也支持环境变量 OURANIX_AUTH_TOKEN）；开启后 /mcp /sse /api/* /ws 与 TCP :7861 均需鉴权
 
-# 检查上游正式版，仅在确认后下载并替换程序
+# 3. 检查上游正式版，仅在确认后下载、核对 SHA-256 并替换程序
 ouranix update
 
-# 2. 环境体检 & 导出脱敏本地诊断包 & 确定性配方回放
+# 4. 环境体检 & 导出脱敏本地诊断包 & 确定性配方回放
 ouranix doctor [--json] [--port 7860] [--tcp-port 7861] [--no-gpu]
 ouranix diag [--out diag.zip] [--port 7860] [--token <SECRET>]
 ouranix replay <file.recipe.json> [--out exports/] [--export ouranix,litematic] [--render out.png] [--audit] [--strict]
 
-# 3. 直接通过命令行向 Pure-TCP 通道发送 NDJSON 指令
+# 5. 直接通过命令行向 Pure-TCP 通道发送 NDJSON 指令
 ouranix tcp [--host 127.0.0.1] [--port 7861] [--world <id>] [--token <SECRET>] [--file cmds.ndjson] ['{"op":"status"}']
 
-# 4. 启动 Stdio MCP 桥接（供 Claude Desktop / Zed / Continue 等仅支持 Stdio 的客户端使用）
+# 6. 启动 Stdio MCP 桥接（供 Claude Desktop / Zed / Continue 等仅支持 Stdio 的客户端使用）
 ouranix mcp-stdio [--host 127.0.0.1] [--port 7860] [--world <id>] [--profile progressive|full]
 
-# 4. 打印指定 AI 客户端的即拷即用 MCP 配置
+# 7. 打印指定 AI 客户端的即拷即用 MCP 配置
 ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|claude-desktop|cherry|zed|trae|continue|antigravity|http|sse|stdio] [--port 7860] [--world <id>]
 ```
 
@@ -117,7 +120,18 @@ ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|cla
 
 ## 3. AI 客户端接入配置（MCP / Pure-TCP）
 
-先确保已启动 `ouranix serve`（HTTP 端口 `7860`，Pure-TCP 端口 `7861`）。支持在 URL 中按需附加参数：
+先确保已启动 Ouranix（直接双击 `ouranix.exe`/`ouranix` 或运行 `ouranix serve`，默认监听 HTTP `:7860` 与 Pure-TCP `:7861`）。
+
+### 方案 A（推荐）：一键交互式配置 + 自动装 Skill
+对 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi**，在解压目录执行一行命令即可自动写入 MCP 配置并按需安装 Skill（完成后重启客户端生效）：
+```bash
+./ouranix connect          # macOS / Linux
+.\ouranix.exe connect      # Windows PowerShell
+```
+*(也可以直接把 `Ouranix-v<版本>-Skills-All.zip` 连同本手册丢给 AI，让 AI 阅读后为你挑装对应 Skill。)*
+
+### 方案 B：手动配置 URL 与常见客户端片段
+支持在 MCP URL 中按需附加参数：
 - 默认按需披露（`progressive`，15 个工具 = 14 核心 + `ouranix_discover_tools`，~16 KB，全部 51 工具可直接调用；强/弱模型通用）：`http://127.0.0.1:7860/mcp`
 - 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`
 - 旧版 SSE 客户端：`http://127.0.0.1:7860/sse`
@@ -253,24 +267,33 @@ url = "http://127.0.0.1:7860/mcp"
 6. **真骨架生态园林与灯光**：用 `tree`（16 种真骨架树，全部 `persistent=true`）、`garden_rock`、`waterfall`、`garden_path`、`garden_bridge`、`scatter_forest` 与 `set_biome` 完成配景。
 7. **气密修复、物理审计、误杀申诉与导出**：调用 `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → 运行 `audit_craft`（强模型可传 `physical_only=true` 只检物理底线、屏蔽风格代理建议）；如遇疑似误杀，先完成 `>= 2` 张多视角 PNG 自查再调用 `ouranix_inspect_region(mode="appeal_audit")` 提交人工复核（豁免严格绑定 `world.revision`，任何改动立刻失效）→ 拍 `vanilla` 验色图 → 保存与多格式导出。
 
-### 5.2 提示词词块微扰（甲基化随机 `perturb_prompt`）说明
+### 5.2 原生参考图复刻与视觉选块闭环（`palette_sheet` / `ref_compare` / `bay_corner_sample` / `walkthrough_3pt`）
+当用户提供单张或多视角参考图/视频帧，或需要多模态模型精准选材与验收时，优先使用原生 `ouranix_capture_camera` 视觉闭环（勿用本地 Python/PIL 脚本替代）：
+1. **实拍色卡选块（`preset="palette_sheet"`）**：实时从当前加载的正版 `client.jar` / HD 资源包 / 模组 `.jar` 图集拼出按色系、明度与纹理粗糙度排序的带名色卡 PNG（支持 `family`、`face`、`query`、`blocks`、`max_roughness`、`exclude_gravity`、`include_mods`，默认 `images="inline"`）。
+2. **结构拆解（`preset="analyze_ref"` / `analyze_multiview` / `visual_hull`）**：输出前景九宫格/切片、对称轴、开间数、屋顶坡度、推荐层高表与去偏色色板，并写入 `refspec.json`（这组分析预设默认 `images="paths"` 写盘返路径防撑爆上下文，需要内联直看传 `images="inline"`）。
+3. **灰模同机位叠图 + 锚点防镜像（`preset="ref_compare"`）**：灰模落地后立即按参考图 EXIF 方向与宽高比渲染并排对照图与可调透明度叠加图（`overlay_alpha`，默认 `0.45`，`images="inline"`）；传入 `>= 3` 个非对称 `landmarks`（`{name, ref_xy, render_xy}`）可量化输出 `pixel_mae`、`landmark_deltas`、`horizontal_order_warnings` 与 `mirror_detected`，防止比例跑偏或左右镜像翻反（需自动拟合机位与 3D 修复框时补 `compare_image` 或 `preset="multiview_diff"`）。
+4. **单开间打样 + 1.62m 三点游线**：全楼展开细化前先拍 `preset="bay_corner_sample"`（1 个代表开间 + 1 个转角近景）验收立面进深与收口；终审拍 `preset="walkthrough_3pt"`（1.62m 玩家眼高「入口 → 转折 → 内部回望」）+ `quality="vanilla"` 核查真实近景与色阶。
+
+### 5.3 提示词词块微扰（甲基化随机 `perturb_prompt`）说明
 - **原理**：将原始提示词按语义无损切块，概率开启 `【+自拟前修饰】` / `【+自拟后修饰】` 开放槽位由模型自拟，**零硬编码任何风格/朝代词库**；同时在未锁定的 4 个纯物理维度（`relief_profile` 地势、`orientation_axis` 朝向、`massing_silhouette` 轮廓、`season_light` 时节光影）随机抽取坐标，打破模型默认“坐北朝南+北崖瀑布”的舒适区塌缩。
 - **默认状态**：开启，强度 **`45%` 均衡档**（最多开 2 槽、抽 3 维物理坐标），并在 Ouranix Studio 左侧 `🎲` 面板实时可调、持久化到 `ouranix_config.json`。
 - **如何关闭**：需要 100% 严格按原提示词字面执行时，在 Ouranix Studio 点 `🎲` 切为 **关闭 0%**，或在对话中说明“关闭提示词微扰”（AI 会传 `perturb_prompt=false`）。
 
-### 5.3 51 个原生 MCP 工具分类速查
+### 5.4 51 个原生 MCP 工具分类速查
 
 | 分类 | 工具列表 | 核心用途 |
 | :--- | :--- | :--- |
 | **世界管理 (8)** | `ouranix_list_worlds`, `ouranix_world_info`, `ouranix_new_world`, `ouranix_save_world`, `ouranix_load_world`, `ouranix_delete_world`, `ouranix_set_mc_version`, `ouranix_import_world` | 多工作流管理、跨版本方块兼容转换、导入外部 `.mca/.litematic/.schem/.nbt` |
 | **地形植被 (6)** | `ouranix_sculpt_terrain`, `ouranix_erode_terrain`, `ouranix_terrain_brush`, `ouranix_sky_island`, `ouranix_scatter_forest`, `ouranix_set_biome` | GPU 地形/水力侵蚀、局部笔刷、浮空岛、真骨架生态造林与 4×4 生物群系 |
-| **建筑精雕 (10)** | `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart` | 全系参数化建筑/园林/中式/大建筑/内装编译器、3D 曲线放样、任意角度斜转、Rhai 400 万块与 2×/4× 子体素脚本、CIELAB 渐变风化、告示牌/旗帜/书架 NBT、3D 地图画 |
+| **建筑精雕 (10)** | `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart` | 33 类参数化建筑/园林/大建筑/内装编译器、3D 曲线放样、任意角度斜转、Rhai 48 函数（400 万块 + 确定性预算 + 2×/4× 子体素）可编程几何、物理做旧/错缝砌筑/CIELAB 渐变、告示牌/旗帜/书架 NBT、3D 地图画 |
 | **微扰与资产库 (1)** | `ouranix_template` | `perturb_prompt` 词块微扰、`study_cluster` L2 共性学习、`study_library_cluster` L3 资产库学习、`seed_starter_library` 6 套种子、375 套微结构检索/预览/放置与复制粘贴 |
-| **审计修复与勘测 (8)** | `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、多维只读审计、幂等自动修复（`ouranix_fix`）、表面探测、L0.5 坡度约束与 Lynch 五要素地图、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
-| **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（`vanilla`/`cinematic`/`multiscale`/`walkthrough_3pt`/`bay_corner_sample`/`palette_sheet`/`ref_compare`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
-| **协作撤销 (5)** | `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo` | 多 Agent 并行施工区域锁、全状态原子撤销/重做 |
-| **模组与实体 (6)** | `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities` | 模组 `.jar` 导入、按需 `paint_resource_pack`、L1 7 维 246 词典 + 368 维双语检索与 `family_cluster_summary`、按需展示实体 |
-| **多格式导出 (4)** | `ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_schematic`, `ouranix_export_world` | 导出 Litematica v6/v7、Sponge `.schem`、1.12 `.schematic`、完整 `.mca` 存档 / `patch_world_dir` 原地补丁 / 生存 BOM / 乐高说明书 `.html` / `.glb` / 离线 `.html` |
+| **审计修复与勘测 (8)** | `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、21 模式只读审计（含 `physical_only=true` 与 Studio 令牌门禁 `appeal_audit`）、幂等自动修复（`ouranix_fix`）、表面探测、L0.5 坡度约束与 Lynch 五要素地图、读取/核销 Studio 3D 标点、OVOX 高速写入 |
+| **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（25 种预设：含 `vanilla`/`cinematic`/`palette_sheet`/`ref_compare`/`walkthrough_3pt`/`bay_corner_sample`/`multiscale`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
+| **协作与决策 (6)** | `ouranix_design_choice`, `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo` | 双端多分支方案选稿托盘（`draft`/`ask`/`await`/`answer`）、多 Agent 并行施工区域锁、全状态原子撤销/重做 |
+| **模组与实体 (6)** | `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities` | 模组 `.jar` 导入（支持 `framework:open_model` 与高分非方形 UV 裁切）、按需 `paint_resource_pack`、L1 7 维 246 词典 + 368 维双语检索与 `family_cluster_summary`、按需展示实体 |
+| **多格式导出 (4)** | `ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_schematic`, `ouranix_export_world` | 导出 Litematica v6/v7、Sponge `.schem`、1.12 `.schematic`、完整 `.mca` 存档 / `patch_world_dir` 原地补丁 / 生存 BOM / 乐高说明书 `.html` / `.glb` / 离线 `.html` / 自动建造数据包 |
+
+> 注：默认 `/mcp` 渐进模式（`progressive`）还会额外暴露 1 个元工具 `ouranix_discover_tools`，用于按 `domain`/`query` 或 `(tool, kind|action|preset|mode)` 按需拉取 `<= 2 KB` 扁平子 Schema 与示例；全部 51 个工具随时可直接调用。
 
 ---
 
@@ -374,7 +397,7 @@ Pure-TCP 通道（`assert_craft_pass()` 与 `export(check=True)`）强制执行*
 
 ## 7. Ouranix Studio 实时 3D 视口与渲染工坊指南
 
-浏览器打开 `http://127.0.0.1:7860/` 即可进入 Ouranix Studio（原生渲染 Mojang 3D 烘焙模型：精准还原砂轮、梯子、甘蔗、竹子等复杂非整块造型；若 `client_jars/` 尚未放入正版客户端 `.jar`，会自动弹出引导框并支持一键上传或重新扫描）。
+浏览器打开 `http://127.0.0.1:7860/` 即可进入 Ouranix Studio（原生渲染 Mojang 3D 烘焙模型与模组 3D 模型：还原讲台 22.5° 斜面、镂空花盆与灯罩反面剔除、杜鹃花丛、按钮、铁门/原版门、双层半透明蜂蜜块、砂轮/梯子/竹子以及 `framework:open_model` 与高分非方形 Mod UV 裁切；若 `client_jars/` 尚未放入正版客户端 `.jar`，会自动弹出引导框并支持一键上传或重新扫描）。
 
 ### 7.1 顶部栏与基础快捷键
 - **基础漫游**：左键拖拽原地旋转视角 · 右键/中键拖拽平移 · 滚轮前后推进 · `WASD` + `Q/E` + `Shift` 自由飞行 · `Ctrl+Z` / `Ctrl+Y` 全状态撤销/重做。
@@ -400,7 +423,7 @@ Pure-TCP 通道（`assert_craft_pass()` 与 `export(check=True)`）强制执行*
 | 📦 3D 资产库 | 浏览 `library/` 三级目录树 `.litematic` 资产，支持旋转、镜像、换肤左键落地 |
 | 🧩 模组 `.jar` 管理 | 上传/扫描 NeoForge/Fabric/Forge 模组 `.jar` 并与原版方块混搭 |
 | 📥 导入投影存档 | 拖入 `.litematic` / `.schem` / `.schematic` / `.nbt` 平移旋转叠加到当前世界 |
-| 🧭 卫星俯视地图 | 鸟瞰整图，点击任意坐标直接跳转定位 |
+| 🧭 卫星俯视地图 | 实时锚定当前**摄像机位置与朝向视锥**（而非焦点目标），鸟瞰整图，点击任意坐标直接移动摄像机瞬移到位 |
 
 ### 7.3 渲染工坊 Pro（`🎬` / `ouranix_capture_camera`）
 - **原版验色（`quality="vanilla"`）**：正宗 MC 原版着色与方向光，无后处理滤镜干扰，最适合核对材质与方块色差。
@@ -439,8 +462,10 @@ Pure-TCP 通道（`assert_craft_pass()` 与 `export(check=True)`）强制执行*
 9. **善用 `🔀` 分支对比**：纠结屋顶曲线或两种配色方案时，让 AI 或自己在 Ouranix Studio 里存 A/B 分支，用分屏拉杆直观二选一。
 
 ### 9.2 常用提示词范例
-- **自由探索（默认 45% 微扰）**：  
-  > `MC 1.21.11，用满血模式建造一座 128×128 的大型写实生存可造纪念性建筑及周边园林，风格与地形自由发挥，完工后导出可玩存档、Litematica v7、生存 BOM 与逐层说明书。`
+- **前沿强模型自由创作（配 `ouranix_minimal` + Rhai + 1.62m 游线终审）**：  
+  > `MC 1.21.11，建一座 96×96 写实生存可造的江南山水园林与二层临水茶楼；选材先看 palette_sheet 色卡，屋面与曲桥优先用 ouranix_eval_sculpt 自由塑形，细化前先拍 bay_corner_sample 验一个开间和转角，外墙用 masonry_coursing + weathering_causes 做物理做旧，终审跑 audit_craft(physical_only=true) 与 walkthrough_3pt 1.62m 游线图后导出存档与 Litematica v7。`
+- **参考图精准复刻（同机位叠图 + 锚点防镜像）**：  
+  > `请关闭提示词微扰（perturb_prompt=false），按我给你的参考图复刻建筑：先用 palette_sheet 挑真实图集方块并用 analyze_ref 定尺，搭出主体灰模后立刻跑 capture_camera(preset="ref_compare", landmarks=[...]) 确认轮廓比例且 mirror_detected=false 再进细化，最后拍 vanilla + walkthrough_3pt 验收。`
 - **严格字面复刻（关闭微扰）**：  
   > `请关闭提示词微扰（perturb_prompt=false），严格按原词建造：MC 1.21.11，纯平地、坐北朝南、五开间单檐歇山正殿，正面宽 25 格、进深 15 格，青灰瓦白墙，四周规整青石广场不加山水。`
 - **3D 标点定点返修**：  
@@ -478,8 +503,8 @@ ouranix serve --port 7860 --no-gpu
 **Q6. 导入模组 `.jar` 后出现紫黑缺失贴图块怎么处理？**  
 确认 `.jar` 已放入 `mods/` 目录并重启（或调用 `ouranix_import_mod` 重新扫描）；让 AI 放置不熟悉的模组方块前，先用 `ouranix_capture_camera(preset="render_block_states", states=[...])` 预检方块外观，避开技术方块。
 
-**Q7. 弱模型在 Weak 模式下 `assert_craft_pass()` 报错退出怎么办？**  
-这是正常的质量硬门禁，防止弱模型敷衍了事。只需让模型读取报错中的具体缺陷码（如 `TERRAIN_OCCLUDING_BUILD` 表示建进地底/被地形遮挡、`FLAT_MONOLITHIC_SKYLINE` 表示天际线层级不足 3 层、`LACKS_BREATHABLE_GREY_SPACE` 表示缺少门廊/挑檐灰空间），针对性调整后重跑 `auto_repair` 与 `assert_craft_pass()` 直到 `PASS` 即可。
+**Q7. 弱模型在 Pure-TCP / `ouranix_weak` 下 `assert_craft_pass()` 报错退出，或前沿模型遇到误报阻断怎么办？**  
+`assert_craft_pass()` 拦截的是**物理阻塞型缺陷**（`TERRAIN_OCCLUDING_BUILD` 地形埋屋、`FLOATING_BLOCKS` 浮空碎块、`UNSUPPORTED_GRAVITY_BLOCKS` 悬空重力块、`ENCLOSURE_LEAKS` 屋顶/接缝漏孔、`UNREACHABLE_SEALED_INTERIOR` 封闭不可达室内）；而 `FLAT_MONOLITHIC_SKYLINE` / `LACKS_BREATHABLE_GREY_SPACE` 等造型建议已降级为非阻塞提示（前沿模型传 `physical_only=true` 可直接跳过）。遇到物理报错时让模型按缺陷码定向修复后重跑 `ouranix_fix` / `auto_repair` 即可；若确认为有意悬浮等误杀，先完成 `>= 2` 张多视图渲染自审再调用 `inspect_region(mode="appeal_audit", action="request", ...)`，由用户在 Studio 点击签发一次性 `approval_token` 放行。
 
 **Q8. 如何允许局域网其他电脑或远程客户端安全访问 Ouranix？**  
 Ouranix 默认开启**本机安全护栏**（仅绑定 `127.0.0.1`，拒绝非本机 `Host` / 跨站浏览器 `Origin`，强制严格零 `'unsafe-inline'` script CSP 与 `audit.jsonl` 结构化审计，且不返回通配 CORS `*`）。需要非本地访问时，启动加上 `--allow-remote` 并建议搭配 `--auth-token`（开启 `--allow-remote` 后，所有文件/路径导入与原地写回参数均自动收口在工作区根目录内）：
@@ -496,3 +521,6 @@ ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token my_se
 1. 运行 **`ouranix doctor`** 一键检查 `ffmpeg`、`client_jars/`、GPU/CPU 回退、端口 `7860/7861` 占用、`data_dir` 权限与损坏工程文件；若缺失 `ffmpeg`，按输出指引安装即可（不影响静态 PNG / 3D 视口 / 投影导出）。  
 2. 若单个 `.ouranix` 存档损坏导致旧工程异常，启动时引擎会自动跳过损坏文件；也可执行 **`ouranix serve --safe-mode`** 跳过第三方模组与旧会话安全启动。  
 3. 提 Bug 或进 **QQ 交流群 `1134551346`** 求助前，运行 **`ouranix diag`** 导出脱敏诊断包 `.zip`（含 `doctor.json` + 最近 50 次工具调用环缓 + 脱敏日志，不含任何密钥或世界体素），直接附在 Issue 或发群即可大幅缩短定位时间。
+
+**Q10. 为什么 Ouranix 不内置离线 Minecraft 室内刷怪光照（`BlockLight` 0–15 衰减）自动审计？**  
+Minecraft 的实际亮度由服务端按版本与 Mod Java 逻辑动态决定（包含条件态发光方块如 `lit=true/false` 炉具、灯笼/蜡烛状态以及第三方模组 `.jar` 中仅存在于 Java 字节码 `BlockBehaviour.Properties.lightLevel` 的自定义光源），离线静态引擎既无法可靠反推所有 Mod 的精确亮度表，也无意复刻完整服务端光照引擎。室内防刷怪与光影效果请以导出进游戏实机客户端（如按 `F3` / `Light Overlay` 模组）为准。

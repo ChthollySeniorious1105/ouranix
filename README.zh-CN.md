@@ -12,7 +12,7 @@
 | --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-[下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) ｜ [快速启动与 MCP 接入](#快速启动与-mcp-接入) ｜ [基准评测与独立校验](BENCHMARK.md) ｜ [生态与选型参考](#生态与选型参考) ｜ [`llms.txt`](llms.txt) ｜ [FAQ](docs/FAQ.md) ｜ [QQ 交流群：1134551346](#社区与文档)
+[下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) ｜ [快速启动与 MCP 接入](#快速启动与-mcp-接入) ｜ [人类保姆手册 (HTML)](docs/manual.html) ｜ [基准评测与独立校验](BENCHMARK.md) ｜ [生态与选型参考](#生态与选型参考) ｜ [`llms.txt`](llms.txt) ｜ [FAQ](docs/FAQ.md) ｜ [QQ 交流群：1134551346](#社区与文档)
 
 > **为什么不做端到端 3D 体素扩散，而改走确定性编译？（前期失败复盘：[`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：做 Ouranix 之前，我们在 32 GB 单卡上训了四代原生 3D 体素扩散模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），结果还是过不了 Minecraft 的可建造底线：只要有 2–3% 的单格误差，楼梯朝向/正反、屋脊和室内通道就会坏掉，而且版权干净的 3D 数据集也很缺。失败过程按 MIT 协议开源在 [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)，这也是 Ouranix 把 AI 规划、确定性 Rust 编译和独立物理验收拆开做的原因。  
 > **独立交叉校验与评测口径**：零依赖 `.litematic` / `.schem` 交叉校验器 [`bench/verify.py`](bench/verify.py) + 20 题评测脚本 [`bench/eval_agents.py`](bench/eval_agents.py)（通过 [`bench/LICENSE`](bench/LICENSE) 额外授予 **MIT 许可豁免**，任意外部工具均可无 AGPL 顾虑复用或分叉；详见 [`BENCHMARK.md`](BENCHMARK.md)）。**只有 hash 匹配的版本才叫 Ouranix Cross-Checker**（每版官方 SHA-256 清单见 [`bench/SHA256SUMS.txt`](bench/SHA256SUMS.txt) / [`bench/CROSS_CHECKER_SHA256.json`](bench/CROSS_CHECKER_SHA256.json)，附 `known-good` / `known-bad` 测试向量 [`bench/vectors/`](bench/vectors/README.md)，运行 `python bench/checksums.py --verify` 一键核验）。*本评测为推荐产品配置栈对照，非裸模型榜；L0/L1 为作者自跑，当前 L3 盲评（`203` 票 / `12` 独立浏览器）属早期种子样本。*
@@ -27,15 +27,15 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.8.2-win64.zip`，直接双击 **`ouranix.exe`**（或在 PowerShell 运行 `.\ouranix.exe`）。
-- **Linux x64**：解压 `Ouranix-v1.8.2-linux-x64.tar.gz`，运行 **`./ouranix`**。
-- **macOS Universal**：解压 `Ouranix-v1.8.2-macos-universal.zip`，直接双击 **`ouranix`** 或运行 **`./ouranix`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix`）。
+- **Windows x64**：解压 `Ouranix-v1.8.3-win64.zip`，直接双击 **`ouranix.exe`**（或在 PowerShell 运行 `.\ouranix.exe`）。
+- **Linux x64**：解压 `Ouranix-v1.8.3-linux-x64.tar.gz`，运行 **`./ouranix`**。
+- **macOS Universal**：解压 `Ouranix-v1.8.3-macos-universal.zip`，直接双击 **`ouranix`** 或运行 **`./ouranix`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix`）。
 
 直接运行 `ouranix`（不带子命令）即默认启动 HTTP `:7860`（`progressive` MCP）+ Pure-TCP `:7861` 并自动打开 Studio 视口；无头环境传 `--no-browser` 或设 `OURANIX_NO_BROWSER=1`，`OURANIX_PORT` / `OURANIX_TCP_PORT` / `--port` / `--no-gpu` 也可直接传入（无需额外写 `serve`）。
 
 **更新已有安装**：若 `ouranix --help` 尚未列出 `update`，请先手动安装一次带此命令的版本。之后先停止运行中的 Ouranix，再在安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。有新版时输入 `Y`，程序会下载上游发布包、校验 SHA-256 并替换可执行文件；直接回车或输入 `N` 则取消。工程和配置不会被覆盖。
 
-内嵌 3D 视口运行在 **`http://127.0.0.1:7860/`**（顶栏可切 **EN / 中文**；离线手册 `/manual`、错误码说明 `/manual#errors`），支持实时看 Agent 施工、多分支方案对比和 3D 标点返修；暂时不接 AI 也可以点顶栏「任务向导」直接跑一份样板建筑测试渲染和导出。本地没找到 Minecraft 客户端 `.jar` 时会弹可选的 EULA 提取引导，跳过则直接使用净室程序化贴图。
+内嵌 3D 视口运行在 **`http://127.0.0.1:7860/`**（顶栏可切 **EN / 中文**；内置技术手册 `/manual`、错误码说明 `/manual#errors`；不启动引擎也可下载后双击浏览器直接阅读独立单文件人类保姆手册 [`docs/manual.html`](docs/manual.html)），支持实时看 Agent 施工、多分支方案对比和 3D 标点返修；暂时不接 AI 也可以点顶栏「任务向导」直接跑一份样板建筑测试渲染和导出。本地没找到 Minecraft 客户端 `.jar` 时会弹可选的 EULA 提取引导，跳过则直接使用净室程序化贴图。
 
 > **渲染架构与大世界基准说明**：体素编辑、区块网格化、结构审计与 NBT 导出均运行于多核原生 Rust CPU；实时 3D 视口是内嵌 **Three.js WebGL2**；`wgpu` 仅跑 4 条离线/计算管线（离线光线追踪拍照、俯视小地图、宏观地形生成与水力侵蚀，加 `--no-gpu` 仍 100% 完整可用）。[`BENCHMARK.md`](BENCHMARK.md) 中的 1M / 10M 方块基准（[`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)）是在 **32 核 / 128 GB 内存 / RTX 5090** 工作站手动实测（10M 不进 CI），普通笔记本上不要按该工作站耗时预期。
 
@@ -88,8 +88,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.8.2
-python scripts/package_release.py --version 1.8.2
+python scripts/build_skills.py --dist release --version 1.8.3
+python scripts/package_release.py --version 1.8.3
 python scripts/test_packaging.py -v
 ```
 
@@ -99,7 +99,7 @@ python scripts/test_packaging.py -v
 
 ## AI 客户端接入
 
-运行 `./ouranix connect`（Windows：`.\ouranix.exe connect`）交互式写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置，并可选安装 13 套官方 Skills（含面向前沿模型的 ~3 KB 纯工具契约 `ouranix_minimal`）：
+运行 `./ouranix connect`（Windows：`.\ouranix.exe connect`）交互式写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置，并可选安装 13 套官方 Skills（含面向前沿模型的 ~6 KB 纯工具与识图契约 `ouranix_minimal`）：
 
 ```bash
 ./ouranix connect          # 写入 MCP 客户端配置（并可选安装 13 套官方 Skills）
@@ -185,7 +185,7 @@ Ouranix 主要给需要确定性编译、独立物理验收、原子回滚和原
 
 - **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知） · **视频归档**：[`docs/VIDEOS.md`](docs/VIDEOS.md)
 - **低门槛社区贡献（无需会 Rust）**：[`showcase/`](showcase/README.md)（建筑案例） ｜ [`repro/`](repro/README.md)（最小 `< 200 KB` Bug 复现） ｜ [`tasks/`](tasks/README.md)（外部盲测题库） ｜ [`skills/`](skills/README.md)（风格 Skill） ｜ [`bench/reports/`](bench/reports/README.md)（第三方独立复跑）
-- **文档直达**：[`CHANGELOG.md`](CHANGELOG.md)（版本演进） ｜ [`docs/BRAND.md`](docs/BRAND.md)（更名与协议脉络） ｜ [`docs/FAQ.md`](docs/FAQ.md)（常见问题与设计说明） ｜ [`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整手册） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
+- **文档直达**：[`docs/manual.html`](docs/manual.html)（新·独立人类保姆手册，下载双击浏览器直读） ｜ [`docs/MANUAL.md`](docs/MANUAL.md)（完整技术手册） ｜ [`CHANGELOG.md`](CHANGELOG.md)（版本演进） ｜ [`docs/BRAND.md`](docs/BRAND.md)（更名与协议脉络） ｜ [`docs/FAQ.md`](docs/FAQ.md)（常见问题与设计说明） ｜ [`BENCHMARK.md`](BENCHMARK.md)（客观基准与独立校验） ｜ [`llms.txt`](llms.txt)（AI 入口） ｜ [`docs/DESIGN.md`](docs/DESIGN.md)（设计取舍） ｜ [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（架构） ｜ [`docs/SECURITY.md`](docs/SECURITY.md)（安全） ｜ [`docs/PROVENANCE.md`](docs/PROVENANCE.md)（溯源合规） ｜ [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)（贡献指南） ｜ [`TODO.md`](TODO.md)（路线图）
 
 <details>
 <summary>迁移兼容与已知限制</summary>

@@ -41,7 +41,7 @@ def package_universal(version: str, skip_smoke: bool = False, skip_skills: bool 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal release")
-    parser.add_argument("--version", default="1.8.2")
+    parser.add_argument("--version", default="1.8.3")
     parser.add_argument("--skip-smoke", action="store_true")
     parser.add_argument("--skip-skills", action="store_true")
     args = parser.parse_args()

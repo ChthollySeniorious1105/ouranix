@@ -12,7 +12,7 @@ Deterministic voxel compilation & programmable Rhai geometry · physical audits,
 | --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-[Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
+[Download Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) | [Quick Start & MCP Setup](#quick-start--mcp-setup) | [Human Quick-Start Manual (HTML)](docs/manual.html) | [Benchmarks & Verifier](BENCHMARK.md) | [Ecosystem](#ecosystem--alternatives) | [`llms.txt`](llms.txt) | [Docs & Community](#community--documentation)
 
 > **Why Deterministic Compilation Instead of 3D Diffusion? (Postmortem: [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before writing Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M). Even 2–3% per-voxel noise breaks stair `facing`/`half` states, roof ridges, and walkable interiors, and clean copyright-safe 3D datasets are hard to come by. The MIT-licensed notes in [`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI) explain why Ouranix splits agent planning from deterministic Rust compilation and independent verification.  
 > **Verifier & Benchmark Scope**: Zero-dependency `.litematic` / `.schem` cross-checker [`bench/verify.py`](bench/verify.py) + 20-task harness [`bench/eval_agents.py`](bench/eval_agents.py) (additionally **MIT-licensed** via [`bench/LICENSE`](bench/LICENSE) so any third-party tool can reuse or fork them without AGPL copyleft; see [`BENCHMARK.md`](BENCHMARK.md)). **Only builds whose SHA-256 matches the official manifest may be called the Ouranix Cross-Checker** (per-release hashes in [`bench/SHA256SUMS.txt`](bench/SHA256SUMS.txt) / [`bench/CROSS_CHECKER_SHA256.json`](bench/CROSS_CHECKER_SHA256.json) with `known-good` / `known-bad` test vectors in [`bench/vectors/`](bench/vectors/README.md); verify with `python bench/checksums.py --verify`). *This is a product-configuration comparison (recommended stack per model tier), not a bare-model benchmark; L0/L1 runs are author-executed and current L3 blind votes (`203` votes / `12` browsers) are an initial seed batch.*
@@ -27,15 +27,15 @@ Extract archive → Run ouranix (double-click or ./ouranix) → Run ./ouranix co
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.8.2-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
-- **Linux x64**: Extract `Ouranix-v1.8.2-linux-x64.tar.gz` and run **`./ouranix`**.
-- **macOS Universal**: Extract `Ouranix-v1.8.2-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
+- **Windows x64**: Extract `Ouranix-v1.8.3-win64.zip` and double-click **`ouranix.exe`** (or run `.\ouranix.exe` in PowerShell).
+- **Linux x64**: Extract `Ouranix-v1.8.3-linux-x64.tar.gz` and run **`./ouranix`**.
+- **macOS Universal**: Extract `Ouranix-v1.8.3-macos-universal.zip` and double-click **`ouranix`** or run **`./ouranix`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix`).
 
 Launching `ouranix` with no subcommand starts HTTP `:7860` (`progressive` MCP) + Pure-TCP `:7861` and opens Studio in your browser automatically (pass `--no-browser` or set `OURANIX_NO_BROWSER=1` for headless use; `OURANIX_PORT` / `OURANIX_TCP_PORT` / `--port` / `--no-gpu` work directly without needing `serve`).
 
 **Updating an existing installation:** If `ouranix --help` does not list `update` yet, install a release containing it manually once. Then stop running instances and run `./ouranix update` (Windows PowerShell: `.\ouranix.exe update`). Enter `Y` to download and verify the upstream release before replacing the executable; Enter or `N` cancels. Projects and settings are left alone.
 
-The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and zero-MCP quick trials (click **Wizard** to generate, inspect, and export a sample build immediately before wiring an AI client). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
+The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; built-in reference at `/manual`, unified error codes at `/manual#errors`; or download and open the standalone engine-independent human quick-start guide [`docs/manual.html`](docs/manual.html) directly in any browser) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and zero-MCP quick trials (click **Wizard** to generate, inspect, and export a sample build immediately before wiring an AI client). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
 
 > **Architecture & Benchmark Scope**: Voxel editing, chunk meshing, structural audits, and NBT export run on multi-core Rust CPU. The live 3D viewport is embedded **Three.js WebGL2**. `wgpu` handles only 4 compute pipelines (offline raycast camera, satellite minimap, macro terrain, and hydraulic erosion; `--no-gpu` keeps every feature working). The 1M / 10M timings in [`BENCHMARK.md`](BENCHMARK.md) (`examples/large_world_benchmark.json`) were measured manually on a **32-core / 128 GB RAM / RTX 5090** workstation (10M is not run in CI); standard laptops will be slower.
 
@@ -88,8 +88,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.8.2
-python scripts/package_release.py --version 1.8.2
+python scripts/build_skills.py --dist release --version 1.8.3
+python scripts/package_release.py --version 1.8.3
 python scripts/test_packaging.py -v
 ```
 
@@ -99,7 +99,7 @@ python scripts/test_packaging.py -v
 
 ## Connect Your AI Agent
 
-Run `./ouranix connect` (Windows: `.\ouranix.exe connect`) to interactively configure global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** and optionally install the 13 official Skills (including the ~3 KB pure-tool `ouranix_minimal` for frontier models):
+Run `./ouranix connect` (Windows: `.\ouranix.exe connect`) to interactively configure global MCP settings for **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** and optionally install the 13 official Skills (including the ~6 KB pure-tool & vision `ouranix_minimal` for frontier models):
 
 ```bash
 ./ouranix connect          # Configure your MCP client (+ optional 13 official Skills)
@@ -185,7 +185,7 @@ Ouranix targets AI-agent developers, server admins, map makers, and technical bu
 
 - **QQ Group: `1134551346`** (troubleshooting, build showcases, release alerts) · **GitHub**: [Issues](https://github.com/ChthollySeniorious1105/ouranix/issues) · **Videos**: [`docs/VIDEOS.md`](docs/VIDEOS.md)
 - **Contribute (No Rust Required)**: [`showcase/`](showcase/README.md) (build showcases) | [`repro/`](repro/README.md) (minimal `< 200 KB` bug reproducers) | [`tasks/`](tasks/README.md) (external `verify.py` benchmark tasks) | [`skills/`](skills/README.md) (architectural style skills) | [`bench/reports/`](bench/reports/README.md) (independent third-party benchmark reruns)
-- **Documentation**: [`CHANGELOG.md`](CHANGELOG.md) (release history) | [`docs/BRAND.md`](docs/BRAND.md) (brand & license lineage) | [`docs/FAQ.md`](docs/FAQ.md) (engineering FAQ, zh-CN) | [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`docs/MANUAL.md`](docs/MANUAL.md) (full manual) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing) | [`TODO.md`](TODO.md) (roadmap)
+- **Documentation**: [`docs/manual.html`](docs/manual.html) (standalone offline Ore UI human manual, zh-CN — download & open in browser) | [`docs/MANUAL.md`](docs/MANUAL.md) (full technical manual) | [`CHANGELOG.md`](CHANGELOG.md) (release history) | [`docs/BRAND.md`](docs/BRAND.md) (brand & license lineage) | [`docs/FAQ.md`](docs/FAQ.md) (engineering FAQ, zh-CN) | [`BENCHMARK.md`](BENCHMARK.md) (objective benchmarks & independent verifier) | [`llms.txt`](llms.txt) (agent entrypoint) | [`docs/DESIGN.md`](docs/DESIGN.md) (design trade-offs) | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (architecture) | [`docs/SECURITY.md`](docs/SECURITY.md) (security) | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) (provenance & compliance) | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) (contributing) | [`TODO.md`](TODO.md) (roadmap)
 
 <details>
 <summary>Compatibility, Brand History & Known Limitations</summary>

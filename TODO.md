@@ -2,7 +2,7 @@
 
 > 这里记录 Ouranix 尚未完成的高优先级计划、社区贡献入口以及明确不改的边界。历史已落地项详见 [`CHANGELOG.md`](CHANGELOG.md)。
 >
-> 当前基线（`v1.8.2` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`240` 个 `.rs` 源码文件（`>= 100 KB` 文件数为 `0`），`373` 项 Rust Workspace 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测、可编程 Rhai 几何与确定性预算、Studio 一次性令牌人工申诉、`palette_sheet` / `ref_compare` / `walkthrough_3pt` / `bay_corner_sample` / 物理成因做旧与水平错缝砌筑 / 原版与 Mod 3D 模型回归测试；另有 `9` 项 fuzz 测试、`33` 项 Python 评测/盲评/打包单测与 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`；`?profile=full` 仅供 legacy/debug；`?profile=weak` 已下线返回 `410 Gone`，原 14 工具 schema 归档于 `bench/fixtures/weak_profile/`），保留 Pure-TCP `:7861` 脚本/评测通道。
+> 当前基线（`v1.8.3` · `main`）：4-Crate Cargo Workspace（`ouranix` + `crates/ouranix-core` + `crates/ouranix-io` + `crates/ouranix-mcp`），`240` 个 `.rs` 源码文件（`>= 100 KB` 文件数为 `0`），`373` 项 Rust Workspace 自动化测试（含 `proptest`、`.ouranix` `v1`–`v5` 迁移矩阵、`--cfg loom` 并发检测、可编程 Rhai 几何与确定性预算、Studio 一次性令牌人工申诉、`palette_sheet` / `ref_compare` / `walkthrough_3pt` / `bay_corner_sample` / 物理成因做旧与水平错缝砌筑 / 原版与 Mod 3D 模型回归测试；另有 `9` 项 fuzz 测试、`33` 项 Python 评测/盲评/打包单测与 `scripts/test_web_studio.mjs` 前端检查），`51` 个原生 MCP 工具（`progressive` 默认暴露 `15` 个工具 = `14` 核心 + `ouranix_discover_tools`；`?profile=full` 仅供 legacy/debug；`?profile=weak` 已下线返回 `410 Gone`，原 14 工具 schema 归档于 `bench/fixtures/weak_profile/`），保留 Pure-TCP `:7861` 脚本/评测通道。
 
 ---
 

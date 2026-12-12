@@ -809,7 +809,7 @@
     </div>
     <div>
       <div class="ore-brand-title">OURANIX 使用手册</div>
-      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 51 工具完整 MCP · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D · QQ 群 1134551346</div>
+      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 默认 Progressive 15→51 工具 · Rhai 可编程几何 · 实拍色卡/参考叠图 · Ouranix Studio 3D · QQ 群 1134551346</div>
     </div>
   </div>
   <div class="ore-top-actions">
@@ -872,7 +872,7 @@
               <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 默认渐进模式 (Progressive)</strong>
               <span class="ore-tag ore-tag-green">15 工具</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（15 个工具：14 核心 + <code>ouranix_discover_tools</code>，~16 KB）<br>全部 51 个原生工具可直接调用或按需展开（轻量模型可配 <code>ouranix_weak</code> Skill）；支持 Rhai 可编程几何、<code>physical_only</code> 与人工复核申诉。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（15 个工具：14 核心 + <code>ouranix_discover_tools</code>，~16 KB）<br>全部 51 工具可直接调用或按需展开；内置 Rhai 48 函数可编程几何、实拍色卡 <code>palette_sheet</code>、参考叠图 <code>ref_compare</code>、1.62m 游线 <code>walkthrough_3pt</code>、<code>physical_only</code> 与 Studio 令牌门禁申诉。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -894,12 +894,14 @@
           <p style="margin:0 0 10px;color:var(--ore-ink-2);">直接双击 <code>ouranix.exe</code>（默认开启 HTTP <code>:7860</code>、Pure-TCP <code>:7861</code> 并自动打开浏览器），或在终端运行：</p>
           <div class="ore-code-wrap">
             <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe --port 7860 --tcp-port 7861&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
-            <pre># 直接启动（默认仅限本机访问，/mcp 为 progressive，同时开放 Pure-TCP :7861）：
+            <pre># 1) 直接启动（默认仅限本机访问，/mcp 为 progressive，同时开放 Pure-TCP :7861）：
 .\ouranix.exe --port 7860 --tcp-port 7861
-# 允许局域网/非本地远程访问（强烈建议配合 --auth-token）：
-.\ouranix.exe serve --allow-remote --auth-token your_secret_token
-# 无独显 / 远程服务器加 --no-gpu --no-browser 切换多核 CPU Rayon 无头运行：
-.\ouranix.exe --port 7860 --no-gpu --no-browser</pre>
+# 2) 一键交互式配置 Codex / Claude Code / OpenCode / Antigravity / Pi MCP 与安装 Skill：
+.\ouranix.exe connect
+# 3) 检查并一键更新程序（自动核对 SHA-256）：
+.\ouranix.exe update
+# 4) 允许局域网/非本地远程访问（强烈建议配合 --auth-token），无独显加 --no-gpu --no-browser：
+.\ouranix.exe serve --allow-remote --auth-token your_secret_token</pre>
           </div>
         </div>
         <div id="osGuideMac" style="display:none;">
@@ -908,7 +910,10 @@
             <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix &amp;&amp; ./ouranix&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>xattr -dr com.apple.quarantine .
 chmod +x ./ouranix
-./ouranix</pre>
+./ouranix
+# 一键接入 AI 客户端并装 Skill / 检查更新：
+./ouranix connect
+./ouranix update</pre>
           </div>
         </div>
         <div id="osGuideLinux" style="display:none;">
@@ -916,7 +921,8 @@ chmod +x ./ouranix
           <div class="ore-code-wrap">
             <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float ore-icon-btn" data-click="copyText" data-click-args="[&quot;./ouranix&quot;]" title="复制启动命令" aria-label="复制启动命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
             <pre>./ouranix
-# 无 GPU / 无头环境：
+# 一键接入 AI 客户端并装 Skill / 无 GPU 无头运行：
+./ouranix connect
 ./ouranix --no-gpu --no-browser</pre>
           </div>
         </div>
@@ -969,7 +975,7 @@ chmod +x ./ouranix
           <pre id="mcpCodeOut"></pre>
         </div>
         <div style="margin-top:8px;font-size:12px;color:var(--ore-ink-muted);">
-          命令行随时可执行 <code>ouranix setup all</code> 打印带本机绝对路径的全部客户端配置；Pure-TCP 默认监听 <code>127.0.0.1:7861</code>。
+          六大终端客户端（Codex / Claude Code / OpenCode / Antigravity / Pi / Oh My Pi）可直接运行 <code>ouranix connect</code> 一键写入配置并安装 Skill；也可随时执行 <code>ouranix setup all</code> 打印全部客户端配置，或参考仓库内的独立人类保姆手册 <code>docs/manual.html</code>。
         </div>
       </div>
 
@@ -1013,7 +1019,7 @@ chmod +x ./ouranix
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
               • 端点：<code>http://127.0.0.1:7860/mcp</code>（默认 <strong>15 个工具</strong>：14 核心 + <code>ouranix_discover_tools</code>，~16 KB）<br>
               • 无 Shell 的 MCP 客户端直接配合 <code>skills/ouranix_weak/SKILL.md</code> 使用；旧 <code>?profile=weak</code> 已下线并返回 410 迁移提示。<br>
-              • 强模型可直接用 <code>ouranix_eval_sculpt</code> 可编程几何与 <code>audit_craft(physical_only=true)</code>，疑似误杀时经多视图自审提交 <code>appeal_audit</code> 人工复核。
+              • 强模型可直接用 <code>ouranix_eval_sculpt</code> 可编程几何与 <code>audit_craft(physical_only=true)</code>，疑似误杀时经多视图自审提交 <code>appeal_audit</code>，由用户在 Studio 点击签发一次性 <code>approval_token</code> 放行。
             </div>
           </div>
         </div>
@@ -1133,8 +1139,8 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
             <div style="font-size:12.5px;color:var(--ore-ink-2);">要真实接地、可手撸、无落沙塌方、室内 <code>0.6×1.8</code> 可通行，请带「<strong>写实生存可造</strong>」；要自由 CIELAB 渐变上色、艺术浮空植被与展示实体点缀，请带「<strong>色彩流 / 艺术向</strong>」。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#C4B5FD;margin-bottom:5px;">5. 大于 32 格的大建筑，要求「先白模再细化」</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">建城池或大型地标时，不要让 AI 一口气盲建全图。明确要求「<strong>先建白模并出四尺度联图确认体量剪影，再细化立面、屋顶与涂装</strong>」，返工成本最低、层次最好。</div>
+            <div style="font-weight:800;color:#C4B5FD;margin-bottom:5px;">5. 灰模叠图防镜像 + 单开间打样 + 1.62m 游线</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">参考图复刻先搭灰模跑 <code>preset="ref_compare"</code> 锁比例与防左右镜像；细化全楼前先用 <code>bay_corner_sample</code> 验 1 个开间和转角，终审补拍 <code>walkthrough_3pt</code> 1.62m 人视三点游线。</div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#F8D365;margin-bottom:5px;">6. 局部修改优先用 Ouranix Studio「Alt+点击」打标点</div>
@@ -1146,8 +1152,8 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
             <div style="font-size:12.5px;color:var(--ore-ink-2);">建议给出清晰画幅（如 <code>48×48</code> 小品、<code>96×96</code> 院落、<code>256×256</code> 聚落），并说明建筑与环境占比（如「主体占中景，四周留庭院与水岸」）。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#7DD3FC;margin-bottom:5px;">8. 验色看「原版着色器」，出片看「电影光影」</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">光影滤镜容易掩盖平瓦杂色或配色过脏。验收方块真实色彩对比度时，让 AI 拍 <code>quality="vanilla"</code> 原版着色器截图；最终展示再拍 <code>quality="cinematic"</code>。</div>
+            <div style="font-weight:800;color:#7DD3FC;margin-bottom:5px;">8. 选块看「实拍色卡」，验色看「原版图」</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">开工选材直接让 AI 调 <code>preset="palette_sheet"</code> 看本地图集真实色卡挑块；外墙旧化优先用 <code>masonry_coursing</code> + <code>weathering_causes</code>；验收色差看 <code>quality="vanilla"</code>，展示出片再拍 <code>cinematic</code>。</div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#FCA5A5;margin-bottom:5px;">9. 满意即停（Stop Means Stop）与原地写回安全</div>
@@ -1156,14 +1162,14 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
         </div>
       </div>
 
-      <!-- Three Strictly Opt-In Guardrails -->
+      <!-- Four Hard System-Safety Redlines & Opt-In Extensions -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 三大「严格按需」高级能力（不主动开口绝不启用）</h1>
-          <span class="ore-tag ore-tag-red">默认禁止自动调用</span>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 四条系统安全硬红线与三大按需扩展（未授权严禁越权）</h1>
+          <span class="ore-tag ore-tag-red">安全铁板 · 艺术自由</span>
         </div>
         <div class="ore-alert ore-alert-danger">
-          以下 3 项功能会引入非普通方块元素或改变原版贴图。<strong>只要你没有在提示词里明确允许或要求，AI 严禁擅自使用</strong>；需要时把下方的授权口令加进你的提示词即可：
+          <strong>4 条系统安全红线（MUST NOT）</strong>：① 未获明确要求禁止调 <code>patch_world_dir</code> 原地改写用户存档；② 未获明确许可禁止启用下方 3 项扩展；③ 禁止模型自批 <code>appeal_audit</code>（须人工在 Studio 签发一次性 <code>approval_token</code>）；④ 禁止臆造目标 MC 版本不存在的方块 ID。除这 4 条安全铁板与物理底线外，构图、比例与配色 100% 归模型自由发挥：
         </div>
         <div class="grid-3">
           <div class="ore-subcard">
@@ -1219,7 +1225,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> Ouranix Studio 3D 视口 · 左侧 18 项工具全导览</h1>
           <span class="ore-tag ore-tag-green">http://127.0.0.1:7860/</span>
         </div>
-        <p style="margin:0 0 12px;color:var(--ore-ink-2);">Ouranix Studio 与完整 MCP / Pure-TCP Weak 毫秒级双向同步；原生渲染 Mojang 3D 烘焙模型（精准还原砂轮、梯子、甘蔗、竹子等复杂造型，零贴面阴影伪影，优先扫描 <code>client_jars/</code> 载入本机正版贴图）。点击下方任意工具格子查看详情：</p>
+        <p style="margin:0 0 12px;color:var(--ore-ink-2);">Ouranix Studio 与 Progressive MCP / Pure-TCP 毫秒级双向同步；原生渲染 Mojang 3D 烘焙模型与模组 3D 模型（还原讲台 22.5° 斜面、镂空花盆/灯罩反面剔除、杜鹃花丛、按钮、铁门/木门、双层半透明蜂蜜块、<code>framework:open_model</code> 与高分非方形 Mod UV 裁切，优先从 <code>client_jars/</code> 载入本机正版贴图）；卫星小地图实时追踪当前摄像机位置与朝向。点击下方任意工具格子查看详情：</p>
 
         <div class="rail-explorer">
           <div class="ore-well" style="padding:10px;">
@@ -1352,31 +1358,31 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
             </div>
           </div>
           <div class="ore-subcard">
-            <div class="ore-h2" style="color:#F8D365;">3. 大建筑三阶流与参数化几何</div>
+            <div class="ore-h2" style="color:#F8D365;">3. 可编程 Rhai 几何内核与参数化建筑</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • 大建筑（≥32 格）：<code>macro_massing</code> 先出白模 + <code>multiscale</code> 四尺度联图 → 编译 <code>cga_facade</code> 三段式巨柱立面、<code>multi_wing_roof</code> 3D 天沟屋顶与 <code>urban_parcel_fabric</code> 曲线共享山墙街区。<br>
-              • 曲面与精雕：<code>parametric_roof</code> / <code>parametric_vault</code> / <code>interior_structure</code>（支持 <code>furnish:true</code> + <code>room_type</code>/<code>story_rooms</code> 按房型自动布置正堂/茶楼/藏书阁/卧室/酒肆/工坊软装并护航门洞与楼梯通行） / <code>sculpt_curve</code> 截面放样 / <code>build_rotated</code> 任意角度水密斜转 / <strong>2× & 4× 子体素</strong>自动编译楼梯半砖与活板门。
+              • <strong>自由几何（Rhai）</strong>：<code>ouranix_eval_sculpt</code> 内置 <strong>48 个原生建筑/几何函数</strong>（<code>mirror_*</code>/<code>radial_set</code>/<code>bezier*</code>/<code>polygon_fill</code>/<code>revolve</code>/<code>loft_y</code>/<code>sd_*</code>/<code>smin</code>/<code>smax</code>），支持确定性指令/方块预算、单次 400 万块与 2×/4× 子体素，彻底解开强模型原语上限。<br>
+              • <strong>参数化与大建筑</strong>：33 类 <code>build_structure</code> 预设（<code>macro_massing</code> / <code>cga_facade</code> / <code>multi_wing_roof</code> / <code>urban_parcel_fabric</code> / <code>parametric_roof</code> / <code>parametric_vault</code> / <code>interior_structure</code>）与 <code>sculpt_curve</code> / <code>build_rotated</code> 自由混用。
             </div>
           </div>
           <div class="ore-subcard">
-            <div class="ore-h2" style="color:#C4B5FD;">4. CIELAB 感知色号渐变与宏观绘画</div>
+            <div class="ore-h2" style="color:#C4B5FD;">4. 实拍视觉色卡、物理成因做旧与 CIELAB 渐变</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • <code>ouranix_replace_blocks</code> 直接读取当前实时图集（含 HD 资源包与模组），按 Hex/RGB 自动解出平滑 N 阶方块渐变。<br>
-              • 支持 <code>baked_ao</code>（檐底/墙角自动压暗）、<code>directional_light</code>、<code>vertical</code>、<code>macro_tripartite</code>（18 格级大笔触油画）与多条件遮罩；生存模式务必开 <code>exclude_gravity=true</code> 防沙/混凝土粉塌方。
+              • <strong>实拍色卡</strong>：<code>capture_camera(preset="palette_sheet")</code> 从本地 JAR/资源包/模组图集实时渲染带名色卡，多模态模型直接看图挑块。<br>
+              • <strong>物理做旧与错缝砌筑</strong>：<code>ouranix_replace_blocks</code> 原生支持 <code>masonry_coursing</code>（水平错缝分段 + <code>max_cluster_run</code> 控连片 + <code>base_field_ratio</code>）与 <code>weathering_causes</code>（墙脚返潮/窗下滴水/檐底阴角/转角磨损），并兼容 <code>baked_ao</code> / CIELAB 多阶渐变（生存开 <code>exclude_gravity=true</code>）。
             </div>
           </div>
           <div class="ore-subcard">
-            <div class="ore-h2" style="color:#8CF570;">5. 全维度自动质检与气密修补</div>
+            <div class="ore-h2" style="color:#8CF570;">5. 物理底线审计、自动修复与人工令牌申诉</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • <code>audit_enclosure</code>：查屋面针孔、飞檐脱节缝、墙顶缝，配 <code>ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)</code> 自动补封。<br>
-              • <code>audit_chinese</code> / <code>audit_macro</code> / <code>audit_perception</code> / <code>audit_interior</code> / <code>audit_floating</code>（支持 500 万块巨构）/ <code>text_audit</code>，精确报坐标。
+              • <code>audit_craft(physical_only=true)</code> 只检物理安全底线（浮空、悬空重力块、屋顶/接缝漏孔、封闭不可达室内），配 <code>ouranix_fix</code> 与 <code>resolve_world(auto_seal_roof=true)</code> 自动修补。<br>
+              • 疑似误杀经多视图自审后调用 <code>appeal_audit</code> 推至 Studio，由人工点击签发绑定 <code>world.revision</code> 的一次性 <code>approval_token</code> 放行，杜绝模型自批。
             </div>
           </div>
           <div class="ore-subcard">
-            <div class="ore-h2" style="color:#7DD3FC;">6. 模组混搭、资源包热切与渲染工坊</div>
+            <div class="ore-h2" style="color:#7DD3FC;">6. 参考图叠图、1.62m 游线与模组/渲染工坊</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • <strong>模组混搭</strong>：支持 NeoForge / Fabric / Quilt / Forge <code>.jar</code>（含 3D 模型与动态贴图），放块前用 <code>render_block_states</code> 渲染透明底预览板验外观。<br>
-              • <strong>渲染与拍片</strong>：<code>vanilla</code> 原版着色器验真色 + <code>cinematic</code> 光影海报 + 透明底抠图 + 异步 60fps 环绕/建造生长延时 <code>.mp4</code>（传 <code>async_job=true</code> 防超时）。
+              • <strong>原生识图与审图</strong>：<code>ref_compare</code>（自动对齐 EXIF/宽高比出并排+叠图 + <code>landmarks</code> 防镜像）、<code>bay_corner_sample</code>（单开间+转角近景打样）、<code>walkthrough_3pt</code>（1.62m 三点游线）与 <code>analyze_ref</code> / <code>analyze_multiview</code>。<br>
+              • <strong>模组与拍片</strong>：支持 NeoForge / Fabric / Quilt / Forge <code>.jar</code>（含 <code>framework:open_model</code> 与高分 UV 裁切）+ <code>render_block_states</code> 验块 + <code>vanilla</code>/<code>cinematic</code> 4K 与异步 60fps MP4。
             </div>
           </div>
           <div class="ore-subcard">
@@ -1401,10 +1407,10 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
             </div>
           </div>
           <div class="ore-subcard">
-            <div class="ore-h2" style="color:#8CF570;">10. 真骨架 16 树种生态园林与 Mojang 3D 烘焙渲染</div>
+            <div class="ore-h2" style="color:#8CF570;">10. 真骨架生态园林与 Mojang/模组 3D 烘焙渲染</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
               • <code>tree</code>（16 种盘根/全树皮/永不凋落真骨架树）、<code>garden_rock</code>、<code>waterfall</code>、<code>garden_path</code> 与 <code>garden_bridge</code> 一键造景。<br>
-              • Three.js WebGL2 视口渲染 Mojang 3D 烘焙模型（精准还原砂轮、梯子、甘蔗、竹子与 <code>noShadow</code> 零伪影剔除）。
+              • Three.js WebGL2 与离线光追原生还原讲台、镂空花盆/灯罩、杜鹃花丛、按钮、原版门、双层半透明蜂蜜块、模组 3D 模型及摄像机锚定卫星小地图。
             </div>
           </div>
         </div>
@@ -1482,6 +1488,8 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
               <tr><td class="ore-mono" style="color:#FCA5A5;">DRY_RUN_UNSUPPORTED</td><td>对导出、存档或外部副作用工具传了 <code>dry_run=true</code></td><td>仅对世界体素修改类工具使用 <code>dry_run=true</code>；外部 I/O 工具请去掉该参数。</td></tr>
               <tr><td class="ore-mono" style="color:#FCA5A5;">REGION_LOCKED</td><td>目标坐标区域正被其他 <code>agent_id</code> 独占锁定</td><td>调用 <code>ouranix_list_regions</code> 查看锁区，协调释放或错开坐标作业。</td></tr>
               <tr><td class="ore-mono" style="color:#FCA5A5;">BLOCK_NOT_FOUND / WORLD_NOT_FOUND</td><td>未知方块 ID 或目标 <code>world_id</code> 不存在</td><td>调用 <code>ouranix_list_mod_blocks</code> 检索合法方块，或 <code>ouranix_list_worlds</code> 核对世界名。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">APPEAL_TOKEN_REQUIRED</td><td>试图对阻塞级审计项直接 self-resolve 而未携带 Studio 一次性令牌</td><td>先发 <code>appeal_audit(action="request")</code>，等待人工在 Studio 批准签发 <code>approval_token</code> 后再兑现。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">TIMEOUT</td><td>Rhai 脚本或渲染任务超过指令/时长预算</td><td>拆分大脚本或调高合理预算参数（基准测试中 <code>TIMEOUT</code> 单独计列、不混入 <code>FAIL</code>）。</td></tr>
               <tr><td class="ore-mono" style="color:#FCA5A5;">INTERNAL_ERROR</td><td>底层引擎异常或未分类 I/O 失败</td><td>检查服务端日志或运行 <code>ouranix doctor</code> 核查磁盘权限与数据目录。</td></tr>
             </tbody>
           </table>
